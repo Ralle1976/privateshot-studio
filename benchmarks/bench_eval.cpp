@@ -1,0 +1,220 @@
+// Standalone benchmark driver for the PrivateShot native engine (no GUI).
+// Usage: bench_eval.exe <jobs.tsv>
+//   each line: <mode>\t<input>\t<output.json>
+//   mode "img": load PNG/JPG via GDI+ -> ExtractTokensFromBGRA (Windows.Media.Ocr) -> ClassifyTokens
+//   mode "tok": read token TSV (x y w h line block text) -> ClassifyTokens
+//   mode "tok@<mask>[@<mask>]": like tok, then ApplyCategoryPolicy with each layer mask in turn
+//   mode "need": read token TSV -> ClassifyTokens -> AssessDeepScanNeed (automatic deep-scan trigger decision)
+//   mode "learn": read token TSV + "<input>.marks" (one manual box per line: comma-separated token ids)
+//                 -> LearnFromUserRegionsAndSave. Requires PRIVATESHOT_HEURISTICS_PATH (never touches the real AppData DB).
+// Output JSON contains tokens + regions. User heuristics (AppData) are NOT loaded (deterministic).
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <objidl.h>
+#include <gdiplus.h>
+
+#include <algorithm>
+#include <chrono>
+#include <climits>
+#include <cstdio>
+#include <fstream>
+#include <iostream>
+#include <sstream>
+#include <string>
+#include <vector>
+
+#include "privateshot_inference.h"
+
+using namespace privateshot;
+
+static std::wstring Utf8ToW(const std::string& s) {
+    int n = MultiByteToWideChar(CP_UTF8, 0, s.data(), (int)s.size(), nullptr, 0);
+    std::wstring w(n, L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, s.data(), (int)s.size(), w.data(), n);
+    return w;
+}
+
+static std::string JsonEsc(const std::string& s) {
+    std::string o;
+    for (unsigned char c : s) {
+        if (c == '"' || c == '\\') { o.push_back('\\'); o.push_back((char)c); }
+        else if (c < 0x20) { char b[8]; snprintf(b, sizeof(b), "\\u%04x", c); o += b; }
+        else o.push_back((char)c);
+    }
+    return o;
+}
+
+static bool LoadImageBGRA(const std::wstring& path, std::vector<uint8_t>& out, int& w, int& h) {
+    Gdiplus::Bitmap bmp(path.c_str());
+    if (bmp.GetLastStatus() != Gdiplus::Ok) return false;
+    w = (int)bmp.GetWidth();
+    h = (int)bmp.GetHeight();
+    Gdiplus::Rect rc(0, 0, w, h);
+    Gdiplus::BitmapData bd;
+    if (bmp.LockBits(&rc, Gdiplus::ImageLockModeRead, PixelFormat32bppARGB, &bd) != Gdiplus::Ok) return false;
+    out.resize((size_t)w * h * 4);
+    for (int y = 0; y < h; ++y) {
+        memcpy(out.data() + (size_t)y * w * 4, (uint8_t*)bd.Scan0 + (size_t)y * bd.Stride, (size_t)w * 4);
+    }
+    bmp.UnlockBits(&bd);
+    return true;
+}
+
+static std::vector<PS_Token> LoadTokTsv(const std::string& path) {
+    std::vector<PS_Token> toks;
+    std::ifstream ifs(path, std::ios::binary);
+    std::string line;
+    while (std::getline(ifs, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (line.empty()) continue;
+        std::vector<std::string> f;
+        size_t p = 0;
+        for (int k = 0; k < 6; ++k) {
+            size_t q = line.find('\t', p);
+            if (q == std::string::npos) break;
+            f.push_back(line.substr(p, q - p));
+            p = q + 1;
+        }
+        if (f.size() < 6) continue;
+        PS_Token t{};
+        t.id = (int)toks.size();
+        t.x = std::stoi(f[0]); t.y = std::stoi(f[1]); t.w = std::stoi(f[2]); t.h = std::stoi(f[3]);
+        t.line_id = std::stoi(f[4]); t.block_id = std::stoi(f[5]);
+        t.text = line.substr(p);
+        t.confidence = 0.96f;
+        toks.push_back(t);
+    }
+    return toks;
+}
+
+int main(int argc, char** argv) {
+    if (argc < 2) { std::cerr << "usage: bench_eval jobs.tsv\n"; return 1; }
+    InferenceEngine eng;
+    // Heuristics are loaded only on request and only from an isolated file (never from the real AppData DB)
+    wchar_t iso_p[MAX_PATH], load_f[8];
+    bool load_heur = GetEnvironmentVariableW(L"PRIVATESHOT_BENCH_LOAD_HEURISTICS", load_f, 8) > 0 &&
+                     GetEnvironmentVariableW(L"PRIVATESHOT_HEURISTICS_PATH", iso_p, MAX_PATH) > 0;
+    if (!eng.InitializeFromEmbeddedResources(8, load_heur)) { std::cerr << "init failed\n"; return 2; }
+    std::cerr << "ner_loaded=" << eng.GetResourceInfo().ner_mbert_loaded << "\n";
+    std::ifstream jobs(argv[1], std::ios::binary);
+    std::string line;
+    while (std::getline(jobs, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (line.empty()) continue;
+        size_t a = line.find('\t'), b = line.find('\t', a + 1);
+        if (a == std::string::npos || b == std::string::npos) continue;
+        std::string mode = line.substr(0, a), in = line.substr(a + 1, b - a - 1), out = line.substr(b + 1);
+        std::vector<PS_Token> toks;
+        if (mode == "learn") {
+            wchar_t envp[MAX_PATH];
+            if (GetEnvironmentVariableW(L"PRIVATESHOT_HEURISTICS_PATH", envp, MAX_PATH) == 0) {
+                std::cerr << "learn mode refused: PRIVATESHOT_HEURISTICS_PATH is not set\n";
+                return 3;
+            }
+            toks = LoadTokTsv(in);
+            std::vector<PS_Region> marks;
+            std::ifstream mf(in + ".marks", std::ios::binary);
+            std::string ml;
+            while (std::getline(mf, ml)) {
+                if (!ml.empty() && ml.back() == '') ml.pop_back();
+                if (ml.empty()) continue;
+                PS_Region r{};
+                std::stringstream ss(ml);
+                std::string item;
+                int x1 = INT_MAX, y1 = INT_MAX, x2 = 0, y2 = 0;
+                while (std::getline(ss, item, ',')) {
+                    int ti = std::stoi(item);
+                    if (ti < 0 || ti >= (int)toks.size()) continue;
+                    r.token_ids.push_back(ti);
+                    x1 = std::min(x1, toks[ti].x); y1 = std::min(y1, toks[ti].y);
+                    x2 = std::max(x2, toks[ti].x2()); y2 = std::max(y2, toks[ti].y2());
+                }
+                if (r.token_ids.empty()) continue;
+                r.id = (int)marks.size(); r.x = x1; r.y = y1; r.w = x2 - x1; r.h = y2 - y1;
+                r.data_type = "MANUAL_REDACTION"; r.action = "REDACT"; r.confidence = 1.0f;
+                r.reason = "Manuell markiert"; r.user_overridden = true;
+                marks.push_back(r);
+            }
+            int new_rx = 0; bool updated = false;
+            bool ok = eng.LearnFromUserRegionsAndSave(marks, toks, new_rx, updated);
+            std::ofstream o(Utf8ToW(out), std::ios::binary);
+            o << "{\"ok\":" << (ok ? "true" : "false") << ",\"marks\":" << marks.size() << ",\"new_rules\":" << new_rx
+              << ",\"rules_updated\":" << (updated ? "true" : "false") << "}\n";
+            std::cerr << "learned " << out << " marks=" << marks.size() << " new_rules=" << new_rx << "\n";
+            continue;
+        }
+        auto t0 = std::chrono::steady_clock::now();
+        if (mode == "img" || mode == "s1dump_img") {
+            std::vector<uint8_t> bgra; int w = 0, h = 0;
+            if (!LoadImageBGRA(Utf8ToW(in), bgra, w, h)) { std::cerr << "load fail " << in << "\n"; continue; }
+            toks = eng.ExtractTokensFromBGRA(bgra, w, h);
+        } else {
+            toks = LoadTokTsv(in);
+        }
+        auto t1 = std::chrono::steady_clock::now();
+        if (mode == "s1dump_img" || mode == "s1dump_tok") {
+            auto samples = eng.ExtractS1Candidates(toks);
+            auto t2 = std::chrono::steady_clock::now();
+            std::ofstream o(Utf8ToW(out), std::ios::binary);
+            o << "{\"ocr_ms\":" << std::chrono::duration<double, std::milli>(t1 - t0).count()
+              << ",\"cls_ms\":" << std::chrono::duration<double, std::milli>(t2 - t1).count() << ",\"samples\":[";
+            for (size_t i = 0; i < samples.size(); ++i) {
+                const auto& s = samples[i];
+                if (i) o << ",";
+                o << "{\"x\":" << s.x << ",\"y\":" << s.y << ",\"w\":" << s.w << ",\"h\":" << s.h
+                  << ",\"text\":\"" << JsonEsc(s.text) << "\",\"stage_kind\":\"" << JsonEsc(s.stage_kind)
+                  << "\",\"raw_per\":" << s.raw_per << ",\"orgloc\":" << s.orgloc
+                  << ",\"z0\":" << s.z0 << ",\"z_delta\":" << s.z_delta << ",\"prob\":" << s.prob
+                  << ",\"phi\":[";
+                for (int j = 0; j < 24; ++j) {
+                    if (j) o << ",";
+                    o << s.phi[j];
+                }
+                o << "]}";
+            }
+            o << "]}\n";
+            std::cerr << "s1dump " << out << " toks=" << toks.size() << " samples=" << samples.size() << "\n";
+            continue;
+        }
+        auto regs = eng.ClassifyTokens(toks);
+        if (mode.rfind("tok@", 0) == 0) {
+            std::stringstream ms(mode.substr(4));
+            std::string item;
+            while (std::getline(ms, item, '@')) InferenceEngine::ApplyCategoryPolicy(regs, static_cast<unsigned>(std::stoul(item)));
+        }
+        if (mode == "need") {
+            PS_DeepScanNeed need = eng.AssessDeepScanNeed(toks, regs);
+            std::ofstream o(Utf8ToW(out), std::ios::binary);
+            o << "{\"review_regions\":" << need.review_regions << ",\"open_number_runs\":" << need.open_number_runs
+              << ",\"model_available\":" << (need.model_available ? "true" : "false")
+              << ",\"would_start\":" << ((need.review_regions > 0 || need.open_number_runs > 0) ? "true" : "false") << "}\n";
+            continue;
+        }
+        auto t2 = std::chrono::steady_clock::now();
+        std::ofstream o(Utf8ToW(out), std::ios::binary);
+        o << "{\"ocr_ms\":" << std::chrono::duration<double, std::milli>(t1 - t0).count()
+          << ",\"cls_ms\":" << std::chrono::duration<double, std::milli>(t2 - t1).count() << ",\"tokens\":[";
+        for (size_t i = 0; i < toks.size(); ++i) {
+            const auto& t = toks[i];
+            if (i) o << ",";
+            o << "[" << t.x << "," << t.y << "," << t.w << "," << t.h << "," << t.line_id << "," << t.block_id << ",\"" << JsonEsc(t.text) << "\"]";
+        }
+        o << "],\"regions\":[";
+        for (size_t i = 0; i < regs.size(); ++i) {
+            const auto& r = regs[i];
+            if (i) o << ",";
+            o << "{\"x\":" << r.x << ",\"y\":" << r.y << ",\"w\":" << r.w << ",\"h\":" << r.h
+              << ",\"text\":\"" << JsonEsc(r.text) << "\",\"type\":\"" << r.data_type
+              << "\",\"data_type\":\"" << r.data_type << "\",\"action\":\"" << r.action
+              << "\",\"conf\":" << r.confidence << ",\"confidence\":" << r.confidence
+              << ",\"reason\":\"" << JsonEsc(r.reason) << "\",\"tok\":[";
+            for (size_t k = 0; k < r.token_ids.size(); ++k) { if (k) o << ","; o << r.token_ids[k]; }
+            o << "]}";
+        }
+        o << "]}\n";
+        std::cerr << "done " << out << " toks=" << toks.size() << " regs=" << regs.size() << "\n";
+    }
+    return 0;
+}

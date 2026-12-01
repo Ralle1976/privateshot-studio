@@ -1,0 +1,60 @@
+{
+  "app_name": "PrivateShot",
+  "pinned_bundle_version": "2026.11.1-offline-locked",
+  "allow_user_model_management": false,
+  "allow_network_runtime": false,
+  "onnx_execution_provider": "CPUExecutionProvider",
+  "models": {
+    "gliner25_layout_pii": {
+      "architecture": "LayoutGraph-MLP-ONNX",
+      "license": "MIT",
+      "file": "gliner25_pii_layout.onnx",
+      "sha256": "80073c8a0ef4175ad6c9e0a1b17d64713cfdfbe0fa58a3d1d0347fc8f74d1d2f",
+      "size_bytes": 748275,
+      "val_accuracy": 1.0,
+      "classes": [
+        "NONE",
+        "SAFE_FIRST_NAME_ONLY",
+        "FULL_NAME",
+        "AMBIGUOUS_NAME",
+        "EMAIL",
+        "PHONE_NUMBER",
+        "SSN_TAX_ID",
+        "CREDIT_CARD",
+        "IBAN_ACCOUNT",
+        "STREET_ADDRESS",
+        "DATE_OF_BIRTH",
+        "API_KEY_SECRET"
+      ]
+    },
+    "paddleocr_vl_stage1": {
+      "architecture": "PatchGlyph-CNN-ONNX",
+      "license": "MIT",
+      "file": "ocr_patch_recognizer.onnx",
+      "sha256": "4bfe7c4e60132d0c078f35e2e73241cf83f2d701dfdc12a8a83f1fcffba4fe21",
+      "size_bytes": 772817,
+      "glyph_train_acc": 0.9896,
+      "weights_bin": "ocr_patch_weights.bin",
+      "weights_bin_sha256": "b2f2848e294aaf27469ccb55a5763482d2a017265e0fc4459214ffc19e6f963a",
+      "weights_bin_size_bytes": 769552
+    },
+    "system1_multilingual_ner": {
+      "architecture": "DistilBERT-Multilingual-Cased-NER-HRL-INT8",
+      "upstream": "Xenova/distilbert-base-multilingual-cased-ner-hrl",
+      "base_model": "Davlan/distilbert-base-multilingual-cased-ner-hrl",
+      "license": "AFL-3.0",
+      "file_parts": [
+        "ner_mbert_p0.bin",
+        "ner_mbert_p1.bin"
+      ],
+      "vocab_file": "ner_vocab.txt",
+      "sha256": "24a0b98f4dd4cd92842f5a541272f86f760225a64a29928eddef14bdb2edb986",
+      "vocab_sha256": "fe0fda7c425b48c516fc8f160d594c8022a0808447475c1a7c6d6479763f310c",
+      "size_bytes": 135359829,
+      "vocab_bytes": 995526
+    }
+  },
+  "total_weight_bytes": 138645999,
+  "weight_budget_bytes": 2147483648,
+  "within_2gb_budget": true
+}

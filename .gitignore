@@ -1,0 +1,53 @@
+# Build artifacts & compiled binaries (rebuild locally with build_native.py / package_portable.py)
+build/
+PrivateShot_Portable_*/
+PrivateShot_Portable_*.zip
+*.exe
+*.dll
+*.obj
+*.lib
+*.res
+*.pdb
+*.ilk
+*.exp
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+.ruff_cache/
+.mypy_cache/
+
+# Downloaded third-party model weights (fetch & SHA-256 verify with scripts/fetch_models.py)
+models/ner_mbert_p0.bin
+models/ner_mbert_p1.bin
+models/ner_vocab.txt
+models/lfm_bpe.bin
+models/d1-2B-ONNX/
+
+# Local UI config, heuristics, credentials, secrets & self-test outputs (NEVER commit!)
+.env
+.env.*
+!.env.example
+privateshot_ui.cfg
+privateshot_guard.cfg
+privateshot_heuristics.json
+*.dpapi
+*.cer
+*.pfx
+*.p12
+*.key
+privateshot_selftest_out.png
+native_selftest_redacted.png
+*.png
+!docs/screenshots/*.png
+*.jpg
+*.jpeg
+*.bmp
+*.webp
+*.wav
+*.tmp
+temp_ocr_out*
+
+# Generated test corpus (invented data; rebuild with benchmarks/make_testkorpus.py).
+# Anchored to the repo root: on Windows ignore rules are case-insensitive and would also hide benchmarks/testkorpus/
+/Testkorpus/

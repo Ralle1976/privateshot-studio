@@ -1,0 +1,810 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <!-- Offline-Hardening: die Handbuch lädt keine externen Ressourcen, führt kein Script aus
+       und gibt keine lokalen Pfade an Dritte weiter. style-src 'unsafe-inline' ist nötig, weil
+       das Dokument Stylesheets inline mitbringt. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; connect-src 'none'; img-src 'self' data:; font-src 'self'; style-src 'unsafe-inline'" />
+  <meta http-equiv="X-Content-Type-Options" content="nosniff" />
+  <meta name="referrer" content="no-referrer" />
+  <title>PrivateShot Studio v3.0.0 (Program by Ralle1976) — Benutzerhandbuch, Studio-Werkzeuge, Datei-Wächter &amp; DSGVO-Sicherheitsnachweis</title>
+  <style>
+    :root {
+      --bg: #f3f4f6;
+      --surface: #ffffff;
+      --surface-2: #f8fafc;
+      --canvas: #f1f5f9;
+      --border: #d1d5db;
+      --text: #111827;
+      --muted: #4b5563;
+      --emerald: #2f6f4e;
+      --sky: #1e3a5f;
+      --indigo: #334155;
+      --violet: #1e3a5f;
+      --red: #b91c1c;
+      --amber: #b45309;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+    }
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: #ffffff;
+      border-bottom: 1px solid var(--border);
+      padding: 13px 26px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand-badge {
+      width: 38px;
+      height: 38px;
+      border-radius: 8px;
+      background: #1e3a5f;
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 18px;
+      color: #fff;
+    }
+    .brand-title { font-size: 18px; font-weight: 700; color: var(--text); }
+    .brand-sub { font-size: 12px; color: var(--muted); }
+    nav { display: flex; gap: 8px; flex-wrap: wrap; }
+    nav a {
+      color: #1f2937;
+      text-decoration: none;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 6px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      transition: all 0.15s ease;
+    }
+    nav a:hover { color: #1e3a5f; border-color: #1e3a5f; background: #eef2f6; }
+    .container {
+      max-width: 1160px;
+      margin: 0 auto;
+      padding: 34px 24px 80px;
+    }
+    .hero {
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 32px;
+      margin-bottom: 30px;
+    }
+    .pill-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+    .pill {
+      display: inline-block;
+      font-size: 12px;
+      font-weight: 700;
+      color: #1e3a5f;
+      background: #eef2f6;
+      border: 1px solid #cbd5e1;
+      padding: 4px 13px;
+      border-radius: 999px;
+    }
+    .pill.blue {
+      color: #1f2937;
+      background: #f3f4f6;
+      border-color: #d1d5db;
+    }
+    .pill.violet {
+      color: #2f6f4e;
+      background: #edf5f0;
+      border-color: #bcd6c7;
+    }
+    h1 { font-size: 28px; margin-bottom: 12px; letter-spacing: -0.01em; color: var(--text); }
+    h2 {
+      font-size: 21px;
+      margin: 38px 0 14px;
+      padding-bottom: 9px;
+      border-bottom: 1px solid var(--border);
+      color: var(--text);
+    }
+    h3 { font-size: 16px; margin-bottom: 7px; color: var(--text); }
+    p { color: #374151; margin-bottom: 10px; font-size: 14.5px; }
+    ul { margin: 8px 0 12px 20px; color: #374151; font-size: 14.5px; }
+    li { margin-bottom: 6px; }
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
+      gap: 16px;
+      margin-top: 14px;
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+      gap: 16px;
+      margin-top: 14px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 20px;
+    }
+    .card.accent-blue { border-top: 3px solid #1e3a5f; }
+    .card.accent-indigo { border-top: 3px solid #334155; }
+    .card.accent-violet { border-top: 3px solid #1e3a5f; }
+    .card.accent-emerald { border-top: 3px solid #2f6f4e; }
+    .card.accent-red { border-left: 4px solid var(--red); }
+    .card.accent-amber { border-left: 4px solid var(--amber); }
+    .card.accent-green { border-left: 4px solid var(--emerald); }
+    .tag {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 5px;
+      margin-bottom: 8px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .tag-blue { background: #eef2f6; color: #1e3a5f; }
+    .tag-violet { background: #eef2f6; color: #1e3a5f; }
+    .tag-red { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
+    .tag-amber { background: #fffbeb; color: #92400e; border: 1px solid #fde68a; }
+    .tag-green { background: #edf5f0; color: #1f5138; border: 1px solid #bcd6c7; }
+    .pipeline {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(205px, 1fr));
+      gap: 12px;
+      margin: 18px 0;
+    }
+    .step {
+      background: var(--canvas);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .step-num {
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--sky);
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      margin-bottom: 6px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 14px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+    th, td {
+      padding: 12px 15px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+      font-size: 13.8px;
+      vertical-align: top;
+    }
+    th { background: var(--surface-2); color: var(--text); font-weight: 700; }
+    td { color: #374151; }
+    tr:last-child td { border-bottom: none; }
+    code {
+      background: var(--canvas);
+      border: 1px solid var(--border);
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-family: Consolas, "Cascadia Mono", monospace;
+      font-size: 12.8px;
+      color: #1e3a5f;
+    }
+    pre {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 14px 16px;
+      overflow-x: auto;
+      font-family: Consolas, "Cascadia Mono", monospace;
+      font-size: 12.8px;
+      color: #f8fafc;
+      margin: 10px 0 14px;
+      line-height: 1.55;
+    }
+    .callout {
+      background: #eef2f6;
+      border: 1px solid #cbd5e1;
+      border-left: 4px solid #1e3a5f;
+      border-radius: 8px;
+      padding: 18px 20px;
+      margin-top: 16px;
+    }
+    .callout.warn {
+      background: #fffbeb;
+      border-color: #fde68a;
+      border-left: 4px solid #b45309;
+    }
+    .callout.violet {
+      background: #f8fafc;
+      border-color: #cbd5e1;
+      border-left: 4px solid #334155;
+    }
+    .kbd {
+      display: inline-block;
+      background: var(--surface-2);
+      border: 1px solid #9ca3af;
+      border-bottom-width: 2px;
+      border-radius: 5px;
+      padding: 1px 7px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text);
+    }
+    .metric-strip {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px;
+      margin-top: 18px;
+    }
+    .metric {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px 16px;
+    }
+    .metric-val { font-size: 22px; font-weight: 800; color: #1e3a5f; }
+    .metric-lbl { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    footer {
+      margin-top: 48px;
+      padding-top: 18px;
+      border-top: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 13px;
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-badge">P</div>
+      <div>
+        <div class="brand-title">PrivateShot Studio <span style="font-size:13px;color:var(--sky);font-weight:600;">v3.0.0 &bull; Program by Ralle1976</span></div>
+        <div class="brand-sub">Komplett lokale DSGVO-Screenshot-Schwärzung &amp; Datei-Wächter (keine Cloud) &bull; Barrierefrei &bull; SHA-256 signiert</div>
+      </div>
+    </div>
+    <nav>
+      <a href="#ueberblick">Überblick</a>
+      <a href="#aufnahme">Aufnahme</a>
+      <a href="#dateiwaechter">Datei-Wächter (F9)</a>
+      <a href="#pruefen">Farb-Logik &amp; Tiefenscan</a>
+      <a href="#architektur">Technische Architektur</a>
+      <a href="#sicherheit">DSGVO-Garantien (In echt!)</a>
+      <a href="#audit">Live-Prüfbefehle</a>
+      <a href="#shortcuts">Tastenkürzel</a>
+      <a href="#lizenzen">Lizenzen</a>
+    </nav>
+  </header>
+
+  <main class="container">
+    <section id="ueberblick" class="hero">
+      <div class="pill-row">
+        <span class="pill">0 Netzwerk-Sockets (PE-IAT gesperrt)</span>
+        <span class="pill blue">100&nbsp;% RAM-Verarbeitung (0 Temp-Dateien)</span>
+        <span class="pill violet">SHA-256 Authenticode signiert</span>
+      </div>
+      <h1>PrivateShot — Bedienungsanleitung &amp; Technische Sicherheitsdokumentation</h1>
+      <p>
+        <strong>PrivateShot</strong> wurde für Arbeitsplätze mit strengsten Datenschutzanforderungen (DSGVO / BDSG, Personalwesen, Buchhaltung, Klinik, IT-Support) entwickelt:
+        Screenshots entstehen <strong>ausschließlich im flüchtigen Arbeitsspeicher (RAM)</strong>, werden lokal durch eine zweistufige nicht-generative Entscheidungs-KI auf personenbezogene Daten untersucht,
+        visuell zur Kontrolle angeboten und erst nach irreversibler Schwärzung (<code>#000000</code>) als PNG gespeichert.
+        Unmittelbar danach überschreibt <code>RtlSecureZeroMemory</code> sämtliche Rohpixel-Puffer im RAM mit <code>0x00</code> und prüft die Nullung Byte für Byte nach.
+      </p>
+      <div class="metric-strip">
+        <div class="metric">
+          <div class="metric-val">0 DLLs</div>
+          <div class="metric-lbl">Keine Socket-/HTTP-Bibliotheken in <code>PrivateShot.exe</code> verlinkt</div>
+        </div>
+        <div class="metric">
+          <div class="metric-val">0 Klartextnamen</div>
+          <div class="metric-lbl">Weder im Quellcode noch in der lokalen Lern-Datenbank gespeichert</div>
+        </div>
+        <div class="metric">
+          <div class="metric-val">100,0&nbsp;% / 0 FP</div>
+          <div class="metric-lbl">Validiert auf 30 Real-World-Stressmustern inkl. Zweit-OCR-Lecktest</div>
+        </div>
+        <div class="metric">
+          <div class="metric-val">SHA-256</div>
+          <div class="metric-lbl">Alle <code>.exe</code> &amp; <code>onnxruntime.dll</code> kryptografisch signiert</div>
+        </div>
+      </div>
+    </section>
+
+    <section id="aufnahme">
+      <h2>1. Aufnahme-Modi &amp; Multi-Monitor-Workflow</h2>
+      <div class="grid-3">
+        <div class="card accent-blue">
+          <span class="tag tag-blue">Strg + Shift + S</span>
+          <h3>Freier Bereich / Einzelmonitor</h3>
+          <p>
+            Friert alle angeschlossenen Monitore gleichzeitig im RAM ein und zeigt sie über je ein eigenes, per-monitor-DPI-aware Fenster (<code>PerMonitorV2</code>) 1:1 an — auch bei negativen Monitor-Origins und gemischter Skalierung:
+            <strong>Maus ziehen</strong> wählt einen beliebigen Ausschnitt (auch schmale TreeView-Snips), <strong>Doppelklick</strong> übernimmt sofort den gesamten angeklickten Monitor, <span class="kbd">Enter</span> erfasst alle Bildschirme.
+          </p>
+        </div>
+        <div class="card accent-indigo">
+          <span class="tag tag-blue">Dynamisch 1–120 Sek. &bull; Ohne Fokusverlust</span>
+          <h3>Frei einstellbarer Timer für Menüs &amp; Popups</h3>
+          <p>
+            Verzögerungszeit frei zwischen <strong>1 und 120 Sekunden</strong> einstellbar (über den Pfeil <code>▾</code>, Rechtsklick, <span class="kbd">F7</span>, Mausrad direkt auf dem Timer-Button oder per Schieberegler/Zahleneingabe).
+            Der laufende <code>WS_EX_NOACTIVATE</code>-Countdown stiehlt keinen Fokus und erlaubt live <strong><code>+5s</code></strong>, <strong><code>Sofort</code></strong> oder <strong><code>✕</code></strong> (Abbruch).
+          </p>
+        </div>
+        <div class="card accent-emerald">
+          <span class="tag tag-green">1:1 Anordnung</span>
+          <h3>Visueller Monitor-Wähler</h3>
+          <p>
+            Stellt sämtliche Monitore maßstabsgetreu in ihrer echten Windows-Position dar (inkl. Hochformat, Auflösung und Skalierungsfaktor 100&nbsp;% / 125&nbsp;% / 150&nbsp;% / 200&nbsp;%). Auswahl per Klick oder Zifferntasten <span class="kbd">1</span>–<span class="kbd">9</span>, optional mit frei wählbarem Timer (<code>1–120&nbsp;s</code>).
+          </p>
+        </div>
+      </div>
+
+      <div class="callout">
+        <strong>Schwebender Multi-Monitor Edge-Slider („Nur Slider / Kompakt“):</strong>
+        Am oberen Bildschirmrand jedes Monitors sitzt ein dezenter, nicht-aktivierender 12-Pixel-Griff.
+        Über <strong>„Nur Slider“</strong> blendest du das Hauptfenster komplett aus und arbeitest ungestört weiter: Beim Überfahren klappt die Schnellleiste (<em>Bereich</em>, <em>Timer (dynamisch per Rechtsklick/Mausrad einstellbar)</em>, <em>Monitore</em>, <em>Editor</em>, <em>Hilfe</em>) auf und lässt sich am 6-Punkte-Griff frei entlang der Bildschirmkante oder auf einen anderen Monitor verschieben.
+      </div>
+    </section>
+
+    <section id="dateiwaechter">
+      <h2>1b. Integrierter Datei-Wächter (<span class="kbd">F9</span>) — Lokaler Bestands- &amp; Echtzeitschutz für Bilder, PDFs &amp; E-Mails</h2>
+      <p>
+        Über den Reiter-Umschalter <strong>„Screenshot-Editor“ &harr; „Datei-Wächter“</strong> in der Kopfleiste (oder per Taste <span class="kbd">F9</span>) schützt PrivateShot nicht nur neue Screenshots, sondern überwacht und bereinigt auch bestehende oder neu eingehende Dateien auf ausgewählten Laufwerken und Ordnern – <strong>100&nbsp;% offline im RAM ohne Klartext-Speicherung</strong>:
+      </p>
+      <div class="grid-3">
+        <div class="card accent-blue">
+          <span class="tag tag-blue">Linke Spalte &bull; Ziele, Ausschlüsse &amp; Echtzeit</span>
+          <h3>Laufwerke, Ordner &amp; Ausschlussliste</h3>
+          <p>
+            Schnellwahl erkannter Laufwerke (<code>C:\</code>, <code>D:\</code> …), freie Ordnerwahl (<strong>„+ Ordner wählen…“</strong>), verwaltbare Liste <strong>„🚫 Ausgeschlossene Ordner“</strong> (jederzeit per <code>[&times;]</code> aufhebbar), Bestands-Scan auf Knopfdruck, optionale <strong>Live-Überwachung (<code>ReadDirectoryChangesW</code>)</strong> sowie Sicherheitsschalter für die <strong>lokale SID+DPAPI-Diagnose-Pipe</strong> (Standard: <strong>AUS</strong>).
+          </p>
+        </div>
+        <div class="card accent-indigo">
+          <span class="tag tag-violet">Mittlere Spalte &bull; Ganzdatei-Kontext &amp; Live-Filter</span>
+          <h3>DSGVO-Kontext, Harte Daten &amp; Alle (ohne Neu-Scan)</h3>
+          <p>
+            Bewertet Bilder, mehrseitige <strong>PDFs</strong> (bis zu 50 Seiten gemeinsam; weitere Seiten werden als „nicht geprüft“ beim Eintrag ausgewiesen) sowie <strong>Outlook <code>.msg</code></strong> &amp; <strong><code>.eml</code></strong> nach ihrem gesamten Dateikontext (0 Klartext auf Platte). Über die 3-Pillen-Filterleiste (<strong>🎯 DSGVO-Kontext</strong>, <strong>💳 Harte Daten</strong>, <strong>📋 Alle</strong>) wechselst du sofort ohne Neu-Scan zwischen echten Belegen/Mails und isolierten Einzelnamen – inkl. Kontext-Badges, <strong>12&nbsp;px Scrollbalken</strong> und ansichtsbezogenem <strong>„Alle ignorieren“</strong>.
+          </p>
+        </div>
+        <div class="card accent-emerald">
+          <span class="tag tag-green">Rechte Spalte &bull; Prüfmodus &amp; 5 Aktionen</span>
+          <h3>Lesbare Prüfvorschau, Kopie statt Überschreiben &amp; Ordner-Ausschluss</h3>
+          <p>
+            Zeigt die Seite <strong>lesbar mit halbtransparentem Prüf-Rahmen</strong>, Fundstellen-Zeile und Direkt-Umschalter <strong>„👁 Prüfmodus“ &harr; „Geschwärzt testen“</strong> (beim Wechsel sofort per <code>0x00</code> genullt). Darunter: <strong>1.&nbsp;Im Editor bearbeiten</strong>, <strong>2.&nbsp;Sofort schwärzen &amp; Kopie erstellen</strong> (Standard: <code>&lt;Name&gt;_geschwaerzt</code> neben dem Original, nichts wird überschrieben, der Eintrag erhält „Kopie erstellt“; Originale ersetzen ist eine Option unter „Ansicht &amp; Mehr“ mit exaktem <code>FILETIME</code>-Erhalt &amp; Flattened PDF), <strong>3.&nbsp;Löschen</strong>, <strong>4.&nbsp;Ignorieren</strong> und <strong>🚫&nbsp;Ordner ausschließen</strong>.
+          </p>
+        </div>
+      </div>
+
+      <div class="callout warn">
+        <strong>Was der Datei-Wächter nicht prüft:</strong>
+        Gelesen werden nur Bilder, PDFs sowie Outlook-<code>.msg</code>- und <code>.eml</code>-Mails. Word, Excel, PowerPoint, Textdateien, Outlook-Datendateien (<code>.pst</code>), Archive und Datei-Metadaten (z.&nbsp;B. EXIF oder PDF-Eigenschaften) werden nicht geprüft. PDFs werden als Bild gelesen, höchstens 50 Seiten je Datei; weitere Seiten und Anhänge, die weder Bild noch PDF sind, stehen als „nicht geprüft“ beim Eintrag. Solche Dateien werden nie ersetzt und solche Mails nie gelöscht. Gesichter, Handschrift, Unterschriften und Stempel werden nicht erkannt. Gelbe Prüfkästen bleiben lesbar, bis du sie entscheidest; beim Schwärzen fragt PrivateShot deswegen nach. Vor jedem Schreiben wird geprüft, ob die Datei seit der Prüfung verändert wurde.
+      </div>
+    </section>
+
+    <section id="pruefen">
+      <h2>2. Datenschutz-Farbsystem, Manuelle Korrektur &amp; LFM3-Tiefenscan</h2>
+      <div class="grid-3">
+        <div class="card accent-red">
+          <span class="tag tag-red">ROT &bull; SCHWÄRZEN (REDACT)</span>
+          <h3>Eindeutige Personen- &amp; Sach-PII</h3>
+          <p>
+            Vollständige Personennamen in jeder Stellung (<code>Vorname Nachname</code>, <code>Nachname, Vorname</code>, <code>MÜLLER, Stefan</code>, getrennte Tabellen-/Formularspalten, TreeView-Geschwisterknoten, Aufzählungen (<code>Rafael Vogel, Lena Winkler</code>), Titelketten wie <code>Prof. Dr. med. …</code>, sowie Anreden mit im selben Bild bestätigtem Nachnamen wie <code>Frau Weinert</code>), E-Mail-Adressen, Telefonnummern, IBANs, Kreditkarten, Steuer-IDs, Geburtsdaten, Straßen/PLZ und API-Schlüssel. Kartennummern und Steuer-IDs werden über ihre Prüfziffer bestätigt, ein Geburtsdatum über die Spaltenüberschrift. Namen in Tabellen, Formularen und Aufzählungen („Rafael Vogel, Lena Winkler“) werden erkannt. In Sätzen, im Lesebereich von Mailprogrammen und klein geschrieben im Chat oft nicht; prüfe diese Stellen immer selbst. Klein geschriebene Namen erkennt das Programm, nachdem du sie einmal markiert und gelernt hast (F5).
+          </p>
+        </div>
+        <div class="card accent-amber">
+          <span class="tag tag-amber">GELB &bull; PRÜFEN (REVIEW)</span>
+          <h3>Mehrdeutige Grenzfälle</h3>
+          <p>
+            Fälle, die ohne menschlichen Blick nicht blind geschwärzt oder übersehen werden dürfen:
+            Initial-Abkürzungen (<code>Sarah J.</code>), isolierte Anreden ohne Vornamen-Bezug im Dokument (<code>Sehr geehrte Frau Obermeier</code>), rechts abgeschnittene Fragmente oder mehrdeutige Wörterbuch-Paare. Mit <strong>„Gelbe schwärzen“</strong> übernimmst du alle auf einen Klick.
+          </p>
+        </div>
+        <div class="card accent-green">
+          <span class="tag tag-green">GRÜN &bull; SICHER (SAFE)</span>
+          <h3>Sachdaten bleiben lesbar</h3>
+          <p>
+            Reine Einzel-Vornamen ohne Nachnamen-Bezug (<code>„Hi Sarah,“</code>, <code>Vorname: Lukas</code> bei leerem Nachnamen) sowie Firmennamen mit Rechtsform (<code>GmbH</code>, <code>AG</code>, <code>KG</code>), Abteilungen (<code>Montage</code>, <code>Einkauf</code>), Städte (<code>Bad Homburg</code>), Zeitbuchungswerte (<code>07:02</code>, <code>Reguläre Schicht</code>) und Programmcode (<code>CamelCase</code>) bleiben bewusst ungeschwärzt, damit der fachliche Zweck des Screenshots erhalten bleibt.
+          </p>
+        </div>
+      </div>
+
+      <div class="grid-2" style="margin-top:16px;">
+        <div class="card">
+          <h3>Direkte Bearbeitung auf dem Bild &amp; in der Seitenleiste</h3>
+          <ul>
+            <li><strong>Linksklick auf Box oder Karte:</strong> Schaltet sofort zwischen <code>SCHWÄRZEN</code> (Rot) und <code>SICHER</code> (Grün) um.</li>
+            <li><strong>Freihand-Schwärzung aufziehen:</strong> Mit gedrückter linker Maustaste auf freier Bildfläche ziehst du beliebige eigene Schwärzungsboxen auf.</li>
+            <li><strong>Verschieben &amp; Kanten ziehen:</strong> Jede Box lässt sich mittig verschieben oder an allen 4 Rändern/Ecken pixelgenau vergrößern/verkleinern.</li>
+            <li><strong>Rechtsklick auf eine Box:</strong> Entfernt eine nicht benötigte Markierung sofort.</li>
+          </ul>
+        </div>
+        <div class="card accent-violet">
+          <span class="tag tag-violet">Zweite KI-Schicht auf Abruf</span>
+          <h3>LFM Tiefenscan (<code>LiquidAI/d1-2B-ONNX</code>) + Sichtbarer Nachweis</h3>
+          <p>
+            Für extrem komplexe Sonderlayouts lässt sich per Klick auf <strong>„LFM Tiefenscan“</strong> ein lokales multimodales 2-Milliarden-Parameter-Modell vollständig <strong>nativ in C++17 (ONNX Runtime CPU, 0 Python erforderlich)</strong> zuschalten (normale Screenshots bleiben ohne Tiefenscan unter <code>0,5 s</code>):
+          </p>
+          <ul>
+            <li><strong>Startet bei Zweifelsfällen von selbst:</strong> Bleiben nach dem Schnellscan Prüffälle (<code>▲</code>) oder nicht einzuordnende mehrteilige Nummern übrig, startet der Tiefenscan nach der Aufnahme automatisch im Hintergrund. Du kannst währenddessen normal weiterarbeiten: korrigieren, lernen, speichern oder die nächste Aufnahme machen. Offene Nummern erscheinen sofort <strong>gelb</strong> und werden vom Tiefenscan auf Rot oder Grün gestellt; der automatische Lauf dauert bei geladenem Modell wenige Sekunden (beim ersten Mal nach Programmstart etwa 10 s länger). Machst du eine neue Aufnahme, bevor er fertig ist, wird der alte Lauf abgebrochen und der neue gestartet. Speicherst du, während noch gelbe Fälle offen sind, fragt PrivateShot kurz nach: vorsorglich schwärzen, so speichern oder abwarten. Ist alles eindeutig, läuft er nicht. Abschalten lässt sich das unter <strong>Ansicht &amp; Mehr → „LFM Tiefenscan bei Zweifelsfällen automatisch starten“</strong>; der Knopf <strong>„LFM Tiefenscan“</strong> funktioniert weiterhin jederzeit von Hand. Ohne installiertes Modell ist der Menüpunkt ausgegraut.</li>
+            <li><strong>Zwei Fragen an das Modell:</strong> Der Tiefenscan fragt getrennt nach <em>Personennamen</em> und nach <em>Telefon-, Mobil- und Faxnummern</em>. Für die Zahlenfrage bekommt das Modell jede Ziffernfolge, die der Schnellscan nicht geschwärzt hat, zusammen mit ihrer Textzeile vorgelegt und entscheidet, ob es eine Kontaktnummer ist. Datum, Uhrzeit, Beträge, Mengen sowie Bestell-, Artikel- und Seriennummern werden dabei ausdrücklich ausgeschlossen. Sichere Treffer erscheinen rot als <code>Telefonnummer</code> und werden beim nächsten Lernen als Formregel übernommen, sodass der Schnellscan sie künftig ohne Tiefenscan findet.</li>
+            <li><strong>Kein Einfrieren der Oberfläche:</strong> Läuft asynchron im Hintergrund über Mehrkern-<code>lfm_opts</code> (4–12 Threads) mit eingebettetem BPE-Tokenizer (<code>lfm_bpe.bin</code>) und Live-Sekundenanzeige.</li>
+            <li><strong>Offizielle <code>d1-2B</code>-Kalibrierung &amp; Box-Fallback:</strong> Kombiniert ungetemperte (<code>T = 1,0</code>), stückweise kalibrierte Mehrfachauswahl (<code>&le; 64</code> deduplizierte Kandidaten, <code>896&times;896 px</code>) mit dem visuellen Koordinaten-Fallback (<code>0..999</code>, bis zu 12 Boxen) – rein im RAM ohne jede Temp-Datei und ohne Socket-Verbindung.</li>
+            <li><strong>Transparenter Nachweis &amp; Wissenstransfer:</strong> Zeigt dauerhaft das Nachweis-Banner über dem Bild und destilliert bestätigte Treffer direkt in Stufe 1, sodass künftige Scans das Muster sofort in unter <code>0,4 s</code> allein erkennen.</li>
+          </ul>
+        </div>
+      </div>
+      <div class="callout" style="margin-top:16px;">
+        <strong>Barrierefreiheit &amp; aufgeräumte Werkzeugleiste (Schaltfläche „Ansicht &amp; Mehr ▾“ / Taste <span class="kbd">F6</span>):</strong>
+        Die Hauptleiste konzentriert sich auf die 10 zentralen Arbeitsschritte; Anzeigeoptionen (<em>Darstellung</em>, grüne Vornamen-Rahmen, UI-Zoom, Kompaktmodus, Demo-Beispiel, Handbuch &amp; Info) liegen gebündelt im Menü <strong>„Ansicht &amp; Mehr ▾“</strong>. Über <span class="kbd">F6</span> oder dieses Menü stehen <strong>5 separate Farbprofile</strong> sowie <strong>farbunabhängige Form- und Muster-Kennzeichnungen</strong> (DIN EN ISO 9241 / WCAG 1.4.1) bereit:
+        <ul style="margin-top:8px;">
+          <li><strong>Oberfläche:</strong> Wahlweise <em>Business Hell</em> (Standard, augenfreundliches Sachbearbeiter-Design) oder <em>Business Graphit</em> (neutrales Anthrazit ohne Neon-Kontraste).</li>
+          <li><strong>Protanopie / Rot-Schwäche:</strong> <code>■ SCHWÄRZEN</code> = Saphirblau (<code>#005AB5</code>) + 45°-Schraffur &bull; <code>▲ PRÜFEN</code> = Warm-Gold (<code>#C88A00</code>) gestrichelt &bull; <code>○ SICHER</code> = Schiefergrau gepunktet.</li>
+          <li><strong>Deuteranopie / Grün-Schwäche (Okabe-Ito):</strong> <code>■ SCHWÄRZEN</code> = Zinnober (<code>#D55E00</code>) + 45°-Schraffur &bull; <code>▲ PRÜFEN</code> = Kobaltblau (<code>#0072B2</code>) gestrichelt &bull; <code>○ SICHER</code> = Steingrau gepunktet.</li>
+          <li><strong>Tritanopie / Blau-Gelb-Schwäche:</strong> <code>■ SCHWÄRZEN</code> = Karminrot (<code>#C81E1E</code>) + 45°-Schraffur &bull; <code>▲ PRÜFEN</code> = Tief-Petrol (<code>#007A87</code>) gestrichelt &bull; <code>○ SICHER</code> = Graphitgrau gepunktet.</li>
+          <li><strong>Monochrom / Achromatopsie:</strong> Reine Helligkeits- &amp; Geometrie-Trennung (45°-Diagonalschraffur + Quadrat <code>■</code> vs. Strichelung + Dreieck <code>▲</code> vs. Punktlinie <code>○</code>).</li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="proworkflow">
+      <h2>2b. v2 Pro-Workflow — Blur/Pixelig, Auto-Maske, Clipboard &amp; Schnellspeichern</h2>
+      <div class="grid-3">
+        <div class="card accent-blue">
+          <span class="tag tag-blue">1 / 2 / 3</span>
+          <h3>Schwärzen, Pixelig, Weichzeichnen</h3>
+          <p>
+            Die drei Werkzeuge stellen ein, was die <strong>nächste aufgezogene Box</strong> dauerhaft einbrennt:
+            <code>Schwärzen</code> = opakes <code>#000000</code> (Standard, maximale Sicherheit),
+            <code>Pixelig</code> = Blockmittelwert (12&nbsp;px), <code>Weichzeichnen</code> = zweifacher gaußähnlicher Box-Filter.
+            Die Vorschau ist nicht-destruktiv; erst Speichern/Kopieren ersetzt die Pixel.
+          </p>
+        </div>
+        <div class="card accent-emerald">
+          <span class="tag tag-emerald">Auto-Maske</span>
+          <h3>Taskleiste &amp; Adresszeile in 1 Klick</h3>
+          <p>
+            Setzt eine schwarze Box über die Taskleiste des aufgenommenen Monitors (Position über die Shell-API, in Bildkoordinaten übertragen)
+            und über URL-/Adresszeilen-Tokens im oberen Bildsechstel. Bereits geschwärzte Zonen werden nicht doppelt gelegt.
+            <span class="kbd">Strg</span>+<span class="kbd">Z</span> nimmt die gesamte Aktion zurück.
+          </p>
+        </div>
+        <div class="card accent-indigo">
+          <span class="tag tag-indigo">F10 / F11</span>
+          <h3>Clipboard &amp; Schnellspeichern</h3>
+          <p>
+            <strong>Kopieren</strong> (<span class="kbd">F10</span> oder <span class="kbd">Strg</span>+<span class="kbd">Shift</span>+<span class="kbd">C</span>) legt die
+            <em>eingebrannte</em> Kopie als <code>CF_DIB</code> und <code>PNG</code> in die Zwischenablage und nullt den Temp-Puffer.
+            <strong>Schnellspeichern</strong> (<span class="kbd">F11</span> oder <span class="kbd">Strg</span>+<span class="kbd">Shift</span>+<span class="kbd">D</span>) schreibt nach
+            <code>%USERPROFILE%\Pictures\PrivateShot</code>; das Namensschema (<code>%Y %m %d %H %M %S %n</code>) lässt sich per Rechtsklick auf die Schaltfläche ändern.
+            Beide Aktionen bestätigen nur per Toast, ohne Dialog.
+          </p>
+        </div>
+      </div>
+      <div class="card" style="margin-top:14px;">
+        <h3>Undo/Redo &amp; Multi-Monitor-Korrektheit</h3>
+        <p>
+          <span class="kbd">Strg</span>+<span class="kbd">Z</span> / <span class="kbd">Strg</span>+<span class="kbd">Y</span> machen Boxen, Auto-Maske und Sammelaktionen rückgängig bzw. wieder gültig (max. 40 Schritte).
+          Das Auswahl-Overlay läuft als <strong>ein Fenster pro physischem Monitor</strong>: negative Monitor-Origins (Bildschirme links/oberhalb des Hauptschirms) und gemischte DPI-Skalierungen bleiben dadurch 1:1, ohne Versatz oder abgeschnittene Ränder.
+          Der Monitor-Wähler bietet zusätzlich <strong>„Aktiver Monitor (Cursor)“</strong> für den Bildschirm unter dem Mauszeiger.
+        </p>
+        <p>
+          <strong>Offline-Nachweis:</strong> <code>PrivateShot.exe --test-v2-workflow</code> prüft die Schwärzung am echten Pixelbuffer
+          (exakt opakes Schwarz, konstante Pixelate-Blöcke, Nicht-Injektivität, Blur-Hochfrequenz ≤ 8/255, Clamping-Grenzen, Undo/Redo,
+          negative Monitor-Koordinaten, DPI-Skalierung, Clipboard-DIB und PNG-Roundtrip) und läuft in der CI vor jedem Release.
+        </p>
+      </div>
+    </section>
+
+    <section id="architektur">
+      <h2>3. Technische Architektur — Was Schritt für Schritt im Code passiert</h2>
+      <p>
+        PrivateShot verlässt sich <strong>nicht</strong> auf unberechenbare Text-LLMs, Cloud-APIs oder statische Namenslisten, sondern kombiniert deterministische Dokumentgeometrie mit eingebetteten lokalen ONNX-Klassifikatoren:
+      </p>
+
+      <div class="pipeline">
+        <div class="step">
+          <div class="step-num">Stufe 0 &bull; RAM-Capture</div>
+          <h3>Win32 GDI Direktpuffer</h3>
+          <p><code>BitBlt</code> + <code>GetDIBits</code> kopieren den gewählten Bildschirmausschnitt direkt in <code>std::vector&lt;uint8_t&gt; raw_bgra</code>. Weder die Windows-Zwischenablage noch <code>%TEMP%</code> werden beschrieben.</p>
+        </div>
+        <div class="step">
+          <div class="step-num">Stufe 1 &bull; Skalen- &amp; Shift-invariante OCR</div>
+          <h3>Zeilenhöhe + Lokaler Randpuffer</h3>
+          <p><code>RunWindowsMediaOcr</code> misst die Text-Bandhöhe ohne vertikale Rahmenlinien, quantisiert die Skalierung stabil auf <code>0,25×</code>-Stufen (<code>1,50×–3,25×</code>) und polstert <code>16 px</code>/<code>10 px</code> mit pro-Spalte/Zeile lokalem Hintergrundmedian (Split-Panel-sicher) – Verschiebungen um wenige Millimeter ändern das OCR-Ergebnis nicht.</p>
+        </div>
+        <div class="step">
+          <div class="step-num">Stufe 1b &bull; Layout-Graph</div>
+          <h3>Tabellen &amp; Split-Panes</h3>
+          <p>Erkennt 14–17+ Spalten-Tabellen (auch bei OCR-Störungen wie <code>Nacmame</code>/<code>Vomame</code>), trennt rechte Buchungstabellen sauber von linken TreeViews (<code>&gt;130 px</code> Gutter-Lock) und fängt fremde Schriften (CJK/Kyrillisch) per <em>Fail-Closed-Ink</em> in Personenspalten ab.</p>
+        </div>
+        <div class="step">
+          <div class="step-num">Stufe 2 &bull; Kontrastive KI</div>
+          <h3>DistilBERT INT8 + Layout-Netz</h3>
+          <p>Fest in der <code>.exe</code> verankertes multilinguales <code>DistilBERT NER</code> berechnet pro Wort kontrastiv <code>P(Person)</code> gegen <code>P(Firma)</code> und <code>P(Ort)</code>, ergänzt durch Zeilenkohärenz, TreeView-Geschwisteranalyse und Dokument-Koreferenz. Dazu kommt ein kleines Layout-Netz über 40 handgebaute Merkmale (748 KB, kein Sprachmodell; im Projekt historisch „GLiNER2.5 Layout“ genannt). Namen erkennt es nicht selbst; Telefonnummern, IBANs und Straßen erkennen feste Regeln.</p>
+        </div>
+        <div class="step">
+          <div class="step-num">Stufe 3 &bull; Sofort- &amp; Auto-Lernen</div>
+          <h3>System-1 &amp; LFM-3 Lernkette</h3>
+          <p>Mit <strong>„Muster lernen“ (<span class="kbd">F5</span> / <span class="kbd">Strg+L</span>)</strong>, automatisch beim Start des nächsten Screenshots oder beim PNG-Speichern lernt der 16D-<em>AdaGrad</em>-Adapter aus deinen Markierungen (inkl. Tabellenspalten &amp; 4-Zeichen-Codes wie <code>P-42</code>) sowie aus <code>LFM-3 d1-2B</code>.</p>
+        </div>
+      </div>
+
+      <div class="callout violet">
+        <strong>Geschlossene 3-Stufen-Lernkette (System-1 KI &harr; LFM-3 „Second Brain“ &harr; Benutzer-Entscheidung) &amp; Spürbare Messbarkeit (<span class="kbd">F8</span> / Schaltfläche „Tasten &amp; KI“):</strong>
+        <ul style="margin-top:8px;">
+          <li><strong>Datenschutz-Ebenen &amp; Profile (<span class="kbd">F4</span> / Schaltfläche „Schutz-Ebenen ▾“):</strong> PrivateShot erkennt immer alles, du steuerst nur, was geschwärzt wird. Sechs getrennt schaltbare Ebenen: <em>Personennamen</em>, <em>Telefon-, Mobil- &amp; Faxnummern</em>, <em>E-Mail-Adressen</em>, <em>Finanzen, IBAN, Steuer-ID &amp; API-Secrets</em>, <em>Adressen &amp; Geburtsdaten</em> sowie <em>Eigene gelernte Muster &amp; Kennnummern</em>. Dazu drei Profile: <strong>Komplettschutz (6/6)</strong>, <strong>Intern — Namen, Finanzen &amp; Eigene Codes (3/6)</strong> und <strong>Minimal — Nur Personennamen (1/6)</strong>. Eine pausierte Ebene verschwindet nicht: Ihre Funde bleiben als <code>○ SICHER</code> im Bild und lassen sich mit einem Klick doch schwärzen. Sobald mindestens eine Ebene aus ist, wechselt die Schaltfläche unübersehbar auf <strong>„Schutz: Angepasst ⚠“</strong> (plus Hinweis in der Titelzeile). Manuell gezogene Boxen werden niemals ausgeblendet.</li>
+          <li><strong>Gelernte Namen sind an diesen Rechner gebunden:</strong> Gelernte Namen werden als Fingerabdruck gespeichert, der mit einem zufälligen Schlüssel dieser Installation gebildet wird. Der Schlüssel ist über Windows für dein Benutzerkonto geschützt. Wer nur die Regeldatei kopiert, kann daraus keine Namen zurückrechnen oder mit einer Namensliste abgleichen. Die Kehrseite: Gelernte Namen gelten nur für dieses Benutzerkonto auf diesem Rechner; Formregeln und andere Einstellungen bleiben übertragbar. Einträge aus älteren Versionen werden automatisch umgestellt, sobald der Name wieder auf einem Bild vorkommt.</li>
+          <li><strong>Telefonnummern &amp; mehrteilige Nummern:</strong> Telefonnummern werden als Ganzes erkannt, auch in Tabellen, gestapelt untereinander, mit <code>/</code>, <code>( )</code>, <code>–</code>, Durchwahl oder Ländervorwahl. Übersieht PrivateShot eine ungewöhnlich geschriebene Nummer, genügt es, sie <strong>einmal</strong> einzurahmen und mit <span class="kbd">F5</span> zu lernen: Gespeichert wird nur die <em>Form</em> der Nummer (z. B. „beginnt mit 0, Gruppen zu 4-2-2-2 Ziffern“), niemals die Ziffern selbst. Alle Nummern derselben Form werden danach automatisch geschwärzt. In der Regelübersicht (<span class="kbd">F8</span>) erscheinen solche Regeln als <code>#shape:…</code>.</li>
+          <li><strong>Sofort-Lernen ohne PNG-Export (<span class="kbd">F5</span> / <span class="kbd">Strg+L</span>) &amp; Auto-Lernen beim Neu-Scan:</strong> Manuelle Schwärzungsboxen (auch <strong>eine einzige große Sammel-Box über eine 50-Einträge-Liste</strong>, die automatisch zeilenweise in Einzelmuster zerlegt wird!), verschobene/vergrößerte Rahmen sowie Rot/Grün-Korrekturen müssen <strong>nicht mehr</strong> erst über „PNG speichern“ exportiert werden! Ein Klick auf <strong>„Muster lernen“ (<span class="kbd">F5</span>)</strong> speichert alle Muster sofort (0 Klartext-Namen) und prüft das aktuelle Bild live neu, wobei <strong>alle deine bestehenden Boxen, Größenänderungen und Rot/Grün-Korrekturen vollständig erhalten bleiben</strong> und neu erkannte Treffer zusätzlich ergänzt werden; startest du direkt einen neuen Ausschnitt, übernimmt PrivateShot offene Markierungen automatisch zuvor (nur „RAM löschen“ verwirft absichtlich ohne Lernen).</li>
+          <li><strong>Wissenstransfer zwischen „Second Brain“ &amp; System-1 (LFM-3 &harr; System-1):</strong> Das multimodale <code>LiquidAI/d1-2B-ONNX</code>-Modell läuft vollständig nativ in C++17 (ohne Python) mit schreibgeschützten ONNX-Gewichten (kein Risiko durch instabiles Weight-Finetuning), erhält deine manuellen Boxen und Rot/Grün-Freigaben beim Tiefenscan aber <strong>live als In-Context-Spaltenhinweise</strong> (<code>[tree/list peer]</code>) im Prompt und überträgt jeden Treffer, den der Tiefenscan rot setzt, ohne eigene Bestätigung per Teacher-Student-Distillation dauerhaft in die 16 Gewichte, Hashes und <code>\d</code>-Muster von System-1 – beim nächsten Scan erkennt System-1 (~0,3&nbsp;s) sie sofort allein. Das gilt in beide Richtungen: Stellt der Tiefenscan denselben Namen oder dieselbe Nummer zweimal auf Grün, gilt das Wort dauerhaft als sicher.</li>
+          <li><strong>Positives &amp; Negatives Lernen (Rot vs. Grün mit 2&times;-Hysterese, inkl. Einzel-Kontakte):</strong> Ziehst du eine Box über übersehene Daten oder bestätigst du einen Prüffall (<code>▲ &rarr; ■</code>), steigen die 16 System-1-Gewichte. Stellst du einen Fehlalarm oder eine einzelne firmeninterne Telefonnummer bzw. E-Mail zweimal auf Grün (<code>○ SICHER</code>), merkt sich PrivateShot genau diesen kanonischen Kontakt (z.&nbsp;B. <code>+49 (0) 711</code> wie <code>0711</code>) verschlüsselt über den schlüsselgebundenen Einweg-Hash — alle übrigen Rufnummern und E-Mails bleiben weiterhin geschwärzt.</li>
+          <li><strong>Live-Messung &amp; Transparente Kennzahlen:</strong> Über <strong>„Tasten &amp; KI“ (<span class="kbd">F8</span>)</strong> oder Klick auf die Statusleiste siehst du Commit-Zähler, LFM-3&rarr;System-1-Transfers, Hash-Anzahl, aktive Gewichts-Balken sowie den <strong>Live-Lerntest („Live-Messung testen“)</strong>.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="sicherheit">
+      <h2>4. Sieben harte Sicherheitsmaßnahmen (Technisch erzwungen statt „nur auf dem Papier“)</h2>
+      <p>
+        Datenschutz darf nicht auf bloßen Versprechungen beruhen. Jede Sicherheitsgarantie in PrivateShot ist auf Betriebssystem-, Compiler- und Binärebene technisch erzwungen:
+      </p>
+
+      <table>
+        <thead>
+          <tr>
+            <th style="width: 24%;">Schutzziel (DSGVO)</th>
+            <th style="width: 42%;">Reale technische Erzwingung im Programmcode</th>
+            <th style="width: 34%;">Warum ein Datenleck technisch ausgeschlossen ist</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>1. Physische Offline-Garantie (0 Netzwerk-Code)</strong></td>
+            <td>
+              <code>PrivateShot.exe</code> wird vom MSVC-Linker ausschließlich gegen lokale Grafik-/System-DLLs gebunden (<code>kernel32</code>, <code>user32</code>, <code>gdi32</code>, <code>gdiplus</code>, <code>ole32</code>, <code>shell32</code>, <code>comdlg32</code>, WinRT-Core).
+              Weder <code>ws2_32.dll</code> (Sockets), <code>winhttp.dll</code>, <code>wininet.dll</code> noch <code>mswsock.dll</code> existieren in der PE-Importtabelle – auch der produktive <code>LFM Tiefenscan</code> (<code>RunNativeLfmDeepScan</code>) läuft vollständig in diesem prozessinternen C++17-Kontext ohne Python.
+              Im optionalen Entwickler-/Test-Worker <code>lfm_d1_deepscan.py</code> sperrt <code>offline_firewall_lock()</code> zusätzlich <code>socket.socket</code>, <code>create_connection</code> und <code>getaddrinfo</code> mit einem sofortigen <code>PermissionError</code>.
+            </td>
+            <td>Ein Prozess ohne geladene Netzwerk-APIs kann selbst theoretisch keine TCP/UDP/HTTP-Pakete absetzen. Zusätzlich sind <code>DisableTelemetryEvents()</code> in ONNX Runtime sowie <code>ORT_DISABLE_ALL_TELEMETRY=1</code> hart aktiv.</td>
+          </tr>
+          <tr>
+            <td><strong>2. Null ungeschwärzte Festplattenspuren</strong></td>
+            <td>
+              Weder bei der Aufnahme noch bei der OCR oder beim nativen C++17 <code>LFM Tiefenscan</code> werden temporäre Dateien angelegt; sämtliche Bild- und Feature-Puffer bleiben in flüchtigen RAM-Vektoren.
+              Auch der optionale Diagnose-Worker <code>lfm_d1_deepscan.py</code> tauscht Pixel ausschließlich über anonyme Betriebssystem-Speicherpipes (<code>CreatePipe</code> im Kernel-RAM) aus.
+            </td>
+            <td>Forensische Dateisystem-Scans auf <code>%TEMP%</code>, Schattenkopien oder Papierkorb finden zu keinem Zeitpunkt einen ungeschwärzten Screenshot, weil er nie als Datei existiert hat.</td>
+          </tr>
+          <tr>
+            <td><strong>3. Verifizierte Speicher-Nullung (<code>RtlSecureZeroMemory</code>)</strong></td>
+            <td>
+              Anders als ein normales <code>memset</code> oder <code>vector::clear()</code> (das vom C++-Compiler wegoptimiert werden darf oder alte Bytes im Heap belässt) erzwingt die Win32-Kernel-Routine <code>RtlSecureZeroMemory</code> das physische Überschreiben mit <code>0x00</code>.
+              <code>SecureZeroAndVerify()</code> liest danach jedes einzelne Byte zurück und prüft <code>byte == 0x00</code> für: Auswahl-Overlay (<code>full_bgra</code>, <code>dim_bgra</code>), WinRT-OCR-Bitmap, Pipe-Metadaten und Hauptbild (<code>raw_bgra</code>) beim Speichern, Verwerfen (<em>RAM leeren</em>) und Programmende.
+            </td>
+            <td>Nach dem Speichern oder Verwerfen verbleiben keine rekonstruierbaren Rohbild-Fragmente im Prozessspeicher; der Statusbalken zeigt live <code>RAM: GENULLT (0x00)</code>.</td>
+          </tr>
+          <tr>
+            <td><strong>4. Echte Pixel-Vernichtung statt unsicherem Verpixeln/Blur</strong></td>
+            <td>
+              In <code>ApplyRedactionsAndZero()</code> werden alle Pixel innerhalb jeder <code>REDACT</code>-Region (inkl. Sicherheitsrand) im Rohpuffer vor der PNG-Kompression hart auf <code>B=0, G=0, R=0, A=255</code> gesetzt; PNG-Metadatenblöcke enthalten keinen Originaltext.
+            </td>
+            <td>Gaußscher Weichzeichner und grobe Mosaik-Verpixelung sind bekanntermaßen durch KI-/Dekonvolutionsverfahren rückrechenbar. Aus <code>RGB(0,0,0)</code> ist die Ursprungsinformation mathematisch zu 100&nbsp;% vernichtet (geprüft mit derselben Texterkennung auf 30 gerenderten Layouts, ganze Wörter).</td>
+          </tr>
+          <tr>
+            <td><strong>5. Null Klartext-Namen im Code &amp; im Lernspeicher</strong></td>
+            <td>
+              Das Programm enthält keinerlei Personen-Wörterbücher. Die lokale Lern-Datei <code>%APPDATA%\PrivateShot\privateshot_heuristics.json</code> speichert ausschließlich:
+              (a) 16 Fließkomma-Gewichte (<code>s1_delta_w</code>),
+              (b) abstrahierte Ziffern-/Buchstabenmuster (z.&nbsp;B. <code>^[A-Z]{2}\d{5}$</code> oder <code>^[A-Z]-\d{2}$</code>) und
+              (c) gesalzene 64-Bit-Einweg-Hashes (<code>h_a91f03c8e41209bd</code>).
+              Mehrzeilige Sammel-Boxen (bis <code>120</code> Zeilen / <code>450</code> Tokens) werden dabei automatisch zeilenweise in einzelne Entitäts-Hashes und Code-Muster zerlegt, während lange Fließtextsätze (&gt;&nbsp;6 Wörter pro Zeile bzw. &ge;&nbsp;5 Wörter mit &ge;&nbsp;3 Kleinwörtern) sowie extreme Vollbild-Blöcke (&gt;&nbsp;120 Zeilen / &gt;&nbsp;450 Tokens) vom Lernspeicher ausgeschlossen bleiben.
+            </td>
+            <td>Selbst wenn jemand die Konfigurationsdatei aus <code>%APPDATA%</code> kopiert, lässt sich daraus kein einziger Mitarbeiter- oder Kundenname auslesen (DSGVO Art.&nbsp;25 <em>Privacy by Design</em> &amp; Datenminimierung).</td>
+          </tr>
+          <tr>
+            <td><strong>6. Fest eingebettete Modelle ohne Nachlade-Risiko</strong></td>
+            <td>
+              Die primären KI-Gewichte (<code>DistilBERT NER INT8</code> + <code>Layout-Netz</code> + <code>OCR Patch</code>, ~138,6&nbsp;MB) liegen als schreibgeschützte Win32-<code>RCDATA</code>-Ressourcen direkt im Binärkörper von <code>PrivateShot.exe</code> und werden per <code>LockResource</code> + <code>CreateSessionFromArray</code> direkt aus dem Arbeitsspeicher gestartet.
+            </td>
+            <td>Kein Nachladen aus dem Internet, kein externer Modell-Server (kein Ollama/LocalAI-Port), keine Manipulation durch ausgetauschte Standard-Modelldateien.</td>
+          </tr>
+          <tr>
+            <td><strong>7. Durchgängige <code>SHA-256</code> Authenticode-Signierung</strong></td>
+            <td>
+              <code>build_native.py</code> signiert <code>PrivateShot.exe</code> bereits <em>vor</em> dem Einbetten in <code>PrivateShot-Setup.exe</code> sowie den Installer selbst per Microsoft <code>signtool.exe /fd SHA256</code> (RSA-4096). Die mitgelieferte <code>onnxruntime.dll</code> behält ihre originale kommerzielle <code>SHA-256</code>-Signatur der <strong>Microsoft Corporation</strong>.
+            </td>
+            <td>Jede nachträgliche Veränderung (auch nur um 1 Bit) an Programm oder Bibliothek macht die kryptografische <code>SHA-256</code>-Signatur sofort ungültig.</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="audit">
+      <h2>5. Live-Prüfprotokoll für Datenschutzbeauftragte &amp; IT-Security (Selbst nachprüfen!)</h2>
+      <p>
+        Jede der oben genannten Aussagen lässt sich auf jedem Windows-Rechner ohne Spezialwerkzeuge direkt in der PowerShell gegen die ausgelieferte <code>PrivateShot.exe</code> überprüfen:
+      </p>
+
+      <h3>Prüfung A — Integrierter Selbsttest (Ressourcen, Datenschutz-Regeln, RAM-Nullung &amp; 0-Socket-Check)</h3>
+      <pre>.\PrivateShot.exe --inspect-resources
+.\PrivateShot.exe --self-test .\selftest_check.png</pre>
+      <p>Erwartete Ausgabe: <code>"zero_network_dlls": true</code>, <code>[PASS] Raw RAM buffer zeroed (RtlSecureZeroMemory)</code> und <code>[PASS] Firewall check: 0 network sockets (wininet=0 winhttp=0 ws2_32=0)</code>.</p>
+
+      <h3>Prüfung B — Nachweis von 0 aktiven Netzwerkverbindungen zur Laufzeit</h3>
+      <pre>Get-NetTCPConnection -OwningProcess (Get-Process PrivateShot).Id -ErrorAction SilentlyContinue</pre>
+      <p>Erwartete Ausgabe: <strong>Leer (0 Verbindungen)</strong> – selbst während eines laufenden Screenshots oder Tiefenscans.</p>
+
+      <h3>Prüfung C — Überprüfung der kryptografischen SHA-256-Signaturen aller EXE- &amp; DLL-Dateien</h3>
+      <pre>Get-AuthenticodeSignature .\PrivateShot.exe, .\PrivateShot-Setup.exe, .\onnxruntime.dll |
+  Select-Object @{N='Datei';E={$_.Path | Split-Path -Leaf}}, Status,
+    @{N='Hash';E={$_.SignerCertificate.SignatureAlgorithm.FriendlyName}},
+    @{N='Aussteller';E={$_.SignerCertificate.Subject}}</pre>
+      <p>Erwartete Ausgabe: Durchgängig <code>sha256RSA</code> für <code>PrivateShot.exe</code>, <code>PrivateShot-Setup.exe</code> sowie <code>Valid / CN=Microsoft Corporation</code> für <code>onnxruntime.dll</code>.</p>
+
+      <h3>Prüfung D — Einsicht in den lokalen Lernspeicher (Nachweis: 0 Klartext-Namen)</h3>
+      <pre>if (Test-Path "$env:APPDATA\PrivateShot\privateshot_heuristics.json") {
+  Get-Content "$env:APPDATA\PrivateShot\privateshot_heuristics.json"
+}</pre>
+      <p>Erwartete Ausgabe: Reines Zahlen-/Regex-/Hash-JSON (<code>"privacy_guarantee": "ZERO_PERSONAL_NAMES_STORED_HASHED_NUMBERS_ONLY"</code>) – keinerlei Klartextwörter oder Namen.</p>
+
+      <h3>Prüfung E — Isolierte Lern-, Datei-Wächter-, Diagnose-Pipe-, LFM-3- &amp; Synthetik-Diagnose (<code>--test-file-guard</code>, <code>--test-diag-pipe</code>, <code>--test-learning</code>, <code>--test-lfm-native</code>, <code>--dev-diag</code>)</h3>
+      <pre>.\PrivateShot.exe --test-file-guard
+.\PrivateShot.exe --test-diag-pipe
+.\PrivateShot.exe --test-learning "$env:TEMP\ps_audit_learn.json"
+.\PrivateShot.exe --test-lfm-native
+.\PrivateShot.exe --dev-diag .\synthetic_sample.png .\diag_out.json --run-lfm</pre>
+      <p>
+        Der Entwickler-Diagnosemodus <code>--dev-diag</code> arbeitet ausschließlich mit synthetischen Test-PNGs gegen eine isolierte temporäre Heuristik-Datei (<code>PRIVATESHOT_HEURISTICS_PATH</code>). Die optionale lokale Diagnose-Pipe (standardmäßig deaktiviert; einschaltbar im Datei-Wächter oder per <code>--enable-diag-pipe</code> für <code>python tools/diag_client.py</code>) nutzt ausschließlich lokale Win32-Kernel-IPC (<code>PIPE_REJECT_REMOTE_CLIENTS</code>, Benutzer-SID-DACL + DPAPI-geschütztes 256-Bit-Zufallstoken, <code>0</code> Netzwerk-DLLs).
+      </p>
+
+      <div class="callout warn">
+        <strong>Hinweis für IT-Rollout im Unternehmensnetzwerk (Active Directory / GPO):</strong>
+        Standardmäßig signiert der Build mit einem selbstsignierten Zertifikat, das er im eigenen Benutzerkonto anlegt; SmartScreen und fremde Rechner kennen es nicht als vertrauenswürdig.
+        Für unternehmensweite Verteilung ohne SmartScreen-Rückfrage kann entweder das mitgelieferte öffentliche Zertifikat (<code>build\PrivateShot-CodeSigning.cer</code>) per Gruppenrichtlinie in die vertrauenswürdigen Stamm-/Herausgeberzertifikate verteilt oder beim Build über <code>PRIVATESHOT_CERT_THUMBPRINT</code> bzw. <code>PRIVATESHOT_PFX_PATH</code> direkt ein Zertifikat der internen Unternehmens-CA / einer öffentlichen Vergabestelle (OV/EV) genutzt werden.
+      </div>
+    </section>
+
+    <section id="shortcuts">
+      <h2>6. Tastenkürzel &amp; Schnellbedienung</h2>
+      <table>
+        <thead>
+          <tr>
+            <th style="width: 32%;">Tastenkürzel / Aktion</th>
+            <th>Funktion</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><span class="kbd">Strg</span> + <span class="kbd">Shift</span> + <span class="kbd">S</span> <em>(frei konfigurierbar über <span class="kbd">F8</span>)</em></td>
+            <td>Globaler System-Hotkey aus jeder Anwendung heraus: Startet sofort die Bereichs- bzw. Monitoraufnahme im RAM. Über <strong>„Tasten &amp; KI“ (<span class="kbd">F8</span>)</strong> frei umbelegbar (z.&nbsp;B. <code>Strg+Alt+S</code>, <code>Strg+Shift+X</code>, <code>Alt+Druck</code>, <code>F10</code>, freie Tasteneingabe oder komplett abschaltbar inkl. automatischer Konflikterkennung).</td>
+          </tr>
+          <tr>
+            <td><span class="kbd">F9</span> oder Reiter <strong>„Datei-Wächter“</strong> oben in der Leiste</td>
+            <td>Wechselt direkt zwischen <strong>Screenshot-Editor</strong> und <strong>Datei-Wächter</strong> (Bestands- &amp; Echtzeit-Prüfung für Bilder, PDFs, Outlook <code>.msg</code> &amp; <code>.eml</code>, Einzelbearbeitung im Editor). Schwärzen legt standardmäßig eine Kopie neben dem Original an; Originale ersetzen ist eine Option unter „Ansicht &amp; Mehr“. Löschen wahlweise in den Papierkorb oder mit <code>0x00</code> überschrieben.</td>
+          </tr>
+          <tr>
+            <td><span class="kbd">F8</span>, Schaltfläche <strong>„Tasten &amp; KI“</strong> oder Klick auf die <strong>Statusleiste</strong></td>
+            <td>Öffnet das grafische <strong>Tastenkürzel- &amp; KI-Lernzentrum</strong>: Konfliktfreie Hotkey-Konfiguration, visuelle Erklärung der 3-Stufen-Lernkette (System-1 &harr; LFM-3 Second Brain &harr; User), Live-Balken der gelernten Gewichte und interaktiver 2-Scan-Lerntest.</td>
+          </tr>
+          <tr>
+            <td><strong>Doppelklick</strong> im Auswahl-Overlay</td>
+            <td>Erfasst sofort den gesamten Monitor unter dem Mauszeiger; <span class="kbd">Enter</span>/<span class="kbd">Leertaste</span> erfasst alle Monitore; <span class="kbd">ESC</span> oder Rechtsklick bricht ab (und nullt den Overlay-Puffer sofort).</td>
+          </tr>
+          <tr>
+            <td><span class="kbd">1</span> .. <span class="kbd">9</span> im Monitor-Wähler</td>
+            <td>Wählt direkt den nummerierten Bildschirm in physischer Links-nach-Rechts-Reihenfolge aus.</td>
+          </tr>
+          <tr>
+            <td><span class="kbd">1</span> / <span class="kbd">2</span> / <span class="kbd">3</span> im Screenshot-Editor</td>
+            <td>Schaltet das Werkzeug für die nächste manuell aufgezogene Box: <strong>Schwärzen</strong> (opak schwarz), <strong>Pixelig</strong> (Blockmittelwert) oder <strong>Weichzeichnen</strong> (gaußähnlich). Die Vorschau bleibt nicht-destruktiv.</td>
+          </tr>
+          <tr>
+            <td><strong>Auto-Maske</strong>-Schaltfläche oder <span class="kbd">Strg</span>+<span class="kbd">Z</span></td>
+            <td>Setzt in einem Klick schwarze Boxen über Taskleiste und URL-/Adresszeilen-Tokens im oberen Bildbereich (bereits abgedeckte Zonen werden übersprungen). <span class="kbd">Strg</span>+<span class="kbd">Z</span> nimmt die Aktion komplett zurück; <span class="kbd">Strg</span>+<span class="kbd">Y</span> stellt sie wieder her.</td>
+          </tr>
+          <tr>
+            <td><span class="kbd">F10</span> oder <span class="kbd">Strg</span>+<span class="kbd">Shift</span>+<span class="kbd">C</span></td>
+            <td>Kopiert das Bild <strong>mit eingebrannten Schwärzungen</strong> als <code>CF_DIB</code> und <code>PNG</code> in die Zwischenablage, nullt die Temp-Kopie und bestätigt per Toast (kein Dialog).</td>
+          </tr>
+          <tr>
+            <td><span class="kbd">F11</span> oder <span class="kbd">Strg</span>+<span class="kbd">Shift</span>+<span class="kbd">D</span></td>
+            <td>Schnellspeichern als eingebrannte PNG in <code>%USERPROFILE%\Pictures\PrivateShot</code>, ohne das Bild aus dem Editor zu entfernen und ohne vorhandene Dateien zu überschreiben. Rechtsklick auf die Schaltfläche ändert das Namensschema (<code>%Y %m %d %H %M %S %n</code>).</td>
+          </tr>
+          <tr>
+            <td><strong>Linksklick</strong> / <strong>Ziehen</strong> / <strong>Rechtsklick</strong> auf Box</td>
+            <td>Linksklick schaltet Rot/Grün um, Ziehen verschiebt oder skaliert Ränder, Rechtsklick löscht die Markierung; Ziehen auf freier Fläche erstellt eine manuelle Schwärzungsbox.</td>
+          </tr>
+          <tr>
+            <td><span class="kbd">F4</span> oder Schaltfläche <strong>„Schutz-Ebenen ▾“</strong></td>
+            <td>Öffnet die <strong>6 Datenschutz-Ebenen &amp; 3 Schnell-Profile</strong> (<em>Komplettschutz 6/6</em>, <em>Intern 3/6</em>, <em>Minimal 1/6</em>) live auf dem offenen Bild; wechselt bei Abweichung auf die Warn-Schaltfläche <strong>„Schutz: Angepasst ⚠“</strong>.</td>
+          </tr>
+          <tr>
+            <td><span class="kbd">F5</span>, <span class="kbd">Strg</span> + <span class="kbd">L</span>, <strong>„Muster lernen“</strong> oder Aktionskarte in <em>Erkannte Bereiche</em></td>
+            <td>Übernimmt manuelle Markierungen und Rot/Grün-Korrekturen sofort ohne PNG-Export in System-1, prüft das aktuelle Bild live neu (alle Korrekturen bleiben erhalten) und öffnet den <strong>Lernschritt-Bestätigungsdialog</strong> inkl. Zählern und Direkt-Button <strong>„Jetzt neu scannen (Test)“</strong> (beim Start eines neuen Screenshots über <em>Bereich/Monitor wählen</em> erfolgt dieses Anlernen zudem automatisch).</td>
+          </tr>
+          <tr>
+            <td><span class="kbd">F7</span>, Pfeil <code>▾</code>, <strong>Rechtsklick</strong> oder <strong>Mausrad</strong> auf Timer</td>
+            <td>Dynamische Einstellung der Aufnahme-Verzögerung (<code>1–120 Sek.</code> per Schnellwahl, Mausrad, Schieberegler oder Zahleneingabe; während des Countdowns zusätzlich <code>+5s</code> / <code>Sofort</code> / <code>✕</code>).</td>
+          </tr>
+          <tr>
+            <td><span class="kbd">F6</span> oder Schaltfläche <strong>„Ansicht &amp; Mehr ▾“</strong></td>
+            <td>Öffnet über <span class="kbd">F6</span> direkt das Darstellungs-Menü (<em>Business Hell</em> / <em>Business Graphit</em>, 5 separate Farbseh-Profile, 45°-Schraffur); über <strong>„Ansicht &amp; Mehr ▾“</strong> zusätzlich Vornamen-Rahmen, UI-Zoom, Kompaktmodus (Nur Slider), Demo-Beispiel, Handbuch &amp; Info.</td>
+          </tr>
+          <tr>
+            <td><span class="kbd">F1</span>, <strong>„Ansicht &amp; Mehr ▾“ &rarr; Über PrivateShot</strong> oder Klick auf das Logo</td>
+            <td>Öffnet den Programm-Info-Dialog (<em>Program by Ralle1976</em>, aktiver Portabel-/Desktop-Modus, Live-ONNX-Version, Offline- &amp; Signatur-Status).</td>
+          </tr>
+          <tr>
+            <td><span class="kbd">Strg</span> + <span class="kbd">+</span> / <span class="kbd">-</span> oder <span class="kbd">Strg</span> + Mausrad</td>
+            <td>Stufenlose UI-Skalierung (90&nbsp;% bis 220&nbsp;%) für hochauflösende Laptops und 4K-Monitore.</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="lizenzen">
+      <h2>7. Kommerzielle Lizenzen &amp; Betrieblicher Einsatz</h2>
+      <p>
+        Alle eingebetteten und mitgelieferten Laufzeitkomponenten von PrivateShot sind vollständig offline und innerbetrieblich nutzbar (inkl. Firmen-Rollout per Silent-Installer):
+      </p>
+      <table>
+        <thead>
+          <tr>
+            <th style="width: 30%;">Komponente</th>
+            <th style="width: 18%;">Lizenz</th>
+            <th style="width: 22%;">Betrieblicher Einsatz</th>
+            <th style="width: 30%;">Hinweise</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Embedded Stage-1/2 (DistilBERT NER, Layout- &amp; OCR-Netz)</strong></td>
+            <td><strong>AFL-3.0 (NER) / MIT (Layout &amp; OCR)</strong></td>
+            <td>Uneingeschränkt erlaubt</td>
+            <td>Schreibgeschützt im Binärkörper eingebettet; kein Cloud-Zugriff. Upstream-Attribution in <code>models/README.md</code>.</td>
+          </tr>
+          <tr>
+            <td><strong>ONNX Runtime (<code>onnxruntime.dll</code>)</strong></td>
+            <td><strong>MIT</strong></td>
+            <td>Uneingeschränkt erlaubt</td>
+            <td>Kein Copyleft, Telemetrie per Code abgeschaltet.</td>
+          </tr>
+          <tr>
+            <td><strong>Optionaler Tiefenscan (<code>LiquidAI/d1-2B-ONNX</code>)</strong></td>
+            <td><strong>LFM Open License v1.0</strong></td>
+            <td>Kommerzielle Nutzung nur unter 10&nbsp;Mio.&nbsp;USD Jahresumsatz des nutzenden Unternehmens</td>
+            <td>Rein lokale Zusatzschicht ohne Netzwerkverbindung. Oberhalb der Umsatzgrenze ist eine kommerzielle Lizenz von Liquid AI nötig.</td>
+          </tr>
+          <tr>
+            <td><strong>PrivateShot App &amp; C++17 / Python-Code</strong></td>
+            <td><strong>MIT</strong></td>
+            <td>Uneingeschränkt erlaubt</td>
+            <td>Durchgängig SHA-256-signiert, 0 Telemetrie.</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <footer>
+      PrivateShot Studio v3.0.0 (Program by Ralle1976) &bull; Geschlossene native C++17 Offline-Datenschutz- &amp; Annotationsanwendung (SHA-256 signiert) &bull;
+      Entwickler: <a href="https://github.com/Ralle1976" style="color: var(--sky); text-decoration: none;">Ralle1976</a> &bull;
+      Repository: <a href="https://github.com/Ralle1976/privateshot-studio" style="color: var(--sky); text-decoration: none;">github.com/Ralle1976/privateshot-studio</a>
+    </footer>
+  </main>
+</body>
+</html>

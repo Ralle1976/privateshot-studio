@@ -1,0 +1,12 @@
+# Development, test and lint dependencies (runtime deps are listed in .github/workflows/ci.yml).
+# Install: python -m pip install -r requirements-dev.txt
+numpy
+onnxruntime
+pillow
+psutil
+pefile
+pytest
+tokenizers
+torch            # only needed by src/models/export_models.py (model export), not by the runtime pipeline
+ruff
+mypy

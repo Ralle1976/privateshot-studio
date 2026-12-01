@@ -1,0 +1,46 @@
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+# `benchmarks/` is a calibrated measurement harness whose scripts are compared across
+# releases; stylistic churn there would make benchmark diffs harder to audit.
+extend-exclude = [".venv", "build", "models", "benchmarks"]
+
+[tool.ruff.lint]
+# Bug-focussed set (pyflakes + bugbear + imports + comprehension hygiene). Annotation
+# modernisation (UP006/UP035/UP045) is deliberately NOT enforced: the typing.List/Optional
+# style is used consistently across the C++-mirroring pipeline and a mass rewrite would
+# obscure review diffs of privacy-critical code.
+select = ["E", "F", "W", "I", "B", "C4", "SIM", "RUF"]
+ignore = [
+    "E501",   # line length is not worth breaking long regex literals over
+    "B008",   # function calls in argument defaults are idiomatic for ctypes/PIL
+    "B905",   # explicit zip(strict=) is unavailable on the 3.9 fallback path
+    "SIM102", # nested ifs mirror the native C++ control flow 1:1 for auditability
+    "SIM105", # contextlib.suppress hides that a GDI call may legitimately fail
+    "SIM108",
+    "UP006",
+    "UP035",
+    "UP037",
+    "UP045",
+    "RUF001",  # German/Umlaut characters in strings are intentional
+    "RUF002",
+    "RUF003",
+    "RUF007",
+    "RUF022",
+    "RUF046",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"benchmarks/*" = ["E402", "F841", "B905"]
+"tests/*" = ["B011", "S101", "E402"]  # sys.path bootstrap precedes repo imports
+
+[tool.mypy]
+python_version = "3.12"
+files = ["src/pipeline", "src/models/features.py", "src/models/onnx_proto.py"]
+ignore_missing_imports = true
+warn_unused_ignores = true
+warn_redundant_casts = true
+no_implicit_optional = true
+check_untyped_defs = true
+warn_return_any = false
+disable_error_code = ["attr-defined"]

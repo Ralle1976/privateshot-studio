@@ -1,0 +1,166 @@
+# PrivateShot Studio (`v3.0.0`)
+
+[![CI & Firewall Gate](https://github.com/Ralle1976/privateshot-studio/actions/workflows/ci.yml/badge.svg)](https://github.com/Ralle1976/privateshot-studio/actions/workflows/ci.yml)
+[![Release v3.0.0](https://img.shields.io/github/v/release/Ralle1976/privateshot-studio)](https://github.com/Ralle1976/privateshot-studio/releases/latest)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Network DLLs: 0](https://img.shields.io/badge/PE%20IAT%20Network%20DLLs-0-brightgreen.svg)](ARCHITECTURE_NOTE.md)
+
+**English** | **[Deutsch (Kurzanleitung & Nutzer-Doku)](README.de.md)** | **[Documentation & Code Map](docs/wiki/Home.md)** | **[Download v3.0.0](https://github.com/Ralle1976/privateshot-studio/releases/latest)**
+
+**Offline-first, RAM-only Windows PII redaction and screenshot annotation studio — built in native C++17 + ONNX Runtime (`CPUExecutionProvider`) with zero linked network DLLs.**
+
+PrivateShot captures screenshots strictly in volatile RAM, detects personal data offline via `Windows.Media.Ocr`, an embedded `Multilingual DistilBERT NER INT8` model, a 40-feature layout MLP (`gliner25_pii_layout.onnx`), and structural table/form rules, burns irreversible redactions (`Schwärzen`, `Pixelig`, `Weichzeichnen`, `Smart-Fill`) **before** adding vector annotations (arrows, callouts, shapes, highlighters, text, step badges, eyedropper, flood-fill, crop), and wipes raw pixel buffers with `RtlSecureZeroMemory` + `0x00` byte verification.
+
+---
+
+## Screenshots (`v3.0.0` Native Win32 / GDI+ Builds)
+
+| Dark Studio — 4-Zone UI, Redactions & Vector Annotations | HSV/Hex Color Picker & Live 9×9 Pipette Loupe |
+|---|---|
+| ![PrivateShot v3.0 Dark Studio](docs/screenshots/privateshot_v3_studio_dark.png) | ![PrivateShot v3.0 Pipette and Color Picker](docs/screenshots/privateshot_v3_pipette_colorpicker.png) |
+
+| Light Studio — Smart-Fill & Layer Inspector | System-1 24D AI & Zero-PII Knowledge Hub (`F8`) |
+|---|---|
+| ![PrivateShot v3.0 Light Studio](docs/screenshots/privateshot_v3_studio_light.png) | ![PrivateShot v3.0 Knowledge Hub](docs/screenshots/privateshot_v3_knowledge_hub.png) |
+
+---
+
+## Quick Start (End Users — No Build Needed)
+
+Download the pre-built Windows 10/11 (x64) binaries from [**Releases**](https://github.com/Ralle1976/privateshot-studio/releases/latest):
+
+- **`PrivateShot-Studio-v3.0.0-Setup.exe`**: User-space installer (no administrator rights required).
+- **`PrivateShot-Studio-v3.0.0-Portable-win64.zip`**: Zero-footprint portable archive (`portable.mode`, zero Registry or `%APPDATA%` writes).
+- **`SHA256SUMS.txt`**: Verify downloaded binaries before launching.
+
+> **SmartScreen note:** Pre-built releases currently carry a self-signed SHA-256 signature until signed with a commercial EV/OV certificate. Verify `SHA256SUMS.txt` or build from source below.
+
+---
+
+## Core Privacy & Security Guarantees
+
+1. **Zero network DLLs in `PrivateShot.exe`**: The PE Import Address Table (IAT) links no network libraries (`ws2_32.dll`, `wininet.dll`, `winhttp.dll`, `mswsock.dll` are absent, verified by `--inspect-resources`, `pytest`, and a strict Windows Firewall outbound block test in CI). ONNX Runtime is locked to `CPUExecutionProvider` with `DisableTelemetryEvents`.
+2. **RAM-only screenshot processing**: No unredacted screenshot is written to `%TEMP%` or the clipboard. After saving or wiping, `SecureZeroAndVerify()` overwrites raw BGRA buffers with `RtlSecureZeroMemory` and verifies every byte equals `0x00`.
+3. **Unbreakable 3-Stage Export Order (`Burn -> Annotate -> Crop`)**: Every export path (PNG save, clipboard `F10` / `Ctrl+Shift+C`, quick-save `F11` / `Ctrl+Shift+D`, File Guard commit) runs through one shared pipeline (`src/native/annotation_ops.cpp` + `src/native/redaction_ops.cpp`):
+   - **Stage 1**: All DSGVO `REDACT` regions burn irreversibly into the target buffer (`VerifyBurnedBox` pixel-level proof).
+   - **Stage 2**: Visible vector annotations and flood-fill layers composite on top of the already-redacted image (annotations can never expose redacted pixels).
+   - **Stage 3**: Optional non-destructive crop is applied before encoding.
+4. **No plaintext names on disk & Zero-PII Knowledge Rollout (`v3 16D -> v4 24D`)**:
+   - **Layer A (machine-bound)**: Keyed 64-bit `HMAC-SHA-256` fingerprints wrapped with Windows DPAPI in `privateshot_heuristics.json` never leave the PC.
+   - **Layer B (portable, Zero-PII)**: `models/privateshot_seed_knowledge.json` (embedded via PE `RCDATA`) transfers only calibrated 24D weights, thresholds, and anonymized `#shape:` / character-class `\d` rules. Older `schema_version 3` (`16D`) local profiles auto-migrate losslessly into `schema_version 4` (`24D`), preserving local weights via confidence blending while initializing dimensions `16..23` from the embedded seed.
+   - Manageable directly via **1-click Export / Merge in the `F8` Knowledge Hub dialog**, via CLI (`--export-knowledge-pack`, `--merge-knowledge-pack`, `--validate-knowledge-pack`), or across team packs via `scripts/harmonize_seed_knowledge.py`.
+5. **Hardened local IPC & File Guard (`F9`)**:
+   - File Guard watches local folders for images, PDFs (up to 50 pages, flattened image-PDF export with no text layer), Outlook `.msg`, and `.eml` files, writing a redacted copy (`<name>_geschwaerzt.*`) by default without touching the original.
+   - Optional local diagnostic Named Pipe is disabled by default (`diag_pipe=0`) and enforces `PIPE_REJECT_REMOTE_CLIENTS`, user-only SDDL DACL, and a DPAPI-protected 256-bit session token.
+
+---
+
+## Key Features (`v3.0.0`)
+
+- **4-Zone Studio-Canvas UI (Dark, Light & 5 CVD Profiles via `F6`)**:
+  - **48 px single-row top header**: Mode switch (`Screenshot-Editor` / `Datei-Wächter`), capture controls, 50-step Undo/Redo, zoom, and direct export (`Kopieren`, `Schnell-PNG`, `Speichern`).
+  - **54 px left tool icon-rail (11 tools, 1-key shortcuts)**:
+    - `V` **Select / Transform** — select, move, resize corners or Bezier control points, delete (`Del`), duplicate (`Ctrl+D`)
+    - `M` **Redaction Mask** — `Schwärzen` (`#000000` Blackout), `Pixelig` (12 px block average), `Weichzeichnen` (two-pass separable box blur), and **`Smart-Fill`** (auto 2 px border median or sampled pipette color)
+    - `A` **Arrows & Lines** — Straight, Curved Bezier, Double-Head, Line, and Callout with configurable width, color, and drop shadow
+    - `R` **Shapes** — Rectangle, Rounded Rectangle, Ellipse, and Spotlight (outline or filled)
+    - `H` / `P` **Highlighter & Freehand Pen** — semi-transparent marker and smoothed polyline pen
+    - `T` / `N` **Text Box & Step Badges** — inline Win32 text entry and auto-numbered step badges (`①`, `②`, `③`, …) with automatic WCAG >= 4.5:1 label contrast
+    - `I` **Eyedropper (Pipette)** — live magnified **9×9 pixel loupe** with crosshair, `#RRGGBB` / `RGB(r,g,b)` readout, recent swatches, and one-click HEX copy
+    - `G` **Paint Bucket (Fill)** — non-recursive 4K-safe scanline **Flood-Fill** with configurable tolerance (`0..64`) + solid Fill-Box mode
+    - `C` **Non-Destructive Crop** — interactive crop frame applied cleanly at export
+  - **38 px dynamic context bar & HSV/Hex/RGB Color Picker popover**: Shows only controls for the active tool, plus full 2D saturation/value picker, hue bar, studio presets, and recent pipette colors.
+  - **Collapsible right sidebar**: DSGVO detection counters (`■ REDACT`, `▲ REVIEW`, `○ SAFE`), 1-click `Auto-Maske`/DeepScan/Learn (`F5`), and an interactive **Layers panel** (`Alle` / `Masken` / `Vektor` with visibility toggles and deletion).
+- **Multi-Monitor & Mixed-DPI Capture**: Per-monitor DPI-aware snip overlays with negative virtual desktop origin support and active-monitor selection.
+
+---
+
+## Optional External LLM DeepScan (`LiquidAI/d1-2B-ONNX`) — Not Required
+
+PrivateShot works **100 % standalone without any external LLM**. Its built-in offline stack (`Windows.Media.Ocr` + embedded `DistilBERT NER INT8` + Layout MLP + 24D System-1 + embedded contrastive fallback) already achieves `96.8 %` cold-start recall on the heldout synthetic benchmark (`BENCHMARK_REPORT.md`).
+
+If you want an **optional** multimodal second-pass scan for hard prose/email body names:
+- **Official upstream model:** [`LiquidAI/d1-2B-ONNX`](https://huggingface.co/LiquidAI/d1-2B-ONNX) (~1.95 GB total).
+- **License notice:** Released under **LFM Open License v1.0** (source-available, free commercial use under \$10M USD annual revenue) — therefore **never bundled** in this MIT repository or release archives.
+- **Why not downloaded inside `PrivateShot.exe`?** Keeping `PrivateShot.exe` strictly at `0` network DLLs means downloads must stay outside the core binary. Use the separate, auditable SHA-256-verified companion script instead:
+
+```powershell
+# Downloads official LiquidAI/d1-2B-ONNX files, verifies pinned SHA-256 hashes,
+# and compiles lfm_bpe.bin into %LOCALAPPDATA%\PrivateShot\models\d1-2B-ONNX\
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\fetch_optional_lfm3.ps1
+```
+
+---
+
+## Known Limitations (Honest Scope)
+
+- **Synthetic benchmarks only**: Published accuracy figures come from synthetically rendered test images (`BENCHMARK_REPORT.md`), not real-world user screenshots.
+- **Printed text only**: Faces, handwriting, signatures, and stamps are not detected automatically (use manual mask tool `M`).
+- **Running prose & small fonts**: Names embedded in free-form prose or email body text are the main recall gap (once marked and learned via `F5`, subsequent matches are detected). Very small fonts (~11 px), heavy JPEG compression, and monospace slashed zeros (`00`) can degrade `Windows.Media.Ocr` output.
+- **File Guard formats**: Scans images, PDFs (max. 50 pages), `.msg`, and `.eml` only — not Office documents (`.docx`/`.xlsx`/`.pptx`), `.pst`, archives, or file metadata (EXIF/PDF properties).
+
+---
+
+## Build & Verification (Windows 10/11 x64)
+
+### Prerequisites
+- Windows 10 or Windows 11 (64-bit) with `Windows.Media.Ocr` language pack
+- Visual Studio 2022 or 2026 (Build Tools or IDE) with **Desktop development with C++** and Windows 10/11 SDK
+- Python 3.12+
+
+### Step-by-step Build & Test
+
+```powershell
+# 1. Install build, test, and lint dependencies
+python -m pip install -r requirements-dev.txt
+
+# 2. Fetch and SHA-256-verify the pinned DistilBERT NER INT8 model (AFL-3.0, ~136 MB)
+python scripts/fetch_models.py
+
+# 3. Compile PrivateShot.exe, PrivateShot-Setup.exe, and run native self-tests + PE IAT check
+python build_native.py
+
+# 4. Compile headless benchmark evaluator (required for native C++ regression tests in pytest)
+python benchmarks/build_bench.py
+
+# 5. Run full offline test suite, linter, typechecker, and public hygiene gate
+python -m pytest tests/ -v
+python -m ruff check .
+python -m mypy
+python scripts/check_public_hygiene.py --history
+```
+
+### Direct Binary Self-Tests, Knowledge Harmonization & Packaging
+
+```powershell
+.\build\PrivateShot.exe --inspect-resources
+.\build\PrivateShot.exe --self-test .\build\selftest_out.png
+.\build\PrivateShot.exe --test-v2-workflow
+.\build\PrivateShot.exe --test-v3-annotations
+.\build\PrivateShot.exe --test-knowledge-pack
+.\build\PrivateShot.exe --validate-knowledge-pack .\models\privateshot_seed_knowledge.json
+.\build\PrivateShot.exe --test-file-guard
+.\build\PrivateShot.exe --test-diag-pipe
+
+# Export, merge, or harmonize Zero-PII Knowledge Packs (supports v3 16D -> v4 24D)
+.\build\PrivateShot.exe --export-knowledge-pack .\team_knowledge_pack.json
+.\build\PrivateShot.exe --merge-knowledge-pack .\team_knowledge_pack.json
+python scripts/harmonize_seed_knowledge.py --base models/privateshot_seed_knowledge.json --pack .\team_knowledge_pack.json --dry-run
+
+# Build zero-footprint portable folder + ZIP
+python package_portable.py
+```
+
+---
+
+## License, Documentation & Contributing
+
+Source code is licensed under the [**MIT License**](LICENSE). Third-party model weights and runtime libraries are documented in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) and [`models/README.md`](models/README.md).
+
+- [**README.de.md**](README.de.md) — Deutsche Kurzanleitung für Anwender & Datenschutzbeauftragte
+- [**Documentation & Wiki Sources (`docs/wiki/`)**](docs/wiki/Home.md) — Architecture map, GDPR verification commands, optional LFM-3 setup, German user guide
+- [`ARCHITECTURE_NOTE.md`](ARCHITECTURE_NOTE.md) — Native C++17 architecture, RAM zeroization, IPC security model
+- [`BENCHMARK_REPORT.md`](BENCHMARK_REPORT.md) — Synthetic benchmark methodology & honest limitations
+- [`CONTRIBUTING.md`](CONTRIBUTING.md) — DCO (`git commit -s`), PR rules, and local verification gates
+- [`SECURITY.md`](SECURITY.md) — Security reporting and threat model
+- [`ROADMAP.md`](ROADMAP.md) — Shipped milestones and upcoming scope

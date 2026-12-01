@@ -1,0 +1,55 @@
+# PrivateShot Studio — Anleitung (Deutsch)
+
+Diese Seite richtet sich an deutschsprachige Anwenderinnen, IT-Administratoren und Datenschutzbeauftragte, die **PrivateShot Studio (`v3.0.0`)** ohne Programmierkenntnisse sicher im Alltag nutzen möchten.
+
+> **Hinweis:** Quellcode, Issues und Pull Requests sind bewusst auf Englisch ([Home](Home), [Architecture-and-Code-Map](Architecture-and-Code-Map)).
+
+---
+
+## 1. Herunterladen & Starten
+
+1. Öffne [**Releases**](https://github.com/Ralle1976/privateshot-studio/releases/latest) und lade entweder:
+   - **`PrivateShot-Studio-v3.0.0-Setup.exe`** (Installation im Benutzerordner, keine Admin-Rechte nötig), oder
+   - **`PrivateShot-Studio-v3.0.0-Portable-win64.zip`** (entpacken und `PrivateShot.exe` direkt starten — dank `portable.mode` keine Registry- oder `%APPDATA%`-Einträge).
+2. Optional Prüfsumme gegen `SHA256SUMS.txt` vergleichen:
+   ```powershell
+   Get-FileHash .\PrivateShot-Studio-v3.0.0-Portable-win64.zip -Algorithm SHA256
+   ```
+3. Beim ersten Start auf einem neuen PC zeigt Windows SmartScreen ggf. einen Hinweis (selbstsigniertes Zertifikat) → *„Weitere Informationen“* → *„Trotzdem ausführen“*.
+
+---
+
+## 2. Typischer Arbeitsablauf in 30 Sekunden
+
+1. **Aufnehmen (`Strg+Shift+S`):** Bereich, aktiven Monitor oder Timer-Aufnahme starten — das Rohbild liegt ausschließlich im Arbeitsspeicher (RAM).
+2. **Automatische DSGVO-Prüfung prüfen:**
+   - **Rot (`■ REDACT`):** Sicher erkannte Personendaten (Namen, E-Mails, Telefonnummern, IBANs, Adressen, Steuer-IDs, Secrets) — werden beim Export unumkehrbar geschwärzt.
+   - **Gelb (`▲ REVIEW`):** Zweifelsfälle — vor dem Export kurz prüfen und per Klick bestätigen oder freigeben.
+   - **Grün (`○ SAFE`):** Unkritische Treffer (z. B. Firmennamen, Abteilungen, isolierte Vornamen).
+3. **Optional nachbearbeiten & annotieren (linke Werkzeugleiste):**
+   - `M` Masken-Stil wählen (`Schwärzen`, `Pixelig`, `Weichzeichnen` oder **`Smart-Fill`** in Hintergrund-/Pipettenfarbe)
+   - `A` Pfeile (gerade, gebogen, Doppelpfeil, Callout), `R` Formen, `H` Textmarker, `T` Text, `N` Schritt-Nummern `①②③`
+   - `I` **Pipette** mit Live-9×9-Lupe & exaktem `#HEX`/`RGB`-Wert + HSV-Farb-Picker
+   - `G` **Farbeimer** (Flood-Fill mit Toleranz oder Farb-Box), `C` **Zuschneiden**
+4. **Exportieren (`F10` Kopieren / `F11` Schnell-PNG / `Speichern`):**
+   - Zuerst brennen alle Datenschutz-Masken unumkehrbar in die Pixel ein (`Burn`), erst danach kommen Annotationen (`Annotate`) und Zuschnitt (`Crop`) — anschließend wird der Roh-RAM mit `0x00` überschrieben.
+
+---
+
+## 3. Datei-Wächter (`F9`) & Lokales Lernen (`F5` / `F8`)
+
+- **Datei-Wächter (`F9`):** Überwacht lokale Ordner auf Bilder, PDFs (max. 50 Seiten, Export als abgeflachtes Bild-PDF ohne versteckte Textschicht), Outlook-`.msg` und `.eml`. Standardmäßig bleibt die Originaldatei unverändert (`<Name>_geschwaerzt.*`).
+- **Muster lernen (`F5`):** Wenn du fehlende Namen markierst oder Fehlalarme freigibst, lernt System-1 lokal dazu — ohne jemals Klartext-Namen zu speichern.
+- **Zero-PII Wissens-Hub (`F8`):** Im Dialog *„Tasten & KI“* kannst du deinen rein numerischen Lernstand (0 Namen, 0 Hashes) per 1 Klick als `.json` exportieren und auf anderen Arbeitsplätzen wieder einspielen.
+
+---
+
+## 4. Optionales LFM-3-Modell (nicht nötig!)
+
+PrivateShot arbeitet **komplett ohne zusätzliches LLM**. Wer optional den multimodalen Tiefenscan (`LiquidAI/d1-2B-ONNX`, ~1,95 GB, **LFM Open License v1.0**) für schwierigen Fließtext nachrüsten will, nutzt das separate SHA-256-geprüfte Skript:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\fetch_optional_lfm3.ps1
+```
+
+Dadurch bleibt `PrivateShot.exe` selbst physisch frei von jeder Netzwerk-Bibliothek (`0 Netzwerk-DLLs`).

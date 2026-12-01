@@ -1,0 +1,78 @@
+name: PrivateShot Public CI, Hygiene & Offline Firewall Gate
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  hygiene-and-lint:
+    name: Zero-Leak Hygiene, Ruff & Mypy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Run zero-leak public hygiene gate (working tree + full git history)
+        run: python scripts/check_public_hygiene.py
+
+      - name: Install lint & typecheck tools
+        run: python -m pip install ruff mypy numpy pillow
+
+      - name: Lint with ruff
+        run: python -m ruff check .
+
+      - name: Typecheck with mypy
+        run: python -m mypy
+
+  windows-build-and-firewall-test:
+    name: Windows C++17 Build, Tests & Outbound Block Gate
+    runs-on: windows-latest
+    needs: hygiene-and-lint
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Run zero-leak public hygiene gate
+        run: python scripts/check_public_hygiene.py
+
+      - name: Install build & test dependencies
+        run: python -m pip install numpy onnxruntime pillow psutil pefile pytest tokenizers ruff mypy
+
+      - name: Fetch and SHA-256-verify pinned DistilBERT NER ONNX model (AFL-3.0)
+        run: python scripts/fetch_models.py
+
+      - name: Compile native static library, PrivateShot.exe, and PrivateShot-Setup.exe
+        run: python build_native.py
+
+      - name: Compile native headless evaluator (bench_eval.exe)
+        run: python benchmarks/build_bench.py
+
+      - name: Run full offline pytest suite
+        run: python -m pytest tests/ -v
+
+      - name: Windows Firewall Outbound Block Test
+        shell: powershell
+        run: |
+          $exe = (Resolve-Path "build/PrivateShot.exe").Path
+          New-NetFirewallRule -DisplayName "CI-Block-PrivateShot-Outbound" -Direction Outbound -Program $exe -Action Block | Out-Null
+          try {
+            $p = Start-Process -FilePath $exe -ArgumentList "--self-test", "build/ci_fw_out.png" -Wait -PassThru -NoNewWindow
+            if ($p.ExitCode -ne 0) { throw "PrivateShot failed under strict Windows Firewall outbound block (exit $($p.ExitCode))!" }
+            if (-not (Test-Path "build/ci_fw_out.png")) { throw "Self-test did not write redacted PNG output!" }
+          } finally {
+            Remove-NetFirewallRule -DisplayName "CI-Block-PrivateShot-Outbound" -ErrorAction SilentlyContinue
+          }

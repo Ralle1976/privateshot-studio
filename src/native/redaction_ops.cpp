@@ -1,0 +1,520 @@
+#include "redaction_ops.h"
+
+#include <algorithm>
+#include <cstring>
+#include <limits>
+
+namespace privateshot {
+namespace v2 {
+namespace {
+
+constexpr int kDetectedBleedPx = 4;
+constexpr int kDefaultPixelateBlock = 12;
+constexpr int kDefaultBlurRadius = 6;
+
+bool IsManualBox(const PS_Region& r) {
+    return r.data_type == "MANUAL_REDACTION" || r.data_type == "LEARNED_MANUAL_BOX";
+}
+
+uint8_t MeanChannel(uint64_t sum, size_t count) {
+    if (count == 0) return 0;
+    return static_cast<uint8_t>((sum + count / 2) / count);
+}
+
+void FillBox(std::vector<uint8_t>& bgra, int img_w, const Box& b, uint8_t value_b, uint8_t value_g, uint8_t value_r) {
+    for (int y = b.y; y < b.y + b.h; ++y) {
+        uint8_t* row = bgra.data() + (static_cast<size_t>(y) * img_w + b.x) * 4;
+        for (int x = 0; x < b.w; ++x, row += 4) {
+            row[0] = value_b;
+            row[1] = value_g;
+            row[2] = value_r;
+            row[3] = 255;
+        }
+    }
+}
+
+void PixelateBox(std::vector<uint8_t>& bgra, int img_w, const Box& b) {
+    const int block = PixelateBlockSize(b.strength);
+    for (int by = b.y; by < b.y + b.h; by += block) {
+        const int ey = std::min(by + block, b.y + b.h);
+        for (int bx = b.x; bx < b.x + b.w; bx += block) {
+            const int ex = std::min(bx + block, b.x + b.w);
+            uint64_t sum_b = 0, sum_g = 0, sum_r = 0;
+            size_t count = 0;
+            for (int y = by; y < ey; ++y) {
+                const uint8_t* p = bgra.data() + (static_cast<size_t>(y) * img_w + bx) * 4;
+                for (int x = bx; x < ex; ++x, p += 4) {
+                    sum_b += p[0];
+                    sum_g += p[1];
+                    sum_r += p[2];
+                    ++count;
+                }
+            }
+            const uint8_t mean_b = MeanChannel(sum_b, count);
+            const uint8_t mean_g = MeanChannel(sum_g, count);
+            const uint8_t mean_r = MeanChannel(sum_r, count);
+            for (int y = by; y < ey; ++y) {
+                uint8_t* p = bgra.data() + (static_cast<size_t>(y) * img_w + bx) * 4;
+                for (int x = bx; x < ex; ++x, p += 4) {
+                    p[0] = mean_b;
+                    p[1] = mean_g;
+                    p[2] = mean_r;
+                    p[3] = 255;
+                }
+            }
+        }
+    }
+}
+
+// Separable box blur. Two rounds (horizontal+vertical, then horizontal+vertical
+// again) approximate a gaussian. A single round still leaves 20/255 stripes on a
+// 1 px checkerboard, which is readable; the second round removes them. Sampling
+// stays inside the box (edge replication), so no pixel outside the selection can
+// leak into the burned result and the border stays as smooth as the centre.
+void BoxBlurPass(std::vector<uint8_t>& dst, const std::vector<uint8_t>& src, int w, int h, int radius, bool horizontal) {
+    const int win = radius * 2 + 1;
+    if (horizontal) {
+        for (int y = 0; y < h; ++y) {
+            const uint8_t* srow = src.data() + static_cast<size_t>(y) * w * 4;
+            uint8_t* drow = dst.data() + static_cast<size_t>(y) * w * 4;
+            int sum_b = 0, sum_g = 0, sum_r = 0;
+            for (int d = -radius; d <= radius; ++d) {
+                const int sx = std::max(0, std::min(w - 1, d));
+                const uint8_t* p = srow + static_cast<size_t>(sx) * 4;
+                sum_b += p[0];
+                sum_g += p[1];
+                sum_r += p[2];
+            }
+            for (int x = 0; x < w; ++x) {
+                drow[x * 4 + 0] = static_cast<uint8_t>(sum_b / win);
+                drow[x * 4 + 1] = static_cast<uint8_t>(sum_g / win);
+                drow[x * 4 + 2] = static_cast<uint8_t>(sum_r / win);
+                drow[x * 4 + 3] = 255;
+                const int add_x = std::max(0, std::min(w - 1, x + radius + 1));
+                const int sub_x = std::max(0, std::min(w - 1, x - radius));
+                const uint8_t* add = srow + static_cast<size_t>(add_x) * 4;
+                const uint8_t* sub = srow + static_cast<size_t>(sub_x) * 4;
+                sum_b += add[0] - sub[0];
+                sum_g += add[1] - sub[1];
+                sum_r += add[2] - sub[2];
+            }
+        }
+    } else {
+        for (int x = 0; x < w; ++x) {
+            int sum_b = 0, sum_g = 0, sum_r = 0;
+            for (int d = -radius; d <= radius; ++d) {
+                const int sy = std::max(0, std::min(h - 1, d));
+                const uint8_t* p = src.data() + (static_cast<size_t>(sy) * w + x) * 4;
+                sum_b += p[0];
+                sum_g += p[1];
+                sum_r += p[2];
+            }
+            for (int y = 0; y < h; ++y) {
+                uint8_t* d = dst.data() + (static_cast<size_t>(y) * w + x) * 4;
+                d[0] = static_cast<uint8_t>(sum_b / win);
+                d[1] = static_cast<uint8_t>(sum_g / win);
+                d[2] = static_cast<uint8_t>(sum_r / win);
+                d[3] = 255;
+                const int add_y = std::max(0, std::min(h - 1, y + radius + 1));
+                const int sub_y = std::max(0, std::min(h - 1, y - radius));
+                const uint8_t* add = src.data() + (static_cast<size_t>(add_y) * w + x) * 4;
+                const uint8_t* sub = src.data() + (static_cast<size_t>(sub_y) * w + x) * 4;
+                sum_b += add[0] - sub[0];
+                sum_g += add[1] - sub[1];
+                sum_r += add[2] - sub[2];
+            }
+        }
+    }
+}
+
+void BlurBox(std::vector<uint8_t>& bgra, int img_w, const Box& b) {
+    const int radius = BlurRadius(b.strength);
+    const size_t region_bytes = static_cast<size_t>(b.w) * b.h * 4;
+    std::vector<uint8_t> src(region_bytes);
+    for (int y = 0; y < b.h; ++y) {
+        std::memcpy(
+            src.data() + static_cast<size_t>(y) * b.w * 4,
+            bgra.data() + (static_cast<size_t>(b.y + y) * img_w + b.x) * 4,
+            static_cast<size_t>(b.w) * 4
+        );
+    }
+    std::vector<uint8_t> tmp(region_bytes);
+    std::vector<uint8_t> pass1(region_bytes);
+    std::vector<uint8_t> pass2(region_bytes);
+    std::vector<uint8_t> out(region_bytes);
+    BoxBlurPass(tmp, src, b.w, b.h, radius, true);
+    BoxBlurPass(pass1, tmp, b.w, b.h, radius, false);
+    BoxBlurPass(pass2, pass1, b.w, b.h, radius, true);
+    BoxBlurPass(out, pass2, b.w, b.h, radius, false);
+    for (int y = 0; y < b.h; ++y) {
+        std::memcpy(
+            bgra.data() + (static_cast<size_t>(b.y + y) * img_w + b.x) * 4,
+            out.data() + static_cast<size_t>(y) * b.w * 4,
+            static_cast<size_t>(b.w) * 4
+        );
+    }
+    // The intermediate buffers held the readable selection: overwrite them.
+    std::fill(src.begin(), src.end(), 0);
+    std::fill(tmp.begin(), tmp.end(), 0);
+    std::fill(pass1.begin(), pass1.end(), 0);
+    std::fill(pass2.begin(), pass2.end(), 0);
+    std::fill(out.begin(), out.end(), 0);
+}
+
+bool SameRegions(const std::vector<PS_Region>& a, const std::vector<PS_Region>& b) {
+    if (a.size() != b.size()) return false;
+    for (size_t i = 0; i < a.size(); ++i) {
+        if (a[i].id != b[i].id || a[i].x != b[i].x || a[i].y != b[i].y || a[i].w != b[i].w ||
+            a[i].h != b[i].h || a[i].action != b[i].action || a[i].data_type != b[i].data_type ||
+            a[i].redaction_style != b[i].redaction_style || a[i].fill_argb != b[i].fill_argb) {
+            return false;
+        }
+    }
+    return true;
+}
+
+uint8_t ChannelMedian(std::vector<uint8_t>& values) {
+    if (values.empty()) return 0;
+    const size_t mid = values.size() / 2;
+    std::nth_element(values.begin(), values.begin() + static_cast<std::ptrdiff_t>(mid), values.end());
+    return values[mid];
+}
+
+std::string LowerAscii(const std::string& s) {
+    std::string out = s;
+    for (char& c : out) {
+        if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+    }
+    return out;
+}
+
+} // namespace
+
+const char* StyleToken(RedactionStyle style) {
+    switch (style) {
+    case RedactionStyle::Pixelate: return "PIXELATE";
+    case RedactionStyle::Blur: return "BLUR";
+    case RedactionStyle::SmartFill: return "smartfill";
+    case RedactionStyle::Blackout:
+    default: return "BLACKOUT";
+    }
+}
+
+RedactionStyle StyleFromToken(const std::string& token) {
+    const std::string low = LowerAscii(token);
+    if (low == "pixelate") return RedactionStyle::Pixelate;
+    if (low == "blur") return RedactionStyle::Blur;
+    if (low == "smartfill") return RedactionStyle::SmartFill;
+    return RedactionStyle::Blackout;
+}
+
+RedactionStyle StyleFromRegion(const PS_Region& region) {
+    return StyleFromToken(region.redaction_style);
+}
+
+uint32_t SampleSmartFillBorderArgb(const std::vector<uint8_t>& bgra, int img_w, int img_h, const Box& box) {
+    if (img_w <= 0 || img_h <= 0) return 0xFF000000u;
+    if (bgra.size() < static_cast<size_t>(img_w) * static_cast<size_t>(img_h) * 4) return 0xFF000000u;
+    Box b;
+    if (!ClipBox(box, img_w, img_h, b)) return 0xFF000000u;
+
+    constexpr int kRing = 2;
+    const int rx1 = std::max(0, b.x - kRing);
+    const int ry1 = std::max(0, b.y - kRing);
+    const int rx2 = std::min(img_w, b.x + b.w + kRing);
+    const int ry2 = std::min(img_h, b.y + b.h + kRing);
+
+    std::vector<uint8_t> bs;
+    std::vector<uint8_t> gs;
+    std::vector<uint8_t> rs;
+    const size_t approx = static_cast<size_t>((b.w + b.h + 4 * kRing) * 2 * kRing);
+    bs.reserve(approx);
+    gs.reserve(approx);
+    rs.reserve(approx);
+
+    auto push_pixel = [&](int x, int y) {
+        const uint8_t* p = bgra.data() + (static_cast<size_t>(y) * img_w + x) * 4;
+        bs.push_back(p[0]);
+        gs.push_back(p[1]);
+        rs.push_back(p[2]);
+    };
+
+    // Top ring
+    for (int y = ry1; y < b.y; ++y) {
+        for (int x = rx1; x < rx2; ++x) push_pixel(x, y);
+    }
+    // Bottom ring
+    for (int y = b.y + b.h; y < ry2; ++y) {
+        for (int x = rx1; x < rx2; ++x) push_pixel(x, y);
+    }
+    // Left ring
+    for (int y = b.y; y < b.y + b.h; ++y) {
+        for (int x = rx1; x < b.x; ++x) push_pixel(x, y);
+    }
+    // Right ring
+    for (int y = b.y; y < b.y + b.h; ++y) {
+        for (int x = b.x + b.w; x < rx2; ++x) push_pixel(x, y);
+    }
+
+    if (bs.empty()) {
+        return 0xFF000000u;
+    }
+
+    const uint8_t mb = ChannelMedian(bs);
+    const uint8_t mg = ChannelMedian(gs);
+    const uint8_t mr = ChannelMedian(rs);
+    return 0xFF000000u |
+        (static_cast<uint32_t>(mr) << 16) |
+        (static_cast<uint32_t>(mg) << 8) |
+        static_cast<uint32_t>(mb);
+}
+
+bool ClipBox(const Box& box, int img_w, int img_h, Box& out) {
+    if (img_w <= 0 || img_h <= 0 || box.w <= 0 || box.h <= 0) return false;
+    const long long x1 = std::max<long long>(0, box.x);
+    const long long y1 = std::max<long long>(0, box.y);
+    const long long x2 = std::min<long long>(img_w, static_cast<long long>(box.x) + box.w);
+    const long long y2 = std::min<long long>(img_h, static_cast<long long>(box.y) + box.h);
+    if (x2 <= x1 || y2 <= y1) return false;
+    out = box;
+    out.x = static_cast<int>(x1);
+    out.y = static_cast<int>(y1);
+    out.w = static_cast<int>(x2 - x1);
+    out.h = static_cast<int>(y2 - y1);
+    return true;
+}
+
+std::vector<Box> BuildEffectBoxes(const std::vector<PS_Region>& regions, int img_w, int img_h) {
+    std::vector<Box> boxes;
+    boxes.reserve(regions.size());
+    for (const auto& r : regions) {
+        if (r.action != "REDACT") continue;
+        Box b;
+        b.x = r.x;
+        b.y = r.y;
+        b.w = r.w;
+        b.h = r.h;
+        b.style = StyleFromRegion(r);
+        b.fill_argb = r.fill_argb;
+        if (!IsManualBox(r)) {
+            // Keep the historical 4 px bleed around detected text so a tight
+            // classifier box cannot leave a readable glyph edge behind.
+            b.x -= kDetectedBleedPx;
+            b.y -= kDetectedBleedPx;
+            b.w += kDetectedBleedPx * 2;
+            b.h += kDetectedBleedPx * 2;
+        }
+        Box clipped;
+        if (ClipBox(b, img_w, img_h, clipped)) boxes.push_back(clipped);
+    }
+    return boxes;
+}
+
+int PixelateBlockSize(int strength) {
+    if (strength <= 0) return kDefaultPixelateBlock;
+    return std::max(8, std::min(64, strength));
+}
+
+int BlurRadius(int strength) {
+    if (strength <= 0) return kDefaultBlurRadius;
+    return std::max(3, std::min(24, strength));
+}
+
+void ApplyEffectInPlace(std::vector<uint8_t>& bgra, int img_w, int img_h, const Box& box) {
+    if (bgra.size() < static_cast<size_t>(img_w) * img_h * 4) return;
+    Box b;
+    if (!ClipBox(box, img_w, img_h, b)) return;
+    switch (b.style) {
+    case RedactionStyle::Pixelate:
+        PixelateBox(bgra, img_w, b);
+        break;
+    case RedactionStyle::Blur:
+        BlurBox(bgra, img_w, b);
+        break;
+    case RedactionStyle::SmartFill: {
+        const uint32_t target = (b.fill_argb != 0)
+            ? b.fill_argb
+            : SampleSmartFillBorderArgb(bgra, img_w, img_h, b);
+        const uint8_t cr = static_cast<uint8_t>((target >> 16) & 0xFFu);
+        const uint8_t cg = static_cast<uint8_t>((target >> 8) & 0xFFu);
+        const uint8_t cb = static_cast<uint8_t>(target & 0xFFu);
+        FillBox(bgra, img_w, b, cb, cg, cr);
+        break;
+    }
+    case RedactionStyle::Blackout:
+    default:
+        FillBox(bgra, img_w, b, 0, 0, 0);
+        break;
+    }
+}
+
+bool RenderRedactedCopy(
+    const std::vector<uint8_t>& src,
+    int img_w,
+    int img_h,
+    const std::vector<Box>& boxes,
+    std::vector<uint8_t>& out
+) {
+    if (img_w <= 0 || img_h <= 0) return false;
+    if (src.size() < static_cast<size_t>(img_w) * img_h * 4) return false;
+    out = src;
+    for (const auto& b : boxes) ApplyEffectInPlace(out, img_w, img_h, b);
+    return true;
+}
+
+int MaxLocalGradient(const std::vector<uint8_t>& bgra, int img_w, int img_h, const Box& box) {
+    Box b;
+    if (!ClipBox(box, img_w, img_h, b)) return 0;
+    int worst = 0;
+    for (int y = b.y; y < b.y + b.h; ++y) {
+        for (int x = b.x; x < b.x + b.w; ++x) {
+            const uint8_t* p = bgra.data() + (static_cast<size_t>(y) * img_w + x) * 4;
+            if (x + 1 < b.x + b.w) {
+                const uint8_t* q = p + 4;
+                worst = std::max({worst, std::abs(p[0] - q[0]), std::abs(p[1] - q[1]), std::abs(p[2] - q[2])});
+            }
+            if (y + 1 < b.y + b.h) {
+                const uint8_t* q = p + static_cast<size_t>(img_w) * 4;
+                worst = std::max({worst, std::abs(p[0] - q[0]), std::abs(p[1] - q[1]), std::abs(p[2] - q[2])});
+            }
+        }
+    }
+    return worst;
+}
+
+bool VerifyBurnedBox(
+    const std::vector<uint8_t>& src,
+    const std::vector<uint8_t>& out,
+    int img_w,
+    int img_h,
+    const Box& box,
+    std::string& why
+) {
+    why.clear();
+    if (img_w <= 0 || img_h <= 0) {
+        why = "invalid image size";
+        return false;
+    }
+    if (out.size() < static_cast<size_t>(img_w) * img_h * 4) {
+        why = "output buffer too small";
+        return false;
+    }
+    Box b;
+    if (!ClipBox(box, img_w, img_h, b)) {
+        why = "box has no visible pixels";
+        return false;
+    }
+    if (b.style == RedactionStyle::Blackout) {
+        for (int y = b.y; y < b.y + b.h; ++y) {
+            const uint8_t* p = out.data() + (static_cast<size_t>(y) * img_w + b.x) * 4;
+            for (int x = 0; x < b.w; ++x, p += 4) {
+                if (p[0] != 0 || p[1] != 0 || p[2] != 0 || p[3] != 255) {
+                    why = "blackout pixel is not exactly opaque black";
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+    if (b.style == RedactionStyle::SmartFill) {
+        uint8_t exp_b = 0;
+        uint8_t exp_g = 0;
+        uint8_t exp_r = 0;
+        if (b.fill_argb != 0) {
+            exp_r = static_cast<uint8_t>((b.fill_argb >> 16) & 0xFFu);
+            exp_g = static_cast<uint8_t>((b.fill_argb >> 8) & 0xFFu);
+            exp_b = static_cast<uint8_t>(b.fill_argb & 0xFFu);
+        } else if (src.size() >= static_cast<size_t>(img_w) * static_cast<size_t>(img_h) * 4) {
+            const uint32_t expected = SampleSmartFillBorderArgb(src, img_w, img_h, b);
+            exp_r = static_cast<uint8_t>((expected >> 16) & 0xFFu);
+            exp_g = static_cast<uint8_t>((expected >> 8) & 0xFFu);
+            exp_b = static_cast<uint8_t>(expected & 0xFFu);
+        } else {
+            const uint8_t* first = out.data() + (static_cast<size_t>(b.y) * img_w + b.x) * 4;
+            exp_b = first[0];
+            exp_g = first[1];
+            exp_r = first[2];
+        }
+        for (int y = b.y; y < b.y + b.h; ++y) {
+            const uint8_t* p = out.data() + (static_cast<size_t>(y) * img_w + b.x) * 4;
+            for (int x = 0; x < b.w; ++x, p += 4) {
+                if (p[0] != exp_b || p[1] != exp_g || p[2] != exp_r || p[3] != 255) {
+                    why = "smartfill pixel does not match constant opaque target color";
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+    if (b.style == RedactionStyle::Pixelate) {
+        const int block = PixelateBlockSize(b.strength);
+        for (int by = b.y; by < b.y + b.h; by += block) {
+            const int ey = std::min(by + block, b.y + b.h);
+            for (int bx = b.x; bx < b.x + b.w; bx += block) {
+                const int ex = std::min(bx + block, b.x + b.w);
+                const uint8_t* first = out.data() + (static_cast<size_t>(by) * img_w + bx) * 4;
+                for (int y = by; y < ey; ++y) {
+                    const uint8_t* p = out.data() + (static_cast<size_t>(y) * img_w + bx) * 4;
+                    for (int x = bx; x < ex; ++x, p += 4) {
+                        if (p[0] != first[0] || p[1] != first[1] || p[2] != first[2]) {
+                            why = "pixelate block is not constant";
+                            return false;
+                        }
+                    }
+                }
+            }
+        }
+        return true;
+    }
+    const int gradient = MaxLocalGradient(out, img_w, img_h, b);
+    if (gradient > kMaxBlurGradient) {
+        why = "blur box still carries local contrast (" + std::to_string(gradient) + ")";
+        return false;
+    }
+    for (int y = b.y; y < b.y + b.h; ++y) {
+        const uint8_t* p = out.data() + (static_cast<size_t>(y) * img_w + b.x) * 4;
+        for (int x = 0; x < b.w; ++x, p += 4) {
+            if (p[3] != 255) {
+                why = "blur output is not opaque";
+                return false;
+            }
+        }
+    }
+    (void)src;
+    return true;
+}
+
+void EditorHistory::Record(const std::vector<PS_Region>& current) {
+    if (!undo_.empty() && SameRegions(undo_.back(), current)) {
+        return;
+    }
+    undo_.push_back(current);
+    if (undo_.size() > kLimit) undo_.erase(undo_.begin());
+    redo_.clear();
+}
+
+bool EditorHistory::Undo(std::vector<PS_Region>& current) {
+    if (undo_.empty()) return false;
+    redo_.push_back(current);
+    if (redo_.size() > kLimit) redo_.erase(redo_.begin());
+    current = undo_.back();
+    undo_.pop_back();
+    return true;
+}
+
+bool EditorHistory::Redo(std::vector<PS_Region>& current) {
+    if (redo_.empty()) return false;
+    undo_.push_back(current);
+    if (undo_.size() > kLimit) undo_.erase(undo_.begin());
+    current = redo_.back();
+    redo_.pop_back();
+    return true;
+}
+
+void EditorHistory::Reset() {
+    undo_.clear();
+    redo_.clear();
+}
+
+} // namespace v2
+} // namespace privateshot

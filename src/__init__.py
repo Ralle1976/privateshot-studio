@@ -1,0 +1,1 @@
+# PrivateShot embedded model package

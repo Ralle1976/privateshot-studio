@@ -1,0 +1,1 @@
+# PrivateShot automated test suite

@@ -1,0 +1,404 @@
+"""Zero-leak public-repository hygiene gate for PrivateShot Studio.
+
+Scans both the working tree (tracked or non-ignored files) AND the complete Git
+history (`git log --all -p` + commit headers when `.git` exists) for:
+  1. Secrets, private keys, tokens, and `.env*` files (except `.env.example`/`.env.sample`)
+  2. Generic absolute local machine/user paths (Windows user/drive paths, Unix home paths)
+  3. Private RFC-1918 IPv4 literals
+  4. Generic AI-assistant config files and commit trailers
+  5. Non-noreply commit author/committer email addresses in Git history
+  6. Disallowed large or third-party binaries in the repository
+  7. Optional local private denylist entries supplied via `HYGIENE_EXTRA_DENYLIST_FILE`
+
+Exit code 0 strictly requires 0 findings.
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import re
+import subprocess
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+SELF_REL = "scripts/check_public_hygiene.py"
+
+ALLOWED_ENV_EXAMPLES = {".env.example", ".env.sample"}
+
+FORBIDDEN_FILENAMES = {
+    "AGENTS.md",  # hygiene: pattern-def
+    "CLAUDE.md",  # hygiene: pattern-def
+    ".clauderc",  # hygiene: pattern-def
+    ".cursorrules",  # hygiene: pattern-def
+    ".windsurfrules",  # hygiene: pattern-def
+    ".env",
+    "privateshot_ui.cfg",
+    "privateshot_guard.cfg",
+    "privateshot_heuristics.json",
+    "lfm_bpe.bin",
+    "ner_mbert_p0.bin",
+    "ner_mbert_p1.bin",
+    "ner_vocab.txt",
+}
+
+FORBIDDEN_EXTENSIONS = {
+    ".pfx",
+    ".p12",
+    ".key",
+    ".pem",
+    ".cer",
+    ".dpapi",
+    ".exe",
+    ".dll",
+    ".obj",
+    ".lib",
+    ".pdb",
+    ".png",
+    ".jpg",
+    ".jpeg",
+    ".pdf",
+    ".zip",
+}
+
+# Max single tracked file size (10 MB; tiny own ONNX models are ~0.75 MB each)
+MAX_TRACKED_BYTES = 10 * 1024 * 1024
+
+TEXT_EXTENSIONS = {
+    ".py",
+    ".cpp",
+    ".h",
+    ".c",
+    ".rc",
+    ".md",
+    ".txt",
+    ".json",
+    ".yml",
+    ".yaml",
+    ".html",
+    ".toml",
+    ".ps1",
+    ".sh",
+    ".bat",
+    ".cfg",
+    ".ini",
+}
+
+TEXT_FILENAMES = {".gitignore", "CODEOWNERS", "LICENSE", "NOTICE", ".env.example", ".env.sample"}
+
+# Strictly generic secret/token patterns that must never appear in public repos.
+SECRET_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
+    ("github_token", re.compile(r"\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}\b")),  # hygiene: pattern-def
+    ("github_pat", re.compile(r"\bgithub_" + r"pat_[A-Za-z0-9_]{20,}\b")),  # hygiene: pattern-def
+    ("stripe_key", re.compile(r"\bsk_" + r"(?:live|test)_[A-Za-z0-9]{16,}\b")),  # hygiene: pattern-def
+    ("openai_key", re.compile(r"\bsk-" + r"(?:proj-)?[A-Za-z0-9_-]{24,}\b")),  # hygiene: pattern-def
+    ("aws_access_key", re.compile(r"\bAKIA" + r"[0-9A-Z]{16}\b")),  # hygiene: pattern-def
+    ("google_api_key", re.compile(r"\bAIza" + r"[0-9A-Za-z_-]{35}\b")),  # hygiene: pattern-def
+    ("slack_token", re.compile(r"\bxox[baprs]-" + r"[A-Za-z0-9-]{10,}\b")),  # hygiene: pattern-def
+    ("private_key_block", re.compile(r"-----BEGIN (?:RSA |EC |DSA |OPENSSH )?PRIVATE KEY-----")),  # hygiene: pattern-def
+]
+
+# Detector-regex definition files are allowed to contain regex syntax describing secret formats
+# (never concrete secret values).
+REGEX_DEF_ALLOWLIST = {
+    "src/pipeline/pii_patterns.py",
+    "src/native/privateshot_inference.cpp",
+}
+
+# Files explicitly allowlisted for RFC-1918 documentation/test examples (empty by default).
+RFC1918_ALLOWLIST: set[str] = set()
+
+# Generic absolute local paths (benign bare drive roots like `C:\` in UI docs stay allowed).
+ABS_PATH_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
+    (
+        "win_user_or_drive_path",
+        re.compile(
+            r"(?i)(?<![A-Za-z0-9_])(?:[A-Z]:[\\/](?:Users|Program Files|Windows|dev|Temp|Work)[\\/]|G:[\\/])"  # hygiene: pattern-def
+        ),
+    ),
+    (
+        "unix_home_path",
+        re.compile(r"(?<![A-Za-z0-9_])(?:/home/[A-Za-z0-9._-]+|/Users/[A-Za-z0-9._-]+)"),  # hygiene: pattern-def
+    ),
+]
+
+PRIVATE_NET_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
+    ("rfc1918_10", re.compile(r"\b10\.\d{1,3}\.\d{1,3}\.\d{1,3}\b")),  # hygiene: pattern-def
+    ("rfc1918_192_168", re.compile(r"\b192\.168\.\d{1,3}\.\d{1,3}\b")),  # hygiene: pattern-def
+    ("rfc1918_172", re.compile(r"\b172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}\b")),  # hygiene: pattern-def
+]
+
+AGENT_ARTIFACT_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
+    (
+        "agent_artifact",
+        re.compile(
+            r"(?i)(?:\bco-authored-by\s*:|\bAGENTS\.md\b|\bCLAUDE\.md\b|\.clauderc\b|\.cursorrules\b|\.windsurfrules\b)"  # hygiene: pattern-def
+        ),
+    ),
+]
+
+# Commit author/committer email verification in Git history mode.
+EMAIL_HEADER_RE = re.compile(r"^(AUTHOR|COMMITTER)\s+.+<([^>]+)>\s*$")
+ALLOWED_COMMIT_EMAILS: set[str] = set()
+
+# Files/directories ignored when scanning working tree without Git (mirrors .gitignore).
+UNTRACKED_SKIP_DIRS = {
+    ".git",
+    "build",
+    "__pycache__",
+    ".pytest_cache",
+    ".venv",
+    ".ruff_cache",
+    ".mypy_cache",
+    "Testkorpus",
+}
+
+SELF_PATTERN_MARKER = "# hygiene: pattern-def"
+
+
+def _has_git_repo(root: Path) -> bool:
+    return (root / ".git").exists()
+
+
+def _load_extra_denylist() -> list[str]:
+    """Load optional untracked local denylist substrings from HYGIENE_EXTRA_DENYLIST_FILE."""
+    env_path = os.environ.get("HYGIENE_EXTRA_DENYLIST_FILE", "").strip()
+    if not env_path:
+        return []
+    path = Path(env_path)
+    if not path.is_file():
+        return []
+    terms: list[str] = []
+    for raw in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        term = raw.strip()
+        if not term or term.startswith("#"):
+            continue
+        terms.append(term.lower())
+    return terms
+
+
+def _load_allowed_commit_emails() -> set[str]:
+    allowed = {email.lower() for email in ALLOWED_COMMIT_EMAILS}
+    extra = os.environ.get("HYGIENE_ALLOWED_EMAILS", "").strip()
+    if extra:
+        for item in extra.split(","):
+            cleaned = item.strip().lower()
+            if cleaned:
+                allowed.add(cleaned)
+    return allowed
+
+
+def _is_allowed_commit_email(email: str, allowed_emails: set[str]) -> bool:
+    lowered = email.strip().lower()
+    return lowered.endswith("@users.noreply.github.com") or lowered in allowed_emails
+
+
+def _list_working_files(root: Path) -> list[Path]:
+    if _has_git_repo(root):
+        res = subprocess.run(
+            ["git", "ls-files", "-z"],
+            cwd=str(root),
+            capture_output=True,
+            check=True,
+        )
+        rels = [p for p in res.stdout.decode("utf-8", errors="replace").split("\0") if p]
+        return [root / r for r in sorted(rels) if (root / r).is_file()]
+
+    files: list[Path] = []
+    for p in sorted(root.rglob("*")):
+        if p.is_dir():
+            continue
+        rel_parts = p.relative_to(root).parts
+        if any(part in UNTRACKED_SKIP_DIRS or part.startswith("PrivateShot_Portable_") for part in rel_parts):
+            continue
+        if p.name in FORBIDDEN_FILENAMES and p.parent.name == "models":
+            continue
+        if p.suffix.lower() in {".exe", ".dll", ".obj", ".lib", ".res", ".pdb", ".cer", ".zip"} and len(rel_parts) == 1:
+            continue
+        files.append(p)
+    return files
+
+
+def _scan_text_lines(
+    source_label: str,
+    text: str,
+    findings: list[str],
+    *,
+    extra_denylist: list[str],
+    is_regex_def: bool = False,
+    is_rfc1918_allowed: bool = False,
+    is_self: bool = False,
+) -> None:
+    for lineno, line in enumerate(text.splitlines(), 1):
+        # Extra denylist applies unconditionally to EVERY line of EVERY file (including this script).
+        if extra_denylist:
+            lowered = line.lower()
+            for term in extra_denylist:
+                if term in lowered:
+                    findings.append(f"[DENYLIST] {source_label}:{lineno}: matched local denylist entry")
+
+        # Inside this script itself, only explicitly tagged pattern-definition lines are exempt
+        # from the built-in generic regexes (never from the extra denylist above).
+        if is_self and SELF_PATTERN_MARKER in line:
+            continue
+
+        for tag, rx in SECRET_PATTERNS:
+            if is_regex_def and ('r"' in line or 'R"(' in line):
+                continue
+            if rx.search(line):
+                findings.append(f"[SECRET:{tag}] {source_label}:{lineno}: {line.strip()[:120]}")
+        for tag, rx in ABS_PATH_PATTERNS:
+            if rx.search(line):
+                findings.append(f"[PATH:{tag}] {source_label}:{lineno}: {line.strip()[:120]}")
+        if not is_rfc1918_allowed:
+            for tag, rx in PRIVATE_NET_PATTERNS:
+                if rx.search(line):
+                    findings.append(f"[NET:{tag}] {source_label}:{lineno}: {line.strip()[:120]}")
+        for tag, rx in AGENT_ARTIFACT_PATTERNS:
+            if rx.search(line):
+                findings.append(f"[HYGIENE:{tag}] {source_label}:{lineno}: {line.strip()[:120]}")
+
+
+def check_working_tree(root: Path, extra_denylist: list[str]) -> list[str]:
+    findings: list[str] = []
+    for path in _list_working_files(root):
+        rel = path.relative_to(root).as_posix()
+        name = path.name
+        if name in FORBIDDEN_FILENAMES or (name.startswith(".env") and name not in ALLOWED_ENV_EXAMPLES):
+            findings.append(f"[FORBIDDEN_FILE] {rel}")
+        is_doc_screenshot = rel.startswith("docs/screenshots/") and path.suffix.lower() == ".png"
+        if path.suffix.lower() in FORBIDDEN_EXTENSIONS and not is_doc_screenshot:
+            findings.append(f"[FORBIDDEN_BINARY] {rel}")
+        if path.stat().st_size > MAX_TRACKED_BYTES:
+            findings.append(f"[OVERSIZED] {rel} ({path.stat().st_size:,} bytes > {MAX_TRACKED_BYTES:,})")
+
+        if path.suffix.lower() in TEXT_EXTENSIONS or name in TEXT_FILENAMES:
+            txt = path.read_text(encoding="utf-8", errors="replace")
+            _scan_text_lines(
+                rel,
+                txt,
+                findings,
+                extra_denylist=extra_denylist,
+                is_regex_def=(rel in REGEX_DEF_ALLOWLIST),
+                is_rfc1918_allowed=(rel in RFC1918_ALLOWLIST),
+                is_self=(rel == SELF_REL),
+            )
+    return findings
+
+
+def check_git_history(root: Path, extra_denylist: list[str]) -> list[str]:
+    if not _has_git_repo(root):
+        return []
+    findings: list[str] = []
+    allowed_emails = _load_allowed_commit_emails()
+
+    # 1. Check commit headers (author/committer name, email, subject, body)
+    hdr = subprocess.run(
+        ["git", "log", "--all", "--format=COMMIT %H%nAUTHOR %an <%ae>%nCOMMITTER %cn <%ce>%n%B"],
+        cwd=str(root),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=True,
+    )
+    current_commit = "unknown"
+    for lineno, line in enumerate(hdr.stdout.splitlines(), 1):
+        if line.startswith("COMMIT "):
+            current_commit = line[7:].strip()[:12]
+            continue
+        email_match = EMAIL_HEADER_RE.match(line)
+        if email_match:
+            role, email = email_match.group(1), email_match.group(2)
+            if not _is_allowed_commit_email(email, allowed_emails):
+                findings.append(
+                    f"[COMMIT_EMAIL:{role}] git-log:{current_commit} (line {lineno}): "
+                    f"non-noreply address <{email}>"
+                )
+    _scan_text_lines("git-log-headers", hdr.stdout, findings, extra_denylist=extra_denylist)
+
+    # 2. Check full patch history across all refs (including this script itself)
+    diff = subprocess.run(
+        ["git", "log", "--all", "-p"],
+        cwd=str(root),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=True,
+    )
+    current_file = "git-history"
+    is_regex_def = False
+    is_rfc1918_allowed = False
+    is_self = False
+    for line in diff.stdout.splitlines():
+        if line.startswith("+++ b/"):
+            current_file = line[6:].strip()
+            is_regex_def = current_file in REGEX_DEF_ALLOWLIST
+            is_rfc1918_allowed = current_file in RFC1918_ALLOWLIST
+            is_self = current_file == SELF_REL
+            continue
+        if not line.startswith("+") or line.startswith("+++"):
+            continue
+        content = line[1:]
+        _scan_text_lines(
+            f"git-history:{current_file}",
+            content,
+            findings,
+            extra_denylist=extra_denylist,
+            is_regex_def=is_regex_def,
+            is_rfc1918_allowed=is_rfc1918_allowed,
+            is_self=is_self,
+        )
+    return findings
+
+
+def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="Zero-leak public-repository hygiene gate (working tree + optional full Git history)."
+    )
+    parser.add_argument(
+        "--history",
+        action="store_true",
+        help="Require and scan full Git history in addition to the working tree.",
+    )
+    parser.add_argument(
+        "--working-tree-only",
+        action="store_true",
+        help="Scan only the working tree and skip Git history.",
+    )
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _parse_args(argv)
+    extra_denylist = _load_extra_denylist()
+    has_git = _has_git_repo(ROOT)
+
+    if args.history and not has_git:
+        print("[FAIL] --history requested, but no .git directory found.")
+        return 1
+
+    findings = check_working_tree(ROOT, extra_denylist)
+    scan_history = (not args.working_tree_only) and (args.history or has_git)
+    if scan_history:
+        findings.extend(check_git_history(ROOT, extra_denylist))
+
+    mode = "working tree + full git history" if scan_history else "working tree only"
+    if extra_denylist:
+        mode += f" (+{len(extra_denylist)} local denylist entries)"
+
+    if findings:
+        print(f"[FAIL] Public hygiene gate failed ({len(findings)} finding(s), scope: {mode}):")
+        for item in findings[:100]:
+            print("  -", item)
+        if len(findings) > 100:
+            print(f"  ... ({len(findings) - 100} additional findings omitted)")
+        return 1
+
+    print(f"[PASS] Public hygiene gate clean: 0 findings ({mode}).")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
