@@ -3,10 +3,10 @@
 Welcome to the technical documentation for **PrivateShot Studio (`v3.0.0`)** — an offline-first, RAM-only Windows PII redaction and screenshot annotation studio in native C++17 + ONNX Runtime (`CPUExecutionProvider`).
 
 **Quick navigation:**
-- **Deutsch / German User Guide:** [Anleitung-Deutsch](Anleitung-Deutsch)
-- **For Contributors:** [Architecture-and-Code-Map](Architecture-and-Code-Map)
-- **For Security Auditors & GDPR Admins:** [Security-and-GDPR-Verification](Security-and-GDPR-Verification)
-- **Optional External LLM & Team Knowledge Packs:** [Optional-LFM3-and-Knowledge-Hub](Optional-LFM3-and-Knowledge-Hub)
+- **Deutsch / German User Guide:** [Anleitung-Deutsch](Anleitung-Deutsch.md)
+- **For Contributors:** [Architecture-and-Code-Map](Architecture-and-Code-Map.md)
+- **For Security Auditors & GDPR Admins:** [Security-and-GDPR-Verification](Security-and-GDPR-Verification.md)
+- **Optional External LLM & Team Knowledge Packs:** [Optional-LFM3-and-Knowledge-Hub](Optional-LFM3-and-Knowledge-Hub.md)
 
 ## What Makes PrivateShot Different
 
