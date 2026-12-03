@@ -391,7 +391,7 @@ def build_all(root: Path) -> dict:
     # v2/v3 Pro & Studio workflow modules: redaction/annotation/geometry/export logic
     # plus the Win32 clipboard/PNG hand-off and offline self-tests.
     v2_objs = []
-    for stem in ("redaction_ops", "annotation_ops", "studio_ui", "monitor_geometry", "quick_export", "v2_ui", "v2_selftest"):
+    for stem in ("redaction_ops", "annotation_ops", "studio_ui", "dialogs_ui", "monitor_geometry", "quick_export", "v2_ui", "v2_selftest"):
         obj = build_dir / f"{stem}.obj"
         run_tool(
             [

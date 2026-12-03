@@ -134,6 +134,20 @@ def test_lowercase_iban_is_redacted(clf):
     assert any(r.data_type == "IBAN_ACCOUNT" for r in regions)
 
 
+def test_spaced_iban_with_slashed_zero_trailing_tokens_is_fully_redacted(clf):
+    for trailing in ("\ufffd\ufffd", "0\ufffd", "\u00f8\u00f8", "\u00d80"):
+        words = [_j("DE", "89"), _j("370", "4"), _j("004", "4"), _j("053", "2"), _j("013", "0"), trailing]
+        regions = classify_words(clf, words)
+        iban_regions = [r for r in regions if r.data_type == "IBAN_ACCOUNT" and r.action == "REDACT"]
+        assert len(iban_regions) == 1, (trailing, actions(clf, words))
+        assert len(iban_regions[0].token_ids) == 6, (trailing, iban_regions[0])
+
+
+def test_compact_iban_with_slashed_zero_is_redacted(clf):
+    regions = classify_words(clf, [_j("DE89", "3704", "0044", "0532", "0130", "\ufffd\ufffd")])
+    assert any(r.data_type == "IBAN_ACCOUNT" and r.action == "REDACT" for r in regions)
+
+
 # --------------------------------------------------------------------------- provider tokens
 
 def _tok(*parts: str) -> str:

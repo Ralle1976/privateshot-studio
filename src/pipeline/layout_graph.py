@@ -32,6 +32,7 @@ from src.pipeline.pii_patterns import (
     STREET_SUFFIXES,
     clean_word,
     is_phone_number,
+    normalize_iban_chunk,
 )
 from src.pipeline.span_rules import apply_multi_token_rules, claim_high_confidence_spans
 
@@ -201,7 +202,7 @@ def _token_features(ctx: LayoutContext, paired_first: set[int], paired_last: set
         tok_feats[i, 10] = 1.0 if is_phone_number(cw) else 0.0
         tok_feats[i, 11] = 1.0 if RE_SSN.match(cw) else 0.0
         tok_feats[i, 12] = 1.0 if RE_CC_FULL.match(cw) and sum(c.isdigit() for c in cw) >= 13 else 0.0
-        tok_feats[i, 13] = 1.0 if RE_IBAN.match(cw.upper()) else 0.0
+        tok_feats[i, 13] = 1.0 if RE_IBAN.match(normalize_iban_chunk(cw)) else 0.0
         tok_feats[i, 14] = 1.0 if (lw in STREET_SUFFIXES and lw not in HONORIFICS) else 0.0
         tok_feats[i, 15] = 1.0 if RE_DOB.match(cw) else 0.0
         tok_feats[i, 16] = 1.0 if RE_API_SECRET.match(cw) else 0.0
