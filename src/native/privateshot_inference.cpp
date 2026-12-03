@@ -4417,6 +4417,33 @@ std::vector<PS_Region> InferenceEngine::ClassifyTokensInternal(
     static const std::regex re_plz(R"(^\d{5}$)");
     static const std::regex re_houseno(R"(^\d{1,4}[a-zA-Z]?(?:[-/]\d{1,3}[a-zA-Z]?)?$)");
 
+    auto norm_iban_chunk = [](const std::string& raw, bool& ok_alnum) {
+        std::string out;
+        ok_alnum = !raw.empty();
+        for (size_t k = 0; k < raw.size(); ++k) {
+            unsigned char c = static_cast<unsigned char>(raw[k]);
+            if (c == 0xC3 && k + 1 < raw.size()) {
+                unsigned char c2 = static_cast<unsigned char>(raw[k + 1]);
+                if (c2 == 0xB8 || c2 == 0x98) { // UTF-8 ø / Ø from small-font OCR zero
+                    out.push_back('0');
+                    ++k;
+                    continue;
+                }
+            }
+            if (c == 0xEF && k + 2 < raw.size() &&
+                static_cast<unsigned char>(raw[k + 1]) == 0xBF &&
+                static_cast<unsigned char>(raw[k + 2]) == 0xBD) { // UTF-8 U+FFFD (unreadable glyph, e.g. monospace slashed zero)
+                out.push_back('0');
+                k += 2;
+                continue;
+            }
+            if (!std::isalnum(c)) { ok_alnum = false; break; }
+            if (c >= 'a' && c <= 'z') c = static_cast<unsigned char>(c - 32);
+            out.push_back(static_cast<char>(c));
+        }
+        return out;
+    };
+
     for (size_t i = 0; i < n; ++i) {
         float* tf = &tok_feats[i * 24];
         const std::string& raw = tokens[i].text;
@@ -4454,14 +4481,15 @@ std::vector<PS_Region> InferenceEngine::ClassifyTokensInternal(
         tf[11] = std::regex_match(cw, re_ssn) ? 1.0f : 0.0f;
         tf[12] = (digits >= 13 && digits <= 19 && !Ean13Ok(cw)) ? 1.0f : 0.0f;
         {
-            std::string cw_up = cw;
+            bool iban_ok = false;
+            std::string cw_up = norm_iban_chunk(cw, iban_ok);
             int iban_digs = 0;
-            for (char& ch : cw_up) {
-                unsigned char uc = static_cast<unsigned char>(ch);
-                if (uc >= 'a' && uc <= 'z') ch = static_cast<char>(uc - 32);
-                else if (std::isdigit(uc)) ++iban_digs;
+            if (iban_ok) {
+                for (char ch : cw_up) {
+                    if (std::isdigit(static_cast<unsigned char>(ch))) ++iban_digs;
+                }
             }
-            tf[13] = (iban_digs >= 6 && std::regex_match(cw_up, re_iban)) ? 1.0f : 0.0f;
+            tf[13] = (iban_ok && iban_digs >= 6 && std::regex_match(cw_up, re_iban)) ? 1.0f : 0.0f;
         }
         tf[14] = (StreetSuffixes().count(lw) && !Honorifics().count(lw)) ? 1.0f : 0.0f;
         tf[15] = (std::regex_match(cw, re_dob) || is_compact_dob) ? 1.0f : 0.0f;
@@ -4785,26 +4813,6 @@ std::vector<PS_Region> InferenceEngine::ClassifyTokensInternal(
             const std::string& cw = clean_words[i];
             const std::string& lw = low_words[i];
             int max_adj = std::max(30, static_cast<int>(std::round(tokens[i].h * 2.4f)));
-
-            auto norm_iban_chunk = [](const std::string& raw, bool& ok_alnum) {
-                std::string out;
-                ok_alnum = !raw.empty();
-                for (size_t k = 0; k < raw.size(); ++k) {
-                    unsigned char c = static_cast<unsigned char>(raw[k]);
-                    if (c == 0xC3 && k + 1 < raw.size()) {
-                        unsigned char c2 = static_cast<unsigned char>(raw[k + 1]);
-                        if (c2 == 0xB8 || c2 == 0x98) { // UTF-8 ø / Ø from small-font OCR zero
-                            out.push_back('0');
-                            ++k;
-                            continue;
-                        }
-                    }
-                    if (!std::isalnum(c)) { ok_alnum = false; break; }
-                    if (c >= 'a' && c <= 'z') c = static_cast<unsigned char>(c - 32);
-                    out.push_back(static_cast<char>(c));
-                }
-                return out;
-            };
 
             // @-split e-mails: ["user", "@", "domain.tld"], ["user@", "domain.tld"], ["user", "@domain.tld"]
             if (pos + 1 < idxs.size()) {
