@@ -19,6 +19,7 @@ from src.pipeline.pii_patterns import (
     ip_address_kind,
     is_phone_number,
     join_spaced_iban,
+    normalize_iban_chunk,
 )
 
 MAX_JOIN_GAP_PX = 30
@@ -99,8 +100,8 @@ def claim_high_confidence_spans(ctx) -> set[int]:
 
             # Spaced / split IBAN in the printed 4-char group format.
             window = idxs[pos : pos + MAX_SPAN_TOKENS]
-            if len(window) >= 2 and RE_IBAN_HEAD.match(clean[window[0]].upper()):
-                joined_words = [clean[k].upper() for k in window]
+            if len(window) >= 2 and RE_IBAN_HEAD.match(normalize_iban_chunk(clean[window[0]])):
+                joined_words = [clean[k] for k in window]
                 joined = join_spaced_iban(joined_words)
                 if joined is not None:
                     compact, consumed = joined

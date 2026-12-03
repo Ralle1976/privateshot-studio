@@ -84,6 +84,10 @@ DE_STREET_SUFFIXES = (
 
 CLEAN_STRIP_CHARS = " \t\r\n\u00a0\u202f\u200b\ufeff.,:;!?()[]{}\"'<>|¦"
 
+# Characters an OCR engine may emit instead of '0' inside a numeric identifier:
+# ø/Ø (small-font zero) and U+FFFD (unreadable glyph, e.g. monospace slashed zero).
+_OCR_ZERO_LOOKALIKES = ("\u00f8", "\u00d8", "\ufffd")
+
 
 def clean_word(text: str) -> str:
     """Trim OCR punctuation/border artifacts and invisible space variants."""
@@ -119,6 +123,11 @@ def is_phone_number(text: str) -> bool:
     return bool(RE_PHONE.match(candidate))
 
 
+def normalize_iban_chunk(text: str) -> str:
+    """Upper-case an IBAN chunk and repair OCR zero look-alikes (ø, Ø, U+FFFD)."""
+    return "".join("0" if ch in _OCR_ZERO_LOOKALIKES else ch.upper() for ch in text)
+
+
 def iban_mod97_ok(compact: str) -> bool:
     """ISO 7064 Mod-97 check (move the first four characters to the end)."""
     body = compact.replace(" ", "").upper()
@@ -146,7 +155,7 @@ def join_spaced_iban(words: Sequence[str], max_groups: int = 8) -> Optional[Tupl
     """
     if len(words) < 2:
         return None
-    head = words[0].upper()
+    head = normalize_iban_chunk(words[0])
     if not RE_IBAN_HEAD.match(head):
         return None
 
@@ -155,7 +164,7 @@ def join_spaced_iban(words: Sequence[str], max_groups: int = 8) -> Optional[Tupl
     best: Optional[Tuple[str, int]] = None
     best_mod97: Optional[Tuple[str, int]] = None
     for word in words[1 : 1 + max_groups]:
-        group = word.upper()
+        group = normalize_iban_chunk(word)
         if not RE_IBAN_BODY.match(group) or len(group) > 4:
             break
         joined += group

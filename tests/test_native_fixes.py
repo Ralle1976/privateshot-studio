@@ -80,6 +80,9 @@ def native_results(tmp_path_factory: pytest.TempPathFactory) -> tuple[dict[str, 
         "email_3tok": [["Kontakt:", "anna.mueller", "@", "acme.de"]],
         "email_2tok": [["Kontakt:", "anna.mueller@", "acme.de"]],
         "iban_lower": [["de89", "3704", "0044", "0532", "0130", "00"]],
+        "iban_slashed_zero_fffd": [["DE89", "3704", "0044", "0532", "0130", "\ufffd\ufffd"]],
+        "iban_slashed_zero_mixed": [["DE89", "3704", "0044", "0532", "0130", "0\ufffd"]],
+        "iban_slashed_zero_oslash": [["DE89", "3704", "0044", "0532", "0130", "\u00f8\u00f8"]],
     }
     specs: dict[str, str] = {}
     for name, lines in word_cases.items():
@@ -169,6 +172,21 @@ def test_lowercase_iban_detected(native_results: tuple[dict[str, dict], str]) ->
     results, _ = native_results
     regs = results["iban_lower"]["regions"]
     assert any(r["type"] == "IBAN_ACCOUNT" and r["action"] == "REDACT" for r in regs), regs
+
+
+def test_iban_trailing_slashed_zero_recovery(native_results: tuple[dict[str, dict], str]) -> None:
+    results, _ = native_results
+    cases = {
+        "iban_slashed_zero_fffd": "\ufffd\ufffd",
+        "iban_slashed_zero_mixed": "0\ufffd",
+        "iban_slashed_zero_oslash": "\u00f8\u00f8",
+    }
+    for case, trailing in cases.items():
+        regs = results[case]["regions"]
+        ibans = [r for r in regs if r["type"] == "IBAN_ACCOUNT" and r["action"] == "REDACT"]
+        assert len(ibans) == 1, (case, regs)
+        assert trailing in ibans[0]["text"], (case, ibans[0])
+        assert len(ibans[0]["text"].split()) == 6, (case, ibans[0])
 
 
 def test_2up_form_with_kundenprofil_heading(native_results: tuple[dict[str, dict], str]) -> None:
