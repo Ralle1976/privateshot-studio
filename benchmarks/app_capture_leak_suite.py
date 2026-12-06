@@ -65,6 +65,11 @@ from PIL import Image
 from testkorpus import apps_leak
 from testkorpus.daten import Erwartungen
 
+from src.pipeline.memory_guard import SecurePixelBuffer
+from src.pipeline.ocr_engine import OCRToken, Stage1LayoutOCREngine
+from src.pipeline.pii_classifier import RedactionRegion
+from src.pipeline.redactor import RedactionPipeline
+
 
 def stelle_utf8_konsole() -> None:
     """Windows consoles default to a legacy codepage; the corpus prints names like Wiesniewski."""
@@ -72,10 +77,6 @@ def stelle_utf8_konsole() -> None:
         if hasattr(strom, "reconfigure"):
             strom.reconfigure(encoding="utf-8", errors="replace")
 
-from src.pipeline.memory_guard import SecurePixelBuffer
-from src.pipeline.ocr_engine import OCRToken, Stage1LayoutOCREngine
-from src.pipeline.pii_classifier import RedactionRegion
-from src.pipeline.redactor import RedactionPipeline
 
 ROOT = Path(__file__).resolve().parents[1]
 MIN_WORT = 3
