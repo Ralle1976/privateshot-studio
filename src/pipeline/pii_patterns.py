@@ -10,17 +10,13 @@ from __future__ import annotations
 
 import ipaddress
 import re
+import unicodedata
 from typing import List, Optional, Sequence, Tuple
 
 # Words still seen after `_clean_word` must match one of these shapes.
 RE_NAME_WORD = re.compile(r"^[^\W\d_](?:[^\W\d_]|['’\-]){1,28}$", re.UNICODE)
 RE_INITIAL = re.compile(r"^[^\W\d_]\.?$", re.UNICODE)
 
-RE_EMAIL = re.compile(
-    r"^[\w.!#$%&'’*+/=?^`{|}~\-]{1,64}@(?:[\w](?:[\w\-]{0,61}[\w])?\.)+[^\W\d_]{2,24}$",
-    re.UNICODE,
-)
-# German + international numbers: country code, optional "(0)", parenthesized
 # area codes, slash/space/dash groups and multi-group tails.
 RE_PHONE = re.compile(
     r"^(?:\+|00)?\d{0,3}[\s\-./]?(?:\(0\)[\s\-./]?)?"
@@ -30,6 +26,10 @@ RE_PHONE = re.compile(
 RE_DATE_LIKE = re.compile(
     r"^(?:\d{1,2}[./\-]\d{1,2}[./\-](?:\d{2}|\d{4})|\d{4}[./\-]\d{1,2}[./\-]\d{1,2})$"
 )
+# A document or invoice reference ("Rechnung 2026-0777"): a year, a dash and a short
+# number. A German dial code never starts with a plain year, so this shape is a
+# reference number and not a phone number.
+RE_REFERENCE_NUMBER = re.compile(r"^(?:19|20)\d{2}-\d{2,5}$")
 RE_SSN = re.compile(r"^(?:\d{3}-\d{2}-\d{4}|TIN-\d{6,9}|\d{2}-\d{7}|\d{2,3}/\d{3}/\d{4,5})$")
 RE_CC_FULL = re.compile(r"^(?:\d{4}[\s\-]?){3}\d{3,4}$")
 RE_IBAN = re.compile(r"^[A-Z]{2}\d{2}[A-Z0-9]{10,28}$")
@@ -75,6 +75,8 @@ STREET_SUFFIXES = {
     "rd", "rd.", "road", "dr", "dr.", "drive", "ln", "ln.", "lane", "way",
     "ct", "ct.", "court", "pl", "plaza", "terrace", "pkwy", "str", "str.",
     "strasse", "straße", "platz", "allee", "weg", "apt", "suite", "ste",
+    # the native engine's list (src/native/privateshot_inference.cpp StreetSuffixes)
+    "chaussee", "damm", "gasse", "ring", "ufer",
 }
 # Street types that never stand alone and therefore identify street-first layouts.
 DE_STREET_SUFFIXES = (
@@ -89,9 +91,62 @@ CLEAN_STRIP_CHARS = " \t\r\n\u00a0\u202f\u200b\ufeff.,:;!?()[]{}\"'<>|¦"
 _OCR_ZERO_LOOKALIKES = ("\u00f8", "\u00d8", "\ufffd")
 
 
+# Diacritics the native engine folds to ASCII before it compares a word against a
+# closed-class list (mirror of `NormalizeUtf8German` in
+# src/native/privateshot_inference.cpp). The native word lists are written in ASCII
+# transliteration ("geschaeftsfuehrung"), so a reference that only lowercases can
+# never match them.
+_FOLD_SPECIAL = {
+    "ä": "ae",   # ä
+    "ö": "oe",   # ö
+    "ü": "ue",   # ü
+    "ß": "ss",   # ß
+    "æ": "ae",   # æ
+    "œ": "oe",   # œ
+    "ø": "o",    # ø
+    "ł": "l",    # ł
+    "đ": "d",    # đ
+    "ð": "d",    # ð
+    "þ": "th",   # þ
+    "ı": "i",    # ı (Turkish dotless i)
+}
+
+
+def fold_german(text: str) -> str:
+    """Lowercase and fold Latin diacritics to ASCII, like the native engine does.
+
+    Python mirror of `NormalizeUtf8German` (src/native/privateshot_inference.cpp):
+    ä->ae, ö->oe, ü->ue, ß->ss, æ->ae, œ->oe, ø->o, ł->l, đ->d, ð->d, þ->th,
+    ı->i, then the remaining Latin-Extended letters are decomposed to their base
+    letter. Scripts without a case distinction stay lowercased, never dropped.
+
+    Only use this for closed-class lookups (word lists). The text that ends up in a
+    redaction receipt must stay the text that was actually read.
+    """
+    lowered = text.lower()
+    if lowered.isascii():
+        return lowered
+    out: List[str] = []
+    for ch in lowered:
+        special = _FOLD_SPECIAL.get(ch)
+        if special is not None:
+            out.append(special)
+            continue
+        cp = ord(ch)
+        if (0x00C0 <= cp <= 0x024F) or (0x1E00 <= cp <= 0x1EFF):
+            base = unicodedata.normalize("NFD", ch)
+            out.append("".join(c for c in base if not 0x0300 <= ord(c) <= 0x036F))
+            continue
+        if 0x0300 <= cp <= 0x036F:
+            continue  # stray combining mark
+        out.append(ch)
+    return "".join(out)
+
+
 def clean_word(text: str) -> str:
     """Trim OCR punctuation/border artifacts and invisible space variants."""
     return text.strip(CLEAN_STRIP_CHARS)
+
 
 
 def ip_candidate(text: str) -> str:
@@ -132,6 +187,8 @@ def is_phone_number(text: str) -> bool:
         return False
     if RE_DATE_LIKE.match(candidate):
         return False
+    if RE_REFERENCE_NUMBER.match(candidate):
+        return False
     return bool(RE_PHONE.match(candidate))
 
 
@@ -162,8 +219,11 @@ def join_spaced_iban(words: Sequence[str], max_groups: int = 8) -> Optional[Tupl
 
     Returns (compact_iban, consumed_tokens) for the *longest* structurally valid join so
     that trailing groups are never left readable (a partially redacted IBAN is still an
-    IBAN). When a Mod-97-valid prefix exists it wins, otherwise the longest structural
-    match is used - under-redaction is the dangerous failure mode here.
+    IBAN). A recogniser may merge two printed groups into one token ("87654321"), so a
+    group of up to 8 characters is split back into its 4-character parts - the returned
+    token count stays the number of tokens that were joined. When a Mod-97-valid prefix
+    exists it wins, otherwise the longest structural match is used - under-redaction is
+    the dangerous failure mode here.
     """
     if len(words) < 2:
         return None
@@ -176,13 +236,17 @@ def join_spaced_iban(words: Sequence[str], max_groups: int = 8) -> Optional[Tupl
     best: Optional[Tuple[str, int]] = None
     best_mod97: Optional[Tuple[str, int]] = None
     for word in words[1 : 1 + max_groups]:
-        group = normalize_iban_chunk(word)
-        if not RE_IBAN_BODY.match(group) or len(group) > 4:
+        chunk = normalize_iban_chunk(word)
+        if not RE_IBAN_BODY.match(chunk) or len(chunk) > 8:
             break
-        joined += group
+        teile = [chunk[i : i + 4] for i in range(0, len(chunk), 4)]
+        if any(not RE_IBAN_BODY.match(teil) for teil in teile):
+            break
+        kandidat = joined + "".join(teile)
+        if len(kandidat) > 34:
+            break
+        joined = kandidat
         consumed += 1
-        if len(joined) > 34:
-            break
         if len(joined) >= 15 and RE_IBAN.match(joined) and sum(c.isdigit() for c in joined) >= 6:
             best = (joined, consumed)
             if iban_mod97_ok(joined):

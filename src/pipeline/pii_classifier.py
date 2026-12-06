@@ -113,18 +113,24 @@ class GLiNERLayoutPIIClassifier:
         del onnx_bytes
 
     def _build_layout_graph(
-        self, tokens: List[OCRToken]
+        self, tokens: List[OCRToken], enable_ip_address: bool = False
     ) -> tuple[np.ndarray, np.ndarray, Dict[int, dict]]:
-        return build_layout_graph(tokens)
+        return build_layout_graph(tokens, enable_ip_address)
 
-    def classify(self, tokens: List[OCRToken]) -> List[RedactionRegion]:
-        """Run GLiNER2.5 ONNX inference + layout region assembly."""
+    def classify(
+        self, tokens: List[OCRToken], enable_ip_address: bool = False
+    ) -> List[RedactionRegion]:
+        """Run GLiNER2.5 ONNX inference + layout region assembly.
+
+        `enable_ip_address` mirrors the native engine's opt-in IP layer; with it off
+        (the factory default) no address is reported.
+        """
         if not tokens:
             return []
         if len(tokens) > MAX_TOKENS:
             raise ValueError(f"Refusing to classify {len(tokens)} tokens (limit {MAX_TOKENS}).")
 
-        tok_feats, nbr_feats, meta_map = self._build_layout_graph(tokens)
+        tok_feats, nbr_feats, meta_map = self._build_layout_graph(tokens, enable_ip_address)
         logits, conf_scores = self.session.run(
             None,
             {"token_features": tok_feats, "neighbor_features": nbr_feats},
