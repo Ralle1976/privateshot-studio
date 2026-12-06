@@ -12,7 +12,38 @@ from src.pipeline.name_heuristics import (
 )
 from src.pipeline.person_slot_rules import (
     _promote_person_slots_after_prepositions,
+    _rescue_damaged_person_rows,
 )
+
+# Exact DOB label window plus the ClearType tolerance: one same-length
+# substitution. Only the DOB window gets the fuzzy path - a swapped letter in
+# the address/SSN windows would drag arbitrary numbers into REDACT.
+_DOB_LABELS = frozenset(
+    {"dob", "birth", "born", "birthday", "geburtsdatum", "geburtstag", "geb", "geboren"}
+)
+
+
+def _dob_label_hit(window: list) -> bool:
+    """Exact DOB label, or one same-length substitution in which a DIGIT was
+    swapped in ('Gebur1sdatum' matches 'geburtsdatum').
+
+    Only a digit counts as the damaged glyph: ClearType turns a letter into a
+    digit ('t' -> '1'), not into another letter. A letter-for-letter swap is a
+    different word - and one letter is enough to make a first name look like a
+    label: 'Birte' is one letter from 'birth', and a chat timestamp behind it
+    would then be redacted as a date of birth.
+    """
+    for w in window:
+        if w in _DOB_LABELS:
+            return True
+        for lbl in _DOB_LABELS:
+            if len(w) != len(lbl):
+                continue
+            if sum(a != b for a, b in zip(w, lbl)) != 1:
+                continue
+            if any(a.isdigit() != b.isdigit() for a, b in zip(w, lbl)):
+                return True
+    return False
 
 
 def apply_adjacency_rules(
@@ -47,11 +78,13 @@ def apply_adjacency_rules(
             ]
             # Mirror of the native label window (privateshot_inference.cpp:5475:
             # dob|birth|born|geburtsdatum|geburtstag|geb|geboren); "birthday" stays
-            # as a reference extra so English UI labels keep working.
-            if any(
-                w in {"dob", "birth", "born", "birthday", "geburtsdatum", "geburtstag", "geb", "geboren"}
-                for w in left_window
-            ):
+            # as a reference extra so English UI labels keep working. ClearType
+            # swaps single glyphs inside labels ('Gebur1sdatum' for
+            # 'Geburtsdatum'), so one same-length substitution is tolerated on top
+            # of the exact words - only for the DOB window; address and SSN
+            # windows stay exact because a swapped letter there would drag
+            # arbitrary numbers into REDACT.
+            if _dob_label_hit(left_window):
                 nbr_feats[i, 12] = 1.0
             if any(w in {"address", "street", "shipping", "billing", "location", "residence"} for w in left_window):
                 nbr_feats[i, 13] = 1.0
@@ -104,7 +137,7 @@ def apply_adjacency_rules(
                 and 0 <= gap_right <= max_adj_gap
                 and tok.block_id == right_tok.block_id
             ):
-                _pair_right_neighbour(ctx, i, right_i, gap_right)
+                    _pair_right_neighbour(ctx, i, right_i, gap_right, idxs, pos, reserved)
 
             if (
                 right_tok is not None
@@ -163,10 +196,13 @@ def apply_adjacency_rules(
                     reserved.update(span)
                     continue
 
+    _rescue_damaged_person_rows(ctx, reserved)
     _promote_person_slots_after_prepositions(ctx, reserved)
 
 
-def _pair_right_neighbour(ctx, i: int, right_i: int, gap_right: int) -> None:
+def _pair_right_neighbour(
+    ctx, i: int, right_i: int, gap_right: int, idxs: list, pos: int, reserved: set
+) -> None:
     tokens, clean_words = ctx.tokens, ctx.clean_words
     tok_feats, nbr_feats, meta_map = ctx.tok_feats, ctx.nbr_feats, ctx.meta_map
     tok = tokens[i]
@@ -190,6 +226,22 @@ def _pair_right_neighbour(ctx, i: int, right_i: int, gap_right: int) -> None:
         meta_map[i]["reason"] = "First name + single initial (ambiguous)"
         meta_map[right_i]["reason"] = "Initial paired with first name (ambiguous)"
     elif tok_feats[i, 2] > 0.5 and is_name_shape(right_tok):
+        # An avatar initial must not swallow the head of a full name chain: in
+        # "A Anna-Lena Fuchs" the first name pairs with the surname, while the
+        # 'Initial + surname' pair would consume the first name and leave the
+        # chain broken behind a review region over the wrong two tokens.
+        if pos + 2 < len(idxs):
+            succ_i = idxs[pos + 2]
+            succ_tok = tokens[succ_i]
+            succ_gap = succ_tok.x - right_tok.x2
+            succ_max_gap = max(28, int(round(right_tok.h * 2.2)))
+            if (
+                succ_i not in reserved
+                and 0 <= succ_gap <= succ_max_gap
+                and right_tok.block_id == succ_tok.block_id
+                and is_name_shape(succ_tok)
+            ):
+                return
         nbr_feats[i, 6] = 1.0
         nbr_feats[right_i, 7] = 1.0
         nbr_feats[i, 4] = 0.0

@@ -16,6 +16,8 @@ transliteration. The raw word is kept for the shape tests (title case, initials)
 
 from __future__ import annotations
 
+import re
+
 from src.pipeline.ocr_engine import OCRToken
 from src.pipeline.pii_patterns import RE_INITIAL, clean_word, fold_german
 from src.pipeline.pii_patterns import RE_NAME_WORD as RE_TITLECASE
@@ -122,6 +124,23 @@ def is_camel_case_identifier(cw: str) -> bool:
     return False
 
 
+_COMPOUND_SPLIT = re.compile(r"[-.]")
+
+
+def _compound_parts_plausible(cw: str) -> bool:
+    """Hyphen/dot compounds need name-word halves on both sides.
+
+    'Anna-Lena' passes ('Anna' + 'Lena'); recogniser debris like 'Hil-i' (a
+    ClearType misread of 'Hilfe') fails on the one-letter remainder, and a file
+    name like 'Protokoll.pdf' fails because a real compound part is TitleCase
+    with at least three letters.
+    """
+    parts = _COMPOUND_SPLIT.split(cw)
+    if len(parts) <= 1:
+        return True
+    return all(len(p) >= 3 and p.isalpha() and p[0].isupper() for p in parts)
+
+
 def is_name_shape(tok: OCRToken) -> bool:
     cw = _clean_word(tok.text)
     if len(cw) < 3:
@@ -132,7 +151,16 @@ def is_name_shape(tok: OCRToken) -> bool:
         return False
     if is_camel_case_identifier(cw):
         return False
-    return _is_titlecase_word(cw)
+    if _is_titlecase_word(cw):
+        # A hyphen compound passes the titlecase regex as a whole ('Karl-Heinz'),
+        # but recogniser debris hides behind the same shape: every compound part
+        # must itself be a plausible name word.
+        return _compound_parts_plausible(cw)
+    # ClearType reads the hyphen of 'Anna-Lena' as a dot ('Anna.Lena'); a dot is
+    # no name character for the whole-word regex. Accept a dotted compound only
+    # when every part is a real name word, which rejects file names
+    # ('Protokoll.pdf') and debris ('Hil-i' has no dot at all).
+    return "." in cw and _compound_parts_plausible(cw)
 
 
 def is_comma_name_candidate(tok: OCRToken) -> bool:

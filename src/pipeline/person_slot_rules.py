@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import re
 
-from src.pipeline.name_heuristics import GREETING_OR_ROLE_PREFIX, UI_STOPWORDS
+from src.pipeline.name_heuristics import GREETING_OR_ROLE_PREFIX, UI_STOPWORDS, is_name_shape
 
 # The native trigger list (privateshot_inference.cpp:5325). 'am' is deliberately
 # absent: date phrases ("Rate am 01.12.") are not person slots.
@@ -126,3 +126,81 @@ def _person_slot_token(tok, cw: str, low: str) -> bool:
     if "@" in raw or raw.endswith(":") or raw.endswith("!"):
         return False
     return _slot_word(cw, low)
+
+
+def _damaged_name_word(tok) -> bool:
+    """A name word ClearType half-destroyed: 'p#ra' for 'Petra', 'Toma=' for
+    'Tomasz'. Exactly one alien character among letters, no digits, and not a
+    clean name shape - so a hyphenated first name ('Anna-Lena') or an undamaged
+    UI word ('Monate') can never count as damaged."""
+    raw = tok.text.strip()
+    if len(raw) < 3 or any(ch.isdigit() for ch in raw):
+        return False
+    if sum(not ch.isalpha() for ch in raw) != 1:
+        return False
+    return not is_name_shape(tok)
+
+
+def _avatar_initial_left_of(ctx, j: int) -> int | None:
+    """Rightmost initial left of the damaged word within one printed row.
+
+    Same block, cy within 14px, x-gap at most max(28, 2.2*h) - the same row
+    tolerance the pair rules use, without relying on engine line ids.
+    """
+    tokens, tok_feats = ctx.tokens, ctx.tok_feats
+    tj = tokens[j]
+    best: int | None = None
+    for idx, tok in enumerate(tokens):
+        if tok.block_id != tj.block_id:
+            continue
+        if abs(tok.cy - tj.cy) > 14.0:
+            continue
+        gap = tj.x - tok.x2
+        if not (0 <= gap <= max(28, int(round(tj.h * 2.2)))):
+            continue
+        if tok_feats[idx, 2] > 0.5 and (best is None or tok.x2 > tokens[best].x2):
+            best = idx
+    return best
+
+
+def _rescue_damaged_person_rows(ctx, reserved: set[int]) -> None:
+    """Avatar rows whose first name the OCR destroyed: 'p p#ra Nowak'.
+
+    An avatar initial, one damaged word and a clean surname on one printed row
+    is a person row the strict pair shapes cannot claim: the first name is
+    unreadable, so First+Last pairing never fires and the surname would stay
+    readable. The span stays AMBIGUOUS (manual review, promoted on export) -
+    the same never-silent treatment the preposition person slots use.
+
+    The initial is located by geometry, not by engine line id: `_assign_rows`
+    seeds each row band at its smallest cy, so a 1px artefact token (an OCR'd
+    apostrophe at cy 207) can seed the band and push the initial (cy 218) into
+    the neighbouring engine row - the printed row is one.
+    """
+    tokens = ctx.tokens
+    nbr_feats, meta_map = ctx.nbr_feats, ctx.meta_map
+    for lid in ctx.ordered_line_ids:
+        idxs = ctx.lines[lid]
+        for pos in range(len(idxs) - 1):
+            j, k = idxs[pos], idxs[pos + 1]
+            if any(
+                t in reserved
+                or meta_map[t]["forced_type"] is not None
+                or meta_map[t]["pair_with"] is not None
+                for t in (j, k)
+                if t is not None
+            ):
+                continue
+            if not _damaged_name_word(tokens[j]):
+                continue
+            if not is_name_shape(tokens[k]):
+                continue
+            i = _avatar_initial_left_of(ctx, j)
+            if i is None:
+                continue
+            nbr_feats[j, 15] = 1.0
+            for t in (i, j, k):
+                meta_map[t]["reason"] = "Avatar initial + damaged first name + surname (manual review)"
+            meta_map[i]["span_tokens"] = [i, j, k]
+            meta_map[i]["forced_type"] = "AMBIGUOUS_NAME"
+            reserved.update((i, j, k))

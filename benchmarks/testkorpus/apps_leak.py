@@ -126,6 +126,10 @@ def s17_banking_portal(erw: Erwartungen, ordner: Path, datei: str) -> None:
             x += breite
         if n:
             b.linie(40, y + 24, 1170, y + 24)
+            # The transaction dates are the false-alarm probe of this scene: a booking
+            # date is no personal data. The recogniser splits one of them into two
+            # tokens ('03.1' + '1.2026'), and a phone grammar must not claim that.
+            erw.add_bleibt_lesbar(datei, zeile[0], "Buchungsdatum ist kein personenbezogenes Datum")
         y += 34
     speichern(b, ordner / datei)
 
@@ -204,6 +208,9 @@ def s19_messenger_zitat(erw: Erwartungen, ordner: Path, datei: str) -> None:
         b.text(16, y, absender.name, SEGOE14B)
         erw.add(datei, NAME, absender.name)
         b.text(30 + text_breite(absender.name, SEGOE14B), y + 1, zeit, SEGOE11, farbe=GRAU)
+        # The chat timestamp is no personal data - a date-of-birth grammar must not
+        # claim it, not even when a first name sits in front of it.
+        erw.add_bleibt_lesbar(datei, zeit, "Chat-Zeitstempel ist kein Geburtsdatum")
         yy = y + 28
         for text, schrift, farbe, eintrag, einzug in zeilen:
             if einzug >= 48:  # quoted block gets its own surface

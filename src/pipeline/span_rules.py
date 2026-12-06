@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 from typing import Dict, List
 
+from src.pipeline.name_heuristics import is_name_shape
 from src.pipeline.pii_patterns import (
     CLEAN_STRIP_CHARS,
     RE_IBAN,
@@ -155,6 +156,24 @@ def claim_high_confidence_spans(ctx, enable_ip_address: bool = False) -> set[int
                 nxt = idxs[pos + 1]
                 if de_street_span([clean[i], clean[nxt]], 0) == [0, 1] and _joinable(tokens, [i, nxt]):
                     _force(meta, [i, nxt], "STREET_ADDRESS", "German street + house number")
+                    reserved.update([i, nxt])
+                    pos += 2
+                    continue
+
+            # German PLZ + city: a bare five-digit ZIP block followed by a
+            # titlecase city word ("67890 Musterhausen"). ClearType can destroy
+            # the street name ('G,'), so the address claim anchors on the ZIP:
+            # five adjacent digits are never a date/amount shape here, and the
+            # city word keeps the claim specific enough for a forced REDACT.
+            if pos + 1 < len(idxs):
+                nxt = idxs[pos + 1]
+                if (
+                    len(clean[i]) == 5
+                    and clean[i].isdigit()
+                    and is_name_shape(tokens[nxt])
+                    and _joinable(tokens, [i, nxt])
+                ):
+                    _force(meta, [i, nxt], "STREET_ADDRESS", "German ZIP code + city name")
                     reserved.update([i, nxt])
                     pos += 2
                     continue
