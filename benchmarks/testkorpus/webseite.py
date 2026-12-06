@@ -5,8 +5,23 @@ from __future__ import annotations
 from pathlib import Path
 
 from .daten import (
-    ADRESSE, ANJA, BIRTE, EMAIL, FIRMEN, GEBURT, IBAN, KARTEN, NAME, PERSONEN, SCHLUESSEL, STEUER_ID, TELEFON, VORNAME, Erwartungen,
-    gruppen, steuer_gruppen,
+    ADRESSE,
+    ANJA,
+    BIRTE,
+    EMAIL,
+    FIRMEN,
+    GEBURT,
+    IBAN,
+    KARTEN,
+    NAME,
+    PERSONEN,
+    SCHLUESSEL,
+    STEUER_ID,
+    TELEFON,
+    VORNAME,
+    Erwartungen,
+    gruppen,
+    steuer_gruppen,
 )
 
 KOPF = """<!doctype html>

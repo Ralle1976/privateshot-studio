@@ -23,15 +23,15 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import numpy as np  # noqa: E402
-from PIL import Image  # noqa: E402
+import numpy as np
+from app_capture_detector_axis import classifier_fuer
+from PIL import Image
+from testkorpus import apps_leak
+from testkorpus.daten import Erwartungen
 
-from app_capture_detector_axis import classifier_fuer  # noqa: E402
-from src.pipeline.memory_guard import SecurePixelBuffer  # noqa: E402
-from src.pipeline.ocr_engine import Stage1LayoutOCREngine  # noqa: E402
-from src.pipeline.redactor import RedactionPipeline  # noqa: E402
-from testkorpus import apps_leak  # noqa: E402
-from testkorpus.daten import Erwartungen  # noqa: E402
+from src.pipeline.memory_guard import SecurePixelBuffer
+from src.pipeline.ocr_engine import Stage1LayoutOCREngine
+from src.pipeline.redactor import RedactionPipeline
 
 ROOT = Path(__file__).resolve().parents[1]
 SZENEN = {

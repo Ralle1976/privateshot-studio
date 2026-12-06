@@ -8,7 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from build_native import find_toolchain  # noqa: E402
+from build_native import find_toolchain
 
 
 def run_tool(cmd: list[str], env: dict[str, str]) -> tuple[int, str]:
@@ -44,14 +44,14 @@ def main() -> None:
             ("redaction_ops.cpp", "redaction_ops.obj"),
             ("ip_detect.cpp", "ip_detect.obj"),
         ):
-            jobs.append(common + [f"/Fo{out_dir / obj}", str(native / src)])
-    jobs.append(common + [f"/Fo{out_dir / 'bench_eval.obj'}", str(ROOT / "benchmarks" / "bench_eval.cpp")])
+            jobs.append([*common, f"/Fo{out_dir / obj}", str(native / src)])
+    jobs.append([*common, f"/Fo{out_dir / 'bench_eval.obj'}", str(ROOT / "benchmarks" / "bench_eval.cpp")])
     for cmd in jobs:
         code, text = run_tool(cmd, env)
         if code != 0:
             print(text)
             raise SystemExit("compile failed")
-        warn = [l for l in text.splitlines() if "warning" in l or "error" in l]
+        warn = [line for line in text.splitlines() if "warning" in line or "error" in line]
         if warn:
             print("\n".join(warn[:20]))
     code, text = run_tool([link, "/nologo", "/SUBSYSTEM:CONSOLE", f"/OUT:{out_dir / 'bench_eval.exe'}",

@@ -4,7 +4,20 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from .daten import FIRMEN, ean13, GRAU, LINIE, MONO12, SEGOE14, SEGOE16B, Blatt, Erwartungen, fenster, speichern, tabelle
+from .daten import (
+    FIRMEN,
+    GRAU,
+    LINIE,
+    MONO12,
+    SEGOE14,
+    SEGOE16B,
+    Blatt,
+    Erwartungen,
+    ean13,
+    fenster,
+    speichern,
+    tabelle,
+)
 
 
 def c1_dashboard(erw: Erwartungen, ordner: Path, datei: str) -> None:

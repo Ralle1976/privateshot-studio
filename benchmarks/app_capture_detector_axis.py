@@ -24,6 +24,7 @@ from typing import List
 
 import numpy as np
 from PIL import Image
+from testkorpus.daten import Erwartungen
 
 from src.pipeline.memory_guard import SecurePixelBuffer
 from src.pipeline.name_heuristics import UI_STOPWORDS
@@ -32,7 +33,6 @@ from src.pipeline.pii_classifier import GLiNERLayoutPIIClassifier, RedactionRegi
 from src.pipeline.pii_patterns import fold_german
 from src.pipeline.redactor import RedactionPipeline
 from src.pipeline.ui_vocabulary import NAME_PARTICLES
-from testkorpus.daten import Erwartungen
 
 MIN_WORT = 3
 
@@ -98,11 +98,7 @@ def traeger(tokens: List[OCRToken], text: str) -> List[OCRToken]:
     treffer = []
     for t in tokens:
         gefunden = norm(t.text)
-        if gefunden == ziel:
-            treffer.append(t)
-        elif len(ziel) >= 6 and ziel in gefunden:
-            treffer.append(t)
-        elif len(gefunden) >= 6 and gefunden in ziel:
+        if gefunden == ziel or (len(ziel) >= 6 and ziel in gefunden) or (len(gefunden) >= 6 and gefunden in ziel):
             treffer.append(t)
     return treffer
 

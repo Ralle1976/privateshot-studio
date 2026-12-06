@@ -37,11 +37,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import numpy as np  # noqa: E402
-from PIL import Image  # noqa: E402
-
-from presentation_30_torture_suite import TortureScene, build_all_30_scenes  # noqa: E402
-from second_ocr import MIN_WORD_LEN, SecondOcr, normalize  # noqa: E402
+import numpy as np
+from PIL import Image
+from presentation_30_torture_suite import TortureScene, build_all_30_scenes
+from second_ocr import MIN_WORD_LEN, SecondOcr, normalize
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "build" / "leak_check"

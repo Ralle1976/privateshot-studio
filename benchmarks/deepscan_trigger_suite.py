@@ -17,8 +17,8 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import phone_fixture_suite as pf  # noqa: E402
-from number_learning_suite import rescan_scene  # noqa: E402
+import phone_fixture_suite as pf
+from number_learning_suite import rescan_scene
 
 OUT = pf.ROOT / "build" / "bench_trigger"
 
@@ -73,7 +73,7 @@ def main() -> int:
         r = json.loads((OUT / f"{s.name}.json").read_text(encoding="utf-8"))
         ok = r["would_start"] == want
         bad += not ok
-        print(f"{'OK  ' if ok else 'FAIL'} {s.name:<28} start={str(r['would_start']):<5} erwartet={str(want):<5} "
+        print(f"{'OK  ' if ok else 'FAIL'} {s.name:<28} start={r['would_start']!s:<5} erwartet={want!s:<5} "
               f"(Prüffälle {r['review_regions']}, offene Nummern {r['open_number_runs']})")
     print("-> PASS" if not bad else f"-> FAIL ({bad})")
     return 0 if not bad else 1

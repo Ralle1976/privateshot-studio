@@ -51,10 +51,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import numpy as np  # noqa: E402
-from PIL import Image  # noqa: E402
-
-from app_capture_detector_axis import (  # noqa: E402
+import numpy as np
+from app_capture_detector_axis import (
     ENTFERNT,
     LECK,
     UNLESBAR,
@@ -63,12 +61,14 @@ from app_capture_detector_axis import (  # noqa: E402
     detektor_achse,
     pruefe_kontrolle,
 )
-from src.pipeline.memory_guard import SecurePixelBuffer  # noqa: E402
-from src.pipeline.ocr_engine import OCRToken, Stage1LayoutOCREngine  # noqa: E402
-from src.pipeline.pii_classifier import RedactionRegion  # noqa: E402
-from src.pipeline.redactor import RedactionPipeline  # noqa: E402
-from testkorpus import apps_leak  # noqa: E402
-from testkorpus.daten import Erwartungen  # noqa: E402
+from PIL import Image
+from testkorpus import apps_leak
+from testkorpus.daten import Erwartungen
+
+from src.pipeline.memory_guard import SecurePixelBuffer
+from src.pipeline.ocr_engine import OCRToken, Stage1LayoutOCREngine
+from src.pipeline.pii_classifier import RedactionRegion
+from src.pipeline.redactor import RedactionPipeline
 
 ROOT = Path(__file__).resolve().parents[1]
 MIN_WORT = 3

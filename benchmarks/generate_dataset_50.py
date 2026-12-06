@@ -240,7 +240,7 @@ def _render_sample(idx: int, fonts: dict) -> tuple[Image.Image, dict]:
         c.add_gt([t2[1]], "PHONE_NUMBER", "REDACT")
         c.add_gt([t2[3]], "EMAIL", "REDACT")
 
-        t3 = c.draw_words_line(70, 225, ["Address:"] + street_parts, ui, block_id=0)
+        t3 = c.draw_words_line(70, 225, ["Address:", *street_parts], ui, block_id=0)
         c.add_gt(t3[1:], "STREET_ADDRESS", "REDACT")
 
         c.rect([40, 450, 1200, 680], fill=(255, 255, 255, 255), outline=(210, 216, 224, 255))
@@ -373,7 +373,7 @@ def _render_sample(idx: int, fonts: dict) -> tuple[Image.Image, dict]:
         t1 = c.draw_words_line(70, 120, ["Bill", "To:", f"{ln1},", fn1], ui, block_id=0)
         c.add_gt([t1[2], t1[3]], "FULL_NAME", "REDACT", "Comma-inverted Last, First")
 
-        t2 = c.draw_words_line(70, 165, ["Shipping:"] + street_parts, ui, block_id=0)
+        t2 = c.draw_words_line(70, 165, ["Shipping:", *street_parts], ui, block_id=0)
         c.add_gt(t2[1:], "STREET_ADDRESS", "REDACT")
 
         t3 = c.draw_words_line(70, 210, ["Agent:", fn2], ui, block_id=0)

@@ -128,7 +128,7 @@ else:  # non-Windows: PIL TrueType stand-ins so the corpus structure stays revie
     def _datei(familie: str, fett: bool) -> Path:
         schluessel = (familie, fett)
         if schluessel not in _dateien:
-            kandidaten = _FAMILIEN_DATEIEN.get(schluessel, [familie.lower().replace(" ", "") + ("" if fett else "") + ".ttf"])
+            kandidaten = _FAMILIEN_DATEIEN.get(schluessel, [familie.lower().replace(" ", "") + ".ttf"])
             for name in kandidaten:
                 for ordner in _FONT_ORDNUNG:
                     pfad = ordner / name

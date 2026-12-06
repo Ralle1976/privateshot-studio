@@ -14,7 +14,6 @@ from __future__ import annotations
 import json
 import os
 import subprocess
-import sys
 import tempfile
 from pathlib import Path
 
@@ -66,14 +65,12 @@ def _score_50(regs: list[dict], row_coords: list[tuple[int, int, str, str, str]]
         f_ok = _cov(regs, 120, y, fw, 16, ox, oy)
         l_ok = _cov(regs, 270, y, lw, 16, ox, oy)
         c_ok = _cov(regs, 440, y, cw, 16, ox, oy)
-        if f_ok and l_ok:
-            name_hits += 1
-        elif any(
+        if (f_ok and l_ok) or (any(
             r.get("action") == "REDACT"
             and (first.lower() in r["text"].lower() or last.lower() in r["text"].lower())
             and (r["y"] - 6 <= y - oy <= r["y"] + r["h"] + 6)
             for r in regs
-        ) and _cov(regs, 200, y, 120, 16, ox, oy):
+        ) and _cov(regs, 200, y, 120, 16, ox, oy)):
             name_hits += 1
         if c_ok:
             code_hits += 1

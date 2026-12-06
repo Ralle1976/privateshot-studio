@@ -208,7 +208,7 @@ def tabelle(b: Blatt, x: int, y: int, spalten: list[tuple[int, str]], zeilen: li
             erw: Erwartungen | None = None, datei: str = "", farbe=DUNKEL) -> int:
     """Draws a table. A cell is a str, a (type, text) pair or a (type, text, shown text) triple; typed cells
     are registered as expected for `text` (what has to be found) while the cell shows `shown text`."""
-    for n, (breite, titel) in enumerate(spalten):
+    for n, (_breite, titel) in enumerate(spalten):
         b.text(x + sum(b for b, _ in spalten[:n]) + 10, y + 7, titel, f, farbe=farbe)
     yy = y + rh
     for zeile in zeilen:

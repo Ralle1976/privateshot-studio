@@ -3,7 +3,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from . import apps_leak, bilder_formulare as formular, bilder_tabellen as tabelle_bilder, kontrollen
+from . import apps_leak, kontrollen
+from . import bilder_formulare as formular
+from . import bilder_tabellen as tabelle_bilder
 from .daten import Erwartungen
 
 ORDNER = {1: "01_Screenshots", 4: "04_Ohne_Personendaten"}

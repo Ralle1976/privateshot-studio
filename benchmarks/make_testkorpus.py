@@ -20,8 +20,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from benchmarks.testkorpus import bilder, mail_office, pdf, webseite  # noqa: E402
-from benchmarks.testkorpus.daten import Erwartungen  # noqa: E402
+from benchmarks.testkorpus import bilder, mail_office, pdf, webseite
+from benchmarks.testkorpus.daten import Erwartungen
 
 HINWEIS = ("Testkorpus für PrivateShot mit ausschließlich erfundenen Daten. "
            "Jede Übereinstimmung mit realen Personen, Firmen, Konten oder Anschriften ist Zufall. "

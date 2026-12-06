@@ -14,8 +14,8 @@ All numbers are invented (reserved/demo ranges and obviously synthetic digit run
 """
 from __future__ import annotations
 
-import os
 import json
+import os
 import re
 import subprocess
 import sys
@@ -85,7 +85,7 @@ class Scene:
                     r["toks"].append(w)
                     break
             else:
-                rows.append(dict(cy=cy, h=w.h, toks=[w]))
+                rows.append({"cy": cy, "h": w.h, "toks": [w]})
         out, tid = [], 0
         for lid, r in enumerate(rows):
             r["toks"].sort(key=lambda t: t.x)
@@ -277,17 +277,18 @@ def evaluate(scene: Scene, res: dict) -> dict:
         type_ok = state == "voll" and types == [PHONE_TYPE]
         full += state == "voll"
         typed += type_ok
-        rows.append(dict(text=key.split(":", 2)[2], state=state, types=types, type_ok=type_ok,
-                         missed=[w.text for w in ws if w.tid not in redact]))
+        rows.append({"text": key.split(":", 2)[2], "state": state, "types": types, "type_ok": type_ok,
+                     "missed": [w.text for w in ws if w.tid not in redact]})
 
     fps = []
     for w in scene.words:
         hits = flagged.get(w.tid, [])
         if w.label == "keep" and hits:
-            fps.append(dict(token=w.text, by=[f"{r['type']}/{r['action']}: {r['reason']}" for r in hits]))
+            fps.append({"token": w.text, "by": [f"{r['type']}/{r['action']}: {r['reason']}" for r in hits]})
         elif w.label == "notphone" and any(r["type"] == PHONE_TYPE for r in hits):
-            fps.append(dict(token=w.text, by=["als PHONE_NUMBER typisiert"]))
-    return dict(scene=scene.name, phones=rows, n_phones=len(rows), full=full, typed=typed, false_positives=fps)
+            fps.append({"token": w.text, "by": ["als PHONE_NUMBER typisiert"]})
+    return {"scene": scene.name, "phones": rows, "n_phones": len(rows), "full": full, "typed": typed,
+            "false_positives": fps}
 
 
 def run(exe: Path = DEFAULT_EXE) -> dict:
@@ -308,13 +309,13 @@ def run(exe: Path = DEFAULT_EXE) -> dict:
         raise SystemExit(f"bench_eval exit {p.returncode}: {p.stderr[-800:]}")
     results = [evaluate(s, json.loads((OUT / f"{s.name}.json").read_text(encoding="utf-8"))) for s in scenes]
     total = sum(r["n_phones"] for r in results)
-    summary = dict(
-        phones_total=total,
-        phones_full=sum(r["full"] for r in results),
-        phones_full_and_typed=sum(r["typed"] for r in results),
-        false_positives=sum(len(r["false_positives"]) for r in results),
-        scenes=results,
-    )
+    summary = {
+        "phones_total": total,
+        "phones_full": sum(r["full"] for r in results),
+        "phones_full_and_typed": sum(r["typed"] for r in results),
+        "false_positives": sum(len(r["false_positives"]) for r in results),
+        "scenes": results,
+    }
     summary["passed"] = summary["phones_full_and_typed"] == total and summary["false_positives"] == 0
     (OUT / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
     return summary

@@ -1,10 +1,10 @@
 """Turns corpus files into pages and runs the headless engine over them (used by testkorpus_eval.py)."""
 from __future__ import annotations
 
-import os
 import email
 import io
 import json
+import os
 import subprocess
 import sys
 from dataclasses import dataclass
