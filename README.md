@@ -42,7 +42,7 @@ Download the pre-built Windows 10/11 (x64) binaries from [**Releases**](https://
 1. **Zero network DLLs in `PrivateShot.exe`**: The PE Import Address Table (IAT) links no network libraries (`ws2_32.dll`, `wininet.dll`, `winhttp.dll`, `mswsock.dll` are absent, verified by `--inspect-resources`, `pytest`, and a strict Windows Firewall outbound block test in CI). ONNX Runtime is locked to `CPUExecutionProvider` with `DisableTelemetryEvents`.
 2. **RAM-only screenshot processing**: No unredacted screenshot is written to `%TEMP%` or the clipboard. After saving or wiping, `SecureZeroAndVerify()` overwrites raw BGRA buffers with `RtlSecureZeroMemory` and verifies every byte equals `0x00`.
 3. **Unbreakable 3-Stage Export Order (`Burn -> Annotate -> Crop`)**: Every export path (PNG save, clipboard `F10` / `Ctrl+Shift+C`, quick-save `F11` / `Ctrl+Shift+D`, File Guard commit) runs through one shared pipeline (`src/native/annotation_ops.cpp` + `src/native/redaction_ops.cpp`):
-   - **Stage 1**: All DSGVO `REDACT` regions burn irreversibly into the target buffer (`VerifyBurnedBox` pixel-level proof).
+   - **Stage 1**: All DSGVO `REDACT` regions burn irreversibly into the target buffer (`VerifyBurnedBox` pixel-level proof). A detected burn box grows over the ink it really has to cover, because the word rectangle the OCR reports is an estimate made on an upscaled image and can stop short of the glyphs — a trailing comma after a surname was the measured case.
    - **Stage 2**: Visible vector annotations and flood-fill layers composite on top of the already-redacted image (annotations can never expose redacted pixels).
    - **Stage 3**: Optional non-destructive crop is applied before encoding.
    - **One shared export gate for all four paths** (`src/native/export_policy.*`): A yellow `▲ REVIEW` box is an *open doubt* — its pixels stay readable until someone decides, so **every** export path asks first: *Yes* redacts the open doubts, *No* exports them visible (and the success message then says exactly that instead of claiming "geschwärzt"), *Cancel* aborts. Without open doubts the export is unchanged and no dialog appears.
@@ -141,6 +141,7 @@ python scripts/check_public_hygiene.py --history
 .\build\PrivateShot.exe --test-v2-workflow
 .\build\PrivateShot.exe --test-v3-annotations
 .\build\PrivateShot.exe --test-export-policy
+.\build\PrivateShot.exe --test-ink-growth
 .\build\PrivateShot.exe --test-knowledge-pack
 .\build\PrivateShot.exe --validate-knowledge-pack .\models\privateshot_seed_knowledge.json
 .\build\PrivateShot.exe --test-file-guard

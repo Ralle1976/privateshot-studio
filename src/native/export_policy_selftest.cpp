@@ -91,7 +91,7 @@ void TestDoubtIsOnlyBurnedAfterTheDecision() {
     const std::vector<uint8_t> src = MakeTextLikeImage(w, h);
 
     std::vector<PS_Region> undecided{MakeRegion(40, 20, 90, 20, "REVIEW")};
-    const std::vector<Box> boxes_before = BuildEffectBoxes(undecided, w, h);
+    const std::vector<Box> boxes_before = BuildEffectBoxes(undecided, w, h, src);
     Check(boxes_before.empty(), "an open doubt produces no effect box and therefore no burn");
 
     std::vector<uint8_t> out;
@@ -99,7 +99,7 @@ void TestDoubtIsOnlyBurnedAfterTheDecision() {
     Check(out == src, "an open doubt leaves the exported pixels completely untouched");
 
     Check(PromoteOpenDoubtsToRedact(undecided) == 1, "the user decision promotes the open doubt");
-    const std::vector<Box> boxes_after = BuildEffectBoxes(undecided, w, h);
+    const std::vector<Box> boxes_after = BuildEffectBoxes(undecided, w, h, src);
     Check(boxes_after.size() == 1, "a decided region produces exactly one effect box");
 
     std::vector<uint8_t> burned;

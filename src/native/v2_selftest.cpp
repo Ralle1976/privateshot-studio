@@ -230,7 +230,9 @@ void TestEffectBoxes() {
     regions.push_back(MakeRegion(2, 40, 40, 20, 10, "REDACT", "MANUAL_REDACTION", "PIXELATE"));
     regions.push_back(MakeRegion(3, 70, 70, 10, 10, "SAFE", "SAFE_FIRST_NAME_ONLY"));
     regions.push_back(MakeRegion(4, 60, 5, 10, 10, "REVIEW", "PHONE_NUMBER"));
-    const std::vector<Box> boxes = BuildEffectBoxes(regions, 100, 100);
+    // An empty source disables the ink growth (there are no pixels to measure);
+    // this test pins the plain bleed geometry.
+    const std::vector<Box> boxes = BuildEffectBoxes(regions, 100, 100, std::vector<uint8_t>());
     Check(boxes.size() == 2, "v2 effect boxes only include REDACT regions",
           "count=" + std::to_string(boxes.size()));
     if (boxes.size() == 2) {
@@ -742,7 +744,7 @@ void TestV3SmartFill() {
     reg.data_type = "MANUAL_REDACTION";
     reg.redaction_style = "smartfill";
     reg.fill_argb = 0xFF336699u;
-    const auto boxes = v2::BuildEffectBoxes({reg}, w, h);
+    const auto boxes = v2::BuildEffectBoxes({reg}, w, h, std::vector<uint8_t>());
     CheckV3(boxes.size() == 1 && boxes[0].style == v2::RedactionStyle::SmartFill && boxes[0].fill_argb == 0xFF336699u,
             "v3 BuildEffectBoxes preserves SmartFill style and pipette fill_argb");
 }

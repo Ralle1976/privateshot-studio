@@ -12,8 +12,143 @@ constexpr int kDetectedBleedPx = 4;
 constexpr int kDefaultPixelateBlock = 12;
 constexpr int kDefaultBlurRadius = 6;
 
+// The OCR rectangle is an estimate, not a measurement: the app reads an upscaled,
+// re-rendered copy of the screen, so for small type the reported word box can stop a
+// few pixels short of the glyphs that are really in the screenshot. A burn that trusts
+// that rectangle alone leaves the tail of a name readable - a trailing comma after a
+// surname is the typical case. The detected box is therefore grown over the ink that
+// is actually there, across gaps of at most kInkGrowGapPx. A real word gap is wider
+// than that, so the next word is never swallowed.
+constexpr int kInkGrowGapPx = 3;
+constexpr int kInkDelta = 40;
+constexpr int kInkBandMarginPx = 8;
+
 bool IsManualBox(const PS_Region& r) {
     return r.data_type == "MANUAL_REDACTION" || r.data_type == "LEARNED_MANUAL_BOX";
+}
+
+int LumaAt(const std::vector<uint8_t>& bgra, int img_w, int x, int y) {
+    const uint8_t* p = bgra.data() + (static_cast<size_t>(y) * img_w + x) * 4;
+    return (p[0] + p[1] + p[2] + 3) / 3;
+}
+
+// Luminance of the surface the region sits on: the median of the ring around the box,
+// which is background in every realistic layout (table cell, panel, document).
+int BackgroundLuma(const std::vector<uint8_t>& bgra, int img_w, int img_h, const Box& b) {
+    std::vector<int> ring;
+    ring.reserve(512);
+    const int x0 = std::max(0, b.x - kInkBandMarginPx);
+    const int x1 = std::min(img_w, b.x + b.w + kInkBandMarginPx);
+    const int y0 = std::max(0, b.y - kInkBandMarginPx);
+    const int y1 = std::min(img_h, b.y + b.h + kInkBandMarginPx);
+    const int bx0 = std::max(0, b.x);
+    const int bx1 = std::min(img_w, b.x + b.w);
+    const int by0 = std::max(0, b.y);
+    const int by1 = std::min(img_h, b.y + b.h);
+    for (int y = y0; y < y1; ++y) {
+        for (int x = x0; x < x1; ++x) {
+            const bool inside = (x >= bx0 && x < bx1 && y >= by0 && y < by1);
+            if (!inside) ring.push_back(LumaAt(bgra, img_w, x, y));
+        }
+    }
+    if (ring.empty()) {
+        for (int y = by0; y < by1; ++y) {
+            for (int x = bx0; x < bx1; ++x) ring.push_back(LumaAt(bgra, img_w, x, y));
+        }
+    }
+    if (ring.empty()) return 255;
+    const size_t mid = ring.size() / 2;
+    std::nth_element(ring.begin(), ring.begin() + mid, ring.end());
+    return ring[mid];
+}
+
+bool ColumnHasInk(const std::vector<uint8_t>& bgra, int img_w, int img_h, int x, int y0, int y1, int bg) {
+    if (x < 0 || x >= img_w) return false;
+    const int ya = std::max(0, y0);
+    const int yb = std::min(img_h, y1);
+    for (int y = ya; y < yb; ++y) {
+        if (std::abs(LumaAt(bgra, img_w, x, y) - bg) > kInkDelta) return true;
+    }
+    return false;
+}
+
+bool RowHasInk(const std::vector<uint8_t>& bgra, int img_w, int img_h, int y, int x0, int x1, int bg) {
+    if (y < 0 || y >= img_h) return false;
+    const int xa = std::max(0, x0);
+    const int xb = std::min(img_w, x1);
+    for (int x = xa; x < xb; ++x) {
+        if (std::abs(LumaAt(bgra, img_w, x, y) - bg) > kInkDelta) return true;
+    }
+    return false;
+}
+
+// Grows a detected box over the ink that belongs to it, so that no fragment of a word
+// the engine marked REDACT can survive the burn.
+void GrowBoxToInk(Box& b, const std::vector<uint8_t>& bgra, int img_w, int img_h) {
+    if (b.w <= 0 || b.h <= 0) return;
+    const int bg = BackgroundLuma(bgra, img_w, img_h, b);
+
+    // Horizontal: the text line band is widened a little so a descender (the comma
+    // after a surname) is recognised as ink even when the OCR box stops above it.
+    const int ry0 = b.y - 2;
+    const int ry1 = b.y + b.h + 2;
+    int last_ink = -1;
+    int gap = 0;
+    for (int x = b.x + b.w; x < img_w; ++x) {
+        if (ColumnHasInk(bgra, img_w, img_h, x, ry0, ry1, bg)) {
+            last_ink = x;
+            gap = 0;
+        } else {
+            if (++gap > kInkGrowGapPx) break;
+        }
+    }
+    if (last_ink >= 0) b.w = last_ink + 1 - b.x;
+
+    int first_ink = -1;
+    gap = 0;
+    for (int x = b.x - 1; x >= 0; --x) {
+        if (ColumnHasInk(bgra, img_w, img_h, x, ry0, ry1, bg)) {
+            first_ink = x;
+            gap = 0;
+        } else {
+            if (++gap > kInkGrowGapPx) break;
+        }
+    }
+    if (first_ink >= 0) {
+        b.w += b.x - first_ink;
+        b.x = first_ink;
+    }
+
+    // Vertical: the ascent and the descender of the glyphs, which the OCR box can
+    // underestimate by the same margin as its horizontal extent.
+    const int rx0 = b.x;
+    const int rx1 = b.x + b.w;
+    last_ink = -1;
+    gap = 0;
+    for (int y = b.y + b.h; y < img_h; ++y) {
+        if (RowHasInk(bgra, img_w, img_h, y, rx0, rx1, bg)) {
+            last_ink = y;
+            gap = 0;
+        } else {
+            if (++gap > kInkGrowGapPx) break;
+        }
+    }
+    if (last_ink >= 0) b.h = last_ink + 1 - b.y;
+
+    first_ink = -1;
+    gap = 0;
+    for (int y = b.y - 1; y >= 0; --y) {
+        if (RowHasInk(bgra, img_w, img_h, y, rx0, rx1, bg)) {
+            first_ink = y;
+            gap = 0;
+        } else {
+            if (++gap > kInkGrowGapPx) break;
+        }
+    }
+    if (first_ink >= 0) {
+        b.h += b.y - first_ink;
+        b.y = first_ink;
+    }
 }
 
 uint8_t MeanChannel(uint64_t sum, size_t count) {
@@ -284,9 +419,15 @@ bool ClipBox(const Box& box, int img_w, int img_h, Box& out) {
     return true;
 }
 
-std::vector<Box> BuildEffectBoxes(const std::vector<PS_Region>& regions, int img_w, int img_h) {
+std::vector<Box> BuildEffectBoxes(
+    const std::vector<PS_Region>& regions,
+    int img_w,
+    int img_h,
+    const std::vector<uint8_t>& src
+) {
     std::vector<Box> boxes;
     boxes.reserve(regions.size());
+    const bool have_src = src.size() >= static_cast<size_t>(img_w) * static_cast<size_t>(img_h) * 4u;
     for (const auto& r : regions) {
         if (r.action != "REDACT") continue;
         Box b;
@@ -303,6 +444,11 @@ std::vector<Box> BuildEffectBoxes(const std::vector<PS_Region>& regions, int img
             b.y -= kDetectedBleedPx;
             b.w += kDetectedBleedPx * 2;
             b.h += kDetectedBleedPx * 2;
+            // ... and grow the box over the ink that is really there: the OCR rectangle
+            // is an estimate made on an upscaled image and can stop short of the glyphs.
+            if (have_src) {
+                GrowBoxToInk(b, src, img_w, img_h);
+            }
         }
         Box clipped;
         if (ClipBox(b, img_w, img_h, clipped)) boxes.push_back(clipped);

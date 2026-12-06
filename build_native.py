@@ -187,7 +187,7 @@ def build_all(root: Path) -> dict:
     # v2/v3 Pro & Studio workflow modules: redaction/annotation/geometry/export logic
     # plus the Win32 clipboard/PNG hand-off and offline self-tests.
     v2_objs = []
-    for stem in ("redaction_ops", "export_policy_selftest", "annotation_ops", "studio_ui", "dialogs_ui", "monitor_geometry", "quick_export", "v2_ui", "v2_selftest"):
+    for stem in ("redaction_ops", "export_policy_selftest", "ink_growth_selftest", "annotation_ops", "studio_ui", "dialogs_ui", "monitor_geometry", "quick_export", "v2_ui", "v2_selftest"):
         obj = build_dir / f"{stem}.obj"
         run_tool(
             [
@@ -290,6 +290,7 @@ def build_all(root: Path) -> dict:
     run_tool([str(exe_path), "--test-v2-workflow"], env, build_dir)
     run_tool([str(exe_path), "--test-v3-annotations"], env, build_dir)
     run_tool([str(exe_path), "--test-export-policy"], env, build_dir)
+    run_tool([str(exe_path), "--test-ink-growth"], env, build_dir)
 
     for src_f, dst_f in [
         (exe_path, root / "PrivateShot.exe"),

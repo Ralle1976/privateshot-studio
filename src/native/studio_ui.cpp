@@ -2124,7 +2124,7 @@ bool EnsureStudioPreviewBuffer(
 
     // Build WYSIWYG preview: Stage 1 redaction effects for REDACT regions, then Stage 2 visible annotations.
     // Source raw_bgra is NEVER modified!
-    const std::vector<v2::Box> boxes = v2::BuildEffectBoxes(regions, img_w, img_h);
+    const std::vector<v2::Box> boxes = v2::BuildEffectBoxes(regions, img_w, img_h, raw_bgra);
     if (!v2::RenderRedactedCopy(raw_bgra, img_w, img_h, boxes, st.preview_bgra)) {
         return false;
     }
