@@ -215,6 +215,8 @@ def test_diag_pipe_client_only_sends_allowlisted_commands():
     )
 
 
+@pytest.mark.skipif(sys.platform != "win32",
+                    reason="diag_client imports the Windows DPAPI diag pipe (kernel32/crypt32)")
 def test_diag_client_resolves_a_free_output_name(tmp_path: Path):
     sys.path.insert(0, str(ROOT / "tools"))
     import diag_client

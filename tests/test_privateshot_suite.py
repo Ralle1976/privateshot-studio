@@ -28,6 +28,21 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+# The engine reads both Windows fonts and the open stand-ins the cross-platform corpus
+# renders with (benchmarks/testkorpus/gdi.py), so the RAM-path tests resolve the same way.
+_FONT_KANDIDATEN = (
+    Path(os.environ.get("WINDIR", "")) / "Fonts" / "segoeui.ttf",
+    Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
+    Path("/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf"),
+)
+
+
+def _ui_font(size: int) -> ImageFont.FreeTypeFont:
+    for pfad in _FONT_KANDIDATEN:
+        if pfad.is_file():
+            return ImageFont.truetype(str(pfad), size)
+    pytest.skip("No usable TrueType font for the rendered text found on this host")
+
 from src.pipeline.memory_guard import (
     NetworkFirewallGuard,
     OfflinePolicyViolation,
@@ -110,7 +125,7 @@ def test_classification_rules_and_layout_context(pipeline: RedactionPipeline):
 def test_ram_only_save_redacted_and_zeroization(pipeline: RedactionPipeline, tmp_path: Path):
     img = Image.new("RGBA", (640, 320), (250, 250, 252, 255))
     d = ImageDraw.Draw(img)
-    fnt = ImageFont.truetype(str(Path(os.environ.get("WINDIR", "")) / "Fonts" / "segoeui.ttf"), 16)
+    fnt = _ui_font(16)
     d.text((40, 40), "Hey Sarah, contact d.chen@acme.io", fill=(20, 20, 25, 255), font=fnt)
     d.text((40, 90), "First Name: Emma   Last Name: Weber", fill=(20, 20, 25, 255), font=fnt)
 

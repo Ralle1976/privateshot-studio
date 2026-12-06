@@ -62,7 +62,13 @@ def sanitize_output_path(output_path: os.PathLike | str) -> Path:
         raise ValueError("Output path must not be empty.")
 
     path = Path(raw)
-    if path.is_dir():
+    try:
+        is_dir = path.is_dir()
+    except OSError:
+        # A name the OS cannot even stat (ENAMETOOLONG on POSIX) is rewritten below; on
+        # Windows the probe for an over-long name simply returns False instead of raising.
+        is_dir = False
+    if is_dir:
         raise IsADirectoryError(f"Output path is a directory: {path}")
 
     name = _ILLEGAL_FILENAME_CHARS.sub("_", path.name)
