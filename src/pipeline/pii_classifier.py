@@ -33,6 +33,7 @@ from src.pipeline.model_manifest import (
     verify_model_digest,
 )
 from src.pipeline.ocr_engine import OCRToken
+from src.pipeline.pii_patterns import is_date_shape
 
 STRUCTURED_TYPES = {
     "EMAIL",
@@ -183,6 +184,10 @@ class GLiNERLayoutPIIClassifier:
                     if tok_feats[i, STRUCTURED_COLUMNS[cls_name]] < 0.5:
                         continue
                 if cls_name == "DATE_OF_BIRTH" and nbr_feats[i, 12] < 0.5:
+                    continue
+                # A date of birth is a date: the model may label a clock time
+                # ('09:21') as DATE_OF_BIRTH, and a chat timestamp is not personal data.
+                if cls_name == "DATE_OF_BIRTH" and not is_date_shape(tok.text):
                     continue
                 action = "REDACT"
                 conf = max(p_redact, float(probs[i, cid]))

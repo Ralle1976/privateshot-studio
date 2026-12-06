@@ -19,7 +19,14 @@ import argparse
 import os
 import re
 import subprocess
+import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from commit_email_audit import (
+    check_commit_emails,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 SELF_REL = "scripts/check_public_hygiene.py"
@@ -138,15 +145,28 @@ AGENT_ARTIFACT_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
 ]
 
 # Commit author/committer email verification in Git history mode.
-EMAIL_HEADER_RE = re.compile(r"^(AUTHOR|COMMITTER)\s+.+<([^>]+)>\s*$")
 ALLOWED_COMMIT_EMAILS: set[str] = set()
 
 # SHA-pinned legacy baseline: the platform's rebase-merge set a private primary address as the
-# committer of these two commits. The address must never enter this repository, so the exemption is
-# pinned to the SHA and to the COMMITTER role - the author role and every other commit stay checked.
+# committer of these two commits. The address is already part of the published history, so the
+# exemption does not keep it out - it keeps the gate from naming it again. It is pinned to the SHA
+# and to the COMMITTER role; the author role and every other commit stay checked.
 LEGACY_COMMITTER_EMAIL_EXEMPTIONS: dict[str, str] = {
     "b24c1583caa340b7df3f0ca79b528887df241e90": "platform rebase-merge rewrote the committer",
     "fdd7447132e6b416507d0f315ea86d5f56278be6": "platform rebase-merge rewrote the committer",
+}
+
+# The platform's merge UI stamps the account owner's verified address into the AUTHOR slot of the
+# merge commit it creates, and its own bot address into the COMMITTER slot. That address belongs
+# to the repository owner and is already published: a rewrite of the history is a red line and
+# would not take it back out of the clones of third parties. The exemption is therefore named
+# (one SHA) and property-verified - it applies only to the AUTHOR slot of a commit that really is
+# a platform merge (two parents, the platform's committer, a merge subject, published branch). A
+# different commit with the same name and the same address still falls. The owner has closed the
+# way back by hiding the address in the GitHub account and by using a no-reply address as the
+# repository-local git identity, so new commits need no exemption at all.
+PLATFORM_MERGE_AUTHOR_EXEMPTIONS: dict[str, str] = {
+    "70d1da9d867639fff3d5cee7608166124dde4238": "platform merge commit - the owner's own address in the author slot",
 }
 
 # Files/directories ignored when scanning working tree without Git (mirrors .gitignore).
@@ -194,11 +214,6 @@ def _load_allowed_commit_emails() -> set[str]:
             if cleaned:
                 allowed.add(cleaned)
     return allowed
-
-
-def _is_allowed_commit_email(email: str, allowed_emails: set[str]) -> bool:
-    lowered = email.strip().lower()
-    return lowered.endswith("@users.noreply.github.com") or lowered in allowed_emails
 
 
 def _list_working_files(root: Path) -> list[Path]:
@@ -310,23 +325,12 @@ def check_git_history(root: Path, extra_denylist: list[str]) -> list[str]:
         errors="replace",
         check=True,
     )
-    current_commit = "unknown"
-    current_commit_full = ""
-    for lineno, line in enumerate(hdr.stdout.splitlines(), 1):
-        if line.startswith("COMMIT "):
-            current_commit_full = line[7:].strip()
-            current_commit = current_commit_full[:12]
-            continue
-        email_match = EMAIL_HEADER_RE.match(line)
-        if email_match:
-            role, email = email_match.group(1), email_match.group(2)
-            if role == "COMMITTER" and current_commit_full in LEGACY_COMMITTER_EMAIL_EXEMPTIONS:
-                continue
-            if not _is_allowed_commit_email(email, allowed_emails):
-                findings.append(
-                    f"[COMMIT_EMAIL:{role}] git-log:{current_commit} (line {lineno}): "
-                    f"non-noreply address <{email}>"
-                )
+    findings.extend(
+        check_commit_emails(
+            root, hdr.stdout, allowed_emails,
+            LEGACY_COMMITTER_EMAIL_EXEMPTIONS, PLATFORM_MERGE_AUTHOR_EXEMPTIONS,
+        )
+    )
     _scan_text_lines("git-log-headers", hdr.stdout, findings, extra_denylist=extra_denylist)
 
     # 2. Check full patch history across all refs (including this script itself)
@@ -403,6 +407,8 @@ def main(argv: list[str] | None = None) -> int:
     if scan_history:
         for sha, reason in sorted(LEGACY_COMMITTER_EMAIL_EXEMPTIONS.items()):
             print(f"[INFO] SHA-pinned legacy committer baseline: {sha[:12]} ({reason})")
+        for sha, reason in sorted(PLATFORM_MERGE_AUTHOR_EXEMPTIONS.items()):
+            print(f"[INFO] SHA-pinned platform merge author baseline: {sha[:12]} ({reason})")
 
     if findings:
         print(f"[FAIL] Public hygiene gate failed ({len(findings)} finding(s), scope: {mode}):")

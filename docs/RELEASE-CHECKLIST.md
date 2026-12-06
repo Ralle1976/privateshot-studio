@@ -65,6 +65,31 @@ merged.
    protection layer.
 5. Update `CHANGELOG.md`: rename the `[Unreleased]` section to the released
    version, and start a fresh `[Unreleased]` section.
+6. **Check the GitHub account's email setting once.** The platform's merge UI
+   writes the account's verified address into the *author* slot of every merge
+   commit. The gate accepts exactly one such commit by SHA and by role
+   (`PLATFORM_MERGE_AUTHOR_EXEMPTIONS` in `scripts/check_public_hygiene.py`),
+   and it prints that exemption on every run. Turning on **Settings → Emails →
+   "Keep my email addresses private"** makes the platform write the no-reply
+   address from then on, so no further exemption is needed - and the release
+   notes should name the address that is already public in the history, because
+   a published fact cannot be taken back.
+
+## The native ClearType gate (Windows only)
+
+The corpus scenes are rendered by Windows itself (GDI with font smoothing), so
+the measurements that decide what a user sees only exist on a Windows node:
+
+```bash
+python benchmarks/app_capture_native_benchmark.py   # the shipped engine over the GDI renders
+```
+
+It gates the **shipped binary** (`PrivateShot.exe --dev-diag … --redact-png …`):
+the glyph strokes of every `REDACT` item must be gone from the written file, and
+the control scene `C6` must produce no region at all. On a Windows node the
+current state is `S17`, `S18`, `S19`, `S20` PASS and `C6` PASS with 0 regions;
+`S16` stays `UNVOLLSTAENDIG` because its API token is set in coloured text and
+stays unreadable for the OCR.
 
 ## Showcase set
 

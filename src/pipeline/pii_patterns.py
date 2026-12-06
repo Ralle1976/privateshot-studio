@@ -186,6 +186,17 @@ def ip_address_kind(text: str) -> Optional[str]:
     return "IPv6"
 
 
+# A date of birth is a date. The shapes are the ones the engine treats as a date
+# everywhere else: '27.07.1991', '1991-07-27' and the compact '27071991'.
+# A clock time ('09:21') is not a date - it must never become a date-of-birth region.
+RE_DATE_SHAPE = re.compile(r"^(?:\d{2}[./\-]\d{2}[./\-]\d{4}|\d{4}[./\-]\d{2}[./\-]\d{2}|\d{8})$")
+
+
+def is_date_shape(text: str) -> bool:
+    """Does this token carry a date? Mirror of the native IstDatumsform."""
+    return bool(RE_DATE_SHAPE.match(text.strip()))
+
+
 def is_phone_number(text: str) -> bool:
     """Phone-shaped token: at least 7 digits, separators/parens allowed, dates excluded."""
     candidate = text.strip()

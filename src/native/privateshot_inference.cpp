@@ -706,7 +706,7 @@ const std::unordered_set<std::string>& UIStopwords() {
         "ueberstunden", "feiertag", "wochenende", "anwesend", "geplant", "genehmigt",
         "erledigt", "storniert", "intern", "extern", "sonstiges", "hinweis", "hinweise", "bemerkung",
         "notiz", "notizen", "info", "wartezeit", "normale", "regulaer", "extra", "spezial", "flexibel",
-        "fix", "tag", "tage", "woche", "monat", "jahr", "datum", "uhr", "uhrzeit",
+        "fix", "tag", "tage", "woche", "monat", "monate", "monaten", "monats", "jahr", "jahre", "jahres", "datum", "uhr", "uhrzeit",
         "neue", "neuer", "neues", "alte", "erste", "zweite", "letzte", "aktuelle", "offene", "weitere", "alle", "keine",
         "schritte", "aufgaben", "punkte", "version", "inhalt", "kapitel", "bilder", "downloads",
         "der", "die", "das", "ein", "eine", "einer", "einem", "einen", "eines", "des", "dem", "den",
@@ -784,16 +784,97 @@ bool HasPunctLabelBoundary(const std::string& raw) {
     return false;
 }
 
+// Hyphen/dot compound parts must each be a plausible name word. 'Anna-Lena' passes
+// ('Anna' + 'Lena'); recogniser debris like 'Hil-i' (a ClearType misread of 'Hilfe')
+// fails on the one-letter remainder, and a file name like 'Protokoll.pdf' fails
+// because a real part is TitleCase with at least three letters.
+bool CompoundPartsPlausible(const std::string& cw) {
+    int wlen = MultiByteToWideChar(CP_UTF8, 0, cw.data(), static_cast<int>(cw.size()), nullptr, 0);
+    if (wlen <= 0) return false;
+    std::wstring ws(static_cast<size_t>(wlen), L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, cw.data(), static_cast<int>(cw.size()), ws.data(), wlen);
+    std::vector<WORD> ctypes(static_cast<size_t>(wlen), 0);
+    if (!GetStringTypeW(CT_CTYPE1, ws.data(), wlen, ctypes.data())) return false;
+    int part_start = 0;
+    int part_len = 0;
+    bool split_seen = false;
+    bool all_ok = true;
+    for (int i = 0; i <= wlen; ++i) {
+        if (i == wlen || ws[i] == L'-' || ws[i] == L'.') {
+            split_seen = true;
+            if (part_len < 3 || (ctypes[part_start] & C1_UPPER) == 0) all_ok = false;
+            for (int j = part_start; j < part_start + part_len; ++j) {
+                if ((ctypes[j] & C1_ALPHA) == 0) all_ok = false;
+            }
+            part_start = i + 1;
+            part_len = 0;
+        } else {
+            ++part_len;
+        }
+    }
+    if (!split_seen) return true;
+    return all_ok;
+}
+
+// ClearType can damage the label too ('Gebur1sdatum' for 'Geburtsdatum'): an exact
+// match OR the same length with exactly one substitution counts as a DOB label hit.
+//
+// The substitution must be a DIGIT: ClearType turns a letter into a digit ('t' -> '1'),
+// not into another letter. A letter-for-letter swap is a different word, and one letter
+// is enough to make a first name look like a label - 'Birte' is one letter from 'birth',
+// and a chat timestamp behind it would be redacted as a date of birth.
+bool DobLabelHit(const std::string& w) {
+    static const std::unordered_set<std::string> dob_labels = {
+        "dob", "birth", "born", "geburtsdatum", "geburtstag", "geb", "geboren"
+    };
+    if (dob_labels.count(w)) return true;
+    for (const std::string& lbl : dob_labels) {
+        if (lbl.size() != w.size()) continue;
+        int subs = 0;
+        bool ziffer_gtauscht = false;
+        for (size_t j = 0; j < w.size(); ++j) {
+            if (w[j] == lbl[j]) continue;
+            ++subs;
+            if (subs > 1) break;
+            if (std::isdigit(static_cast<unsigned char>(w[j])) !=
+                std::isdigit(static_cast<unsigned char>(lbl[j]))) {
+                ziffer_gtauscht = true;
+            }
+        }
+        // 'break', not 'return': the labels live in an unordered set, so an early
+        // return would make the verdict depend on the iteration order.
+        if (subs == 1 && ziffer_gtauscht) return true;
+    }
+    return false;
+}
+
+// A date of birth is a date. The shapes are the ones the engine treats as a date
+// everywhere else: '27.07.1991', '1991-07-27' and the compact '27071991'.
+// A clock time ('09:21') is not a date - it must never become a date-of-birth region.
+bool IstDatumsform(const std::string& cw) {
+    static const std::regex re_datum(
+        R"(^(?:\d{2}[/\-.]\d{2}[/\-.]\d{4}|\d{4}[/\-.]\d{2}[/\-.]\d{2}|\d{8})$)");
+    return std::regex_match(cw, re_datum);
+}
+
 bool IsNameShape(const PS_Token& t, int min_letters = 3) {
     if (HasPunctLabelBoundary(t.text)) return false;
     std::string cw = CleanWord(t.text);
-    int letters = CountUtf8Letters(cw);
-    if (letters < min_letters) return false;
+    // ClearType reads the hyphen of 'Anna-Lena' as a dot ('Anna.Lena'); a dot is not a
+    // name character for the letter-count and titlecase gates. A dotted compound is
+    // accepted only when every part is a real name word, which rejects file names
+    // ('Protokoll.pdf') and keeps the hyphen gate for debris ('Hil-i').
+    bool dotted_compound = cw.find('.') != std::string::npos && CompoundPartsPlausible(cw);
+    if (!dotted_compound) {
+        int letters = CountUtf8Letters(cw);
+        if (letters < min_letters) return false;
+    }
     if (IsCamelCaseIdentifier(cw)) return false;
     std::string lw = NormalizeUtf8German(cw);
     if (static_cast<int>(lw.size()) < min_letters) return false;
     if (UIStopwords().count(lw) || Honorifics().count(lw) || GreetingOrRole().count(lw) || HasNonNameAbstractSuffix(lw)) return false;
-    return IsTitleCase(cw);
+    if (IsTitleCase(cw)) return CompoundPartsPlausible(cw);
+    return dotted_compound;
 }
 
 bool IsCommaNameCandidate(const PS_Token& t) {
@@ -4342,6 +4423,16 @@ std::vector<PS_Region> InferenceEngine::ClassifyTokensInternal(
                                          !Ean13Ok(all_digs) && LuhnOk(all_digs) && line_label <= 0);
                     if (is_4x4 || is_card_luhn) continue;
                 }
+                // A date the recogniser split into two tokens ('03.1' + '1.2026') is not a
+                // phone number. Mirror of the reference rule (pii_patterns.is_phone_number,
+                // which excludes date-like shapes before the phone grammar runs).
+                {
+                    std::string joined;
+                    for (size_t q = a; q < b; ++q) joined += pn[run.toks[q]];
+                    static const std::regex re_datumsform(
+                        R"(^(?:\d{1,2}[./\-]\d{1,2}[./\-](?:\d{2}|\d{4})|\d{4}[./\-]\d{1,2}[./\-]\d{1,2})$)");
+                    if (std::regex_match(joined, re_datumsform)) continue;
+                }
                 int sid = static_cast<int>(phone_spans.size());
                 phone_spans.emplace_back(run.toks.begin() + a, run.toks.begin() + b);
                 for (size_t q = a; q < b; ++q) phone_span_of[run.toks[q]] = sid;
@@ -5014,7 +5105,7 @@ std::vector<PS_Region> InferenceEngine::ClassifyTokensInternal(
                 if (same_cell && !followed_by_surname && !nxt_is_per &&
                     tokens[nxt].block_id == tokens[i].block_id && tok_col[nxt] == tok_col[i] &&
                     tokens[nxt].x - tokens[i].x2() <= max_adj &&
-                    IsTitleCase(clean_words[nxt])) {
+                    IsNameShape(tokens[nxt], impl_->min_name_letters)) {
                     meta[i].forced_type = "STREET_ADDRESS";
                     meta[i].span_tokens = { i, nxt };
                     meta[nxt].forced_type = "NONE";
@@ -5472,7 +5563,7 @@ std::vector<PS_Region> InferenceEngine::ClassifyTokensInternal(
 
             for (size_t k = (pos >= 3 ? pos - 3 : 0); k < pos; ++k) {
                 const std::string& w = low_words[idxs[k]];
-                if (w == "dob" || w == "birth" || w == "born" || w == "geburtsdatum" || w == "geburtstag" || w == "geb" || w == "geboren") nf[12] = 1.0f;
+                if (DobLabelHit(w)) nf[12] = 1.0f;
                 if (w == "address" || w == "street" || w == "shipping" || w == "billing" || w == "adresse" || w == "anschrift" || w == "wohnort") nf[13] = 1.0f;
                 if (w == "ssn" || w == "tax" || w == "iban" || w == "card" || w == "api" || w == "token") nf[14] = 1.0f;
             }
@@ -5670,17 +5761,33 @@ std::vector<PS_Region> InferenceEngine::ClassifyTokensInternal(
                     span_assigned.insert(right_i);
                     continue;
                 } else if (tf[2] > 0.5f && IsNameShape(tokens[right_i], min_len)) {
-                    nf[6] = 1.0f; rnf[7] = 1.0f;
-                    meta[i].forced_type = impl_->auto_promote_ambiguous_initials ? "FULL_NAME" : "AMBIGUOUS_NAME";
-                    meta[i].pair_with = right_i;
-                    meta[right_i].forced_type = "NONE";
-                    meta[i].reason = impl_->auto_promote_ambiguous_initials
-                        ? "Initial + Nachname (AppData-Regel: auto-schw\u00E4rzen)"
-                        : "Initial + surname (ambiguous)";
-                    meta[right_i].reason = meta[i].reason;
-                    span_assigned.insert(i);
-                    span_assigned.insert(right_i);
-                    continue;
+                    // Chain guard ('J. Anna-Lena Fuchs'): a free name-shaped successor after
+                    // the surname means the initial belongs to a following full pair; pairing
+                    // here would steal the surname. Fall through so the direct-sequence rule
+                    // can pair 'Anna-Lena Fuchs' (Python mirror: return without pairing).
+                    bool succ_candidate = false;
+                    if (pos + 2 < idxs.size()) {
+                        int succ_i = idxs[pos + 2];
+                        int succ_gap = tokens[succ_i].x - tokens[right_i].x2();
+                        int succ_max_gap = std::max(28, static_cast<int>(std::round(tokens[right_i].h * 2.2)));
+                        succ_candidate = !span_assigned.count(succ_i) &&
+                            succ_gap >= 0 && succ_gap <= succ_max_gap &&
+                            tokens[right_i].block_id == tokens[succ_i].block_id &&
+                            IsNameShape(tokens[succ_i], min_len);
+                    }
+                    if (!succ_candidate) {
+                        nf[6] = 1.0f; rnf[7] = 1.0f;
+                        meta[i].forced_type = impl_->auto_promote_ambiguous_initials ? "FULL_NAME" : "AMBIGUOUS_NAME";
+                        meta[i].pair_with = right_i;
+                        meta[right_i].forced_type = "NONE";
+                        meta[i].reason = impl_->auto_promote_ambiguous_initials
+                            ? "Initial + Nachname (AppData-Regel: auto-schw\u00E4rzen)"
+                            : "Initial + surname (ambiguous)";
+                        meta[right_i].reason = meta[i].reason;
+                        span_assigned.insert(i);
+                        span_assigned.insert(right_i);
+                        continue;
+                    }
                 } else if (IsNameShape(tokens[i], min_len) && rtf[18] > 0.5f && !HasPunctLabelBoundary(tokens[right_i].text) && StartsWithUpperAlpha(clean_words[right_i]) && !UIStopwords().count(low_words[right_i])) {
                     nf[15] = 1.0f; rnf[15] = 1.0f; nf[4] = 0.0f;
                     meta[i].forced_type = impl_->auto_promote_truncated ? "FULL_NAME" : "AMBIGUOUS_NAME";
@@ -5845,6 +5952,75 @@ std::vector<PS_Region> InferenceEngine::ClassifyTokensInternal(
                 span_assigned.insert(i);
                 span_assigned.insert(right_i);
             }
+        }
+    }
+
+    // 5b. Avatar rows whose first name the OCR destroyed ('p p#ra Nowak'): an avatar
+    //     initial, one damaged word and a clean surname on one printed row. The strict
+    //     pair shapes cannot claim a damaged first name, so the surname would stay
+    //     readable. The initial is located by geometry, not engine line ids: the row
+    //     band is seeded at its smallest cy, so a 1px artefact token can push the
+    //     initial into the neighbouring engine row while the printed row is one.
+    //     AMBIGUOUS (manual review) - the same never-silent treatment as the
+    //     preposition person slots.
+    auto damaged_name_word = [&](const PS_Token& t) -> bool {
+        // 'p#ra' for 'Petra', 'Toma=' for 'Tomasz': exactly one alien character among
+        // letters, no digits, and not a clean name shape - so a hyphenated first name
+        // ('Anna-Lena') or an undamaged UI word ('Monate') never counts as damaged.
+        std::string raw = t.text;
+        while (!raw.empty() && std::isspace(static_cast<unsigned char>(raw.back()))) raw.pop_back();
+        size_t b = 0;
+        while (b < raw.size() && std::isspace(static_cast<unsigned char>(raw[b]))) ++b;
+        raw = raw.substr(b);
+        if (raw.size() < 3) return false;
+        int wlen = MultiByteToWideChar(CP_UTF8, 0, raw.data(), static_cast<int>(raw.size()), nullptr, 0);
+        if (wlen <= 0) return false;
+        std::wstring ws(static_cast<size_t>(wlen), L'\0');
+        MultiByteToWideChar(CP_UTF8, 0, raw.data(), static_cast<int>(raw.size()), ws.data(), wlen);
+        std::vector<WORD> ctypes(static_cast<size_t>(wlen), 0);
+        if (!GetStringTypeW(CT_CTYPE1, ws.data(), wlen, ctypes.data())) return false;
+        int non_alpha = 0;
+        for (int ci = 0; ci < wlen; ++ci) {
+            if ((ctypes[ci] & C1_DIGIT) != 0) return false;
+            if ((ctypes[ci] & C1_ALPHA) == 0) ++non_alpha;
+        }
+        return non_alpha == 1 && !IsNameShape(t, impl_->min_name_letters);
+    };
+    auto avatar_initial_left_of = [&](int j) -> int {
+        // Rightmost initial left of the damaged word within one printed row: same
+        // block, cy within 14px, x-gap at most max(28, 2.2*h) - the same row
+        // tolerance the pair rules use, without relying on engine line ids.
+        int best = -1;
+        for (size_t ti = 0; ti < tokens.size(); ++ti) {
+            if (tokens[ti].block_id != tokens[j].block_id) continue;
+            if (std::fabs(tokens[ti].cy() - tokens[j].cy()) > 14.0f) continue;
+            int gap = tokens[j].x - tokens[ti].x2();
+            if (gap < 0 || gap > std::max(28, static_cast<int>(std::lround(tokens[j].h * 2.2)))) continue;
+            if (tok_feats[ti * 24 + 2] > 0.5f && (best < 0 || tokens[ti].x2() > tokens[best].x2())) best = static_cast<int>(ti);
+        }
+        return best;
+    };
+    for (size_t li = 0; li < ordered_lids.size(); ++li) {
+        const std::vector<int>& idxs = lines[ordered_lids[li]];
+        for (size_t pos = 0; pos + 1 < idxs.size(); ++pos) {
+            int j = idxs[pos], k = idxs[pos + 1];
+            bool unclaimed_pair = true;
+            for (int t : { j, k }) {
+                if (span_assigned.count(t) || !meta[t].forced_type.empty() || meta[t].pair_with != -1) unclaimed_pair = false;
+            }
+            if (!unclaimed_pair || !damaged_name_word(tokens[j]) || !IsNameShape(tokens[k], impl_->min_name_letters)) continue;
+            int av = avatar_initial_left_of(j);
+            if (av < 0) continue;
+            nbr_feats[j * 16 + 15] = 1.0f;
+            const std::string reason = "Avatar initial + damaged first name + surname (manual review)";
+            meta[av].reason = reason;
+            meta[j].reason = reason;
+            meta[k].reason = reason;
+            meta[av].span_tokens = { av, j, k };
+            meta[av].forced_type = "AMBIGUOUS_NAME";
+            span_assigned.insert(av);
+            span_assigned.insert(j);
+            span_assigned.insert(k);
         }
     }
 
@@ -7536,6 +7712,9 @@ std::vector<PS_Region> InferenceEngine::ClassifyTokensInternal(
             conf = p_rev;
         } else {
             if (cls_name == "DATE_OF_BIRTH" && meta[i].forced_type.empty() && nbr_feats[i * 16 + 12] < 0.5f) continue;
+            // A date of birth is a date: the model may label a clock time ('09:21') as
+            // DATE_OF_BIRTH, and a chat timestamp is not personal data.
+            if (cls_name == "DATE_OF_BIRTH" && meta[i].forced_type.empty() && !IstDatumsform(clean_words[i])) continue;
             action = "REDACT";
             conf = std::max(p_red, 0.90f);
         }
