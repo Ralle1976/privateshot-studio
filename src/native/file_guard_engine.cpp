@@ -39,6 +39,7 @@
 
 #include "file_guard.h"
 #include "export_policy.h"
+#include "redaction_ops.h"
 
 #include <algorithm>
 #include <array>
@@ -77,7 +78,6 @@ constexpr int kMaxPdfPagesToScan = 50;
 constexpr int kMaxMailBodyPages = 30;
 constexpr int kMailPageWidth = 1240;
 constexpr int kMailPageHeight = 1754;
-constexpr int kRedactPadPx = 4;
 
 struct ScopedComInit {
     HRESULT hr = E_FAIL;
@@ -858,16 +858,22 @@ void PaintBlackRedactionsInPlace(
     const std::vector<PS_Region>& regions
 ) {
     if (w <= 0 || h <= 0 || bgra.size() < static_cast<size_t>(w) * static_cast<size_t>(h) * 4u) return;
-    for (const auto& r : regions) {
-        if (r.action != "REDACT") continue;
-        int rx1 = std::max(0, r.x - kRedactPadPx);
-        int ry1 = std::max(0, r.y - kRedactPadPx);
-        int rx2 = std::min(w, r.x + r.w + kRedactPadPx);
-        int ry2 = std::min(h, r.y + r.h + kRedactPadPx);
-        if (rx2 <= rx1 || ry2 <= ry1) continue;
-        for (int y = ry1; y < ry2; ++y) {
-            uint8_t* row = bgra.data() + (static_cast<size_t>(y) * static_cast<size_t>(w) + static_cast<size_t>(rx1)) * 4u;
-            for (int x = rx1; x < rx2; ++x) {
+    // The boxes come from the same builder the app burn path uses: the 4 px bleed plus
+    // the growth over the ink that is really there. The OCR rectangle is an estimate
+    // made on an upscaled copy of the screen, so a plainly padded rectangle left the
+    // tail of a name readable - in every file the guard exported without the editor
+    // (the instant-redact path and every PDF page the user did not decide on).
+    // The boxes are computed before the first pixel is painted: a painted box would
+    // look like ink to the growth of the next one.
+    const std::vector<v2::Box> boxes = v2::BuildEffectBoxes(regions, w, h, bgra);
+    for (const auto& box : boxes) {
+        const int x0 = std::max(0, box.x);
+        const int y0 = std::max(0, box.y);
+        const int x1 = std::min(w, box.x + box.w);
+        const int y1 = std::min(h, box.y + box.h);
+        for (int y = y0; y < y1; ++y) {
+            uint8_t* row = bgra.data() + (static_cast<size_t>(y) * static_cast<size_t>(w) + static_cast<size_t>(x0)) * 4u;
+            for (int x = x0; x < x1; ++x) {
                 row[0] = 0;
                 row[1] = 0;
                 row[2] = 0;

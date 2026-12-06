@@ -186,6 +186,21 @@ def test_file_guard_promotes_open_doubts_on_cached_pages():
     assert not re.search(r"return\s+cached\.regions\s*;", body), "cached regions are returned unpromoted"
 
 
+def test_the_file_guard_banner_does_not_claim_redaction_when_doubts_stay_visible():
+    """The guard lets the user keep the yellow boxes readable - then it must say so.
+
+    The instant-redact path asked its own question ("Nein = Prüfkästen bleiben
+    lesbar") and still reported "✓ geschwärzt". The banner has to name the state
+    instead, and must not be painted as a success.
+    """
+    source = _native_source("file_guard_ui.cpp")
+    assert "Zweifelsf" in source, "the guard banner does not name the state of the open doubts"
+    assert re.search(r"doubts_kept", source), "the guard banner does not distinguish the two outcomes"
+    assert re.search(r"status_banner_ok_\s*=\s*!\s*doubts_kept", source), (
+        "the banner is marked as success even when the doubts stay visible"
+    )
+
+
 def test_clipboard_export_is_excluded_from_the_windows_clipboard_history():
     source = _native_source("v2_ui.cpp")
     assert "CanIncludeInClipboardHistory" in source

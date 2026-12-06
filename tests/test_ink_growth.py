@@ -54,6 +54,11 @@ def test_native_ink_growth_selftest_reports_all_guarantees(ink_growth_output: st
         "the next word is not burned",
         "a manual box stays exactly as drawn",
         "without source pixels the box keeps the 4 px bleed",
+        "the region on the first line still produces one effect box",
+        "the grown box does not swallow the next text line",
+        "the burn of the first line renders",
+        "no ink of the name survives the burn of the first line",
+        "the next text line is not burned",
         "the growth never modifies the source buffer",
         "Ink growth self-test complete",
     ]
@@ -67,10 +72,39 @@ def test_every_burn_path_builds_the_boxes_from_the_source_pixels() -> None:
         "annotation_ops.cpp": "BuildEffectBoxes(regions, img_w, img_h, src)",
         "privateshot_inference.cpp": "BuildEffectBoxes(regions, w, h, raw_bgra)",
         "studio_ui.cpp": "BuildEffectBoxes(regions, img_w, img_h, raw_bgra)",
+        "file_guard_engine.cpp": "v2::BuildEffectBoxes(regions, w, h, bgra)",
     }
     for name, call in expected.items():
         source = (NATIVE / name).read_text(encoding="utf-8", errors="replace")
         assert call in source, f"{name} builds the effect boxes without the source pixels"
+
+
+def test_the_file_guard_burns_with_the_same_geometry_as_the_app() -> None:
+    """The guard had its own padded rectangle and grew over no ink at all.
+
+    Every file the guard exported without opening the editor (the instant-redact
+    path and every PDF page the user did not decide on) kept the tail of a name
+    readable - the defect the app path had already fixed.
+    """
+    source = (NATIVE / "file_guard_engine.cpp").read_text(encoding="utf-8", errors="replace")
+    body = source.split("void PaintBlackRedactionsInPlace(", 1)[1].split("\n}\n", 1)[0]
+    assert "BuildEffectBoxes" in body, "the guard does not use the shared burn geometry"
+    assert "kRedactPadPx" not in source, "the guard still uses its own padded rectangle"
+    assert "kRedactPadPx" not in body
+
+
+def test_the_vertical_growth_does_not_chain_over_text_lines() -> None:
+    """A gap-tolerant vertical scan bridges the blank rows between two text lines.
+
+    Dense UI type leaves only one to three blank pixels between lines, so the
+    chain swallowed the line below - and with it a name the user wanted to keep.
+    """
+    source = (NATIVE / "redaction_ops.cpp").read_text(encoding="utf-8", errors="replace")
+    body = source.split("void GrowBoxToInk(", 1)[1].split("\n}\n", 1)[0]
+    vertical = body.split("// Vertical:", 1)[1]
+    assert "kInkVerticalMarginPx" in vertical, "the vertical growth has no fixed margin"
+    assert "kInkGrowGapPx" not in vertical, "the vertical growth still tolerates gaps and chains over lines"
+    assert "constexpr int kInkVerticalMarginPx = 2;" in source
 
 
 def test_the_growth_only_touches_detected_regions() -> None:

@@ -68,6 +68,31 @@ PS_Region MakeDetectedName(int x, int y, int w, int h) {
     return r;
 }
 
+// Two text lines with only three blank rows between them - the spacing of a dense
+// employee list. A vertical growth that tolerates gaps chains from the first line
+// into the second one and burns a name the user wanted to keep.
+constexpr int kTwoLineImgW = 120;
+constexpr int kTwoLineImgH = 40;
+constexpr int kFirstLineY = 8;
+constexpr int kFirstLineH = 7;
+constexpr int kSecondLineY = 22;
+
+std::vector<uint8_t> MakeTwoTextLines() {
+    std::vector<uint8_t> bgra(static_cast<size_t>(kTwoLineImgW) * kTwoLineImgH * 4, 255);
+    auto paint = [&](int x0, int x1, int y0, int rows) {
+        for (int x = x0; x <= x1; ++x) {
+            for (int r = 0; r < rows; ++r) {
+                uint8_t* p = bgra.data() + (static_cast<size_t>(y0 + r) * kTwoLineImgW + x) * 4;
+                p[0] = p[1] = p[2] = 25;
+                p[3] = 255;
+            }
+        }
+    };
+    paint(18, 45, kFirstLineY, 7);   // the name on the first line
+    paint(18, 60, kSecondLineY, 7);  // the next line, three blank rows below
+    return bgra;
+}
+
 int CountInkPixels(const std::vector<uint8_t>& bgra) {
     int ink = 0;
     for (size_t i = 0; i + 3 < bgra.size(); i += 4) {
@@ -155,6 +180,44 @@ void TestAnEmptySourceKeepsThePlainBleedGeometry() {
           "x=" + std::to_string(boxes[0].x) + " w=" + std::to_string(boxes[0].w));
 }
 
+void TestTheVerticalGrowthStopsAtTheTextLine() {
+    const std::vector<uint8_t> src = MakeTwoTextLines();
+    const std::vector<PS_Region> regions{MakeDetectedName(18, kFirstLineY, 28, kFirstLineH)};
+    const std::vector<Box> boxes = BuildEffectBoxes(regions, kTwoLineImgW, kTwoLineImgH, src);
+    Check(boxes.size() == 1, "the region on the first line still produces one effect box");
+    if (boxes.empty()) return;
+
+    const int bottom = boxes[0].y + boxes[0].h;
+    Check(bottom <= kSecondLineY,
+          "the grown box does not swallow the next text line",
+          "bottom=" + std::to_string(bottom) + " next line starts at " + std::to_string(kSecondLineY));
+
+    std::vector<uint8_t> out;
+    Check(RenderRedactedCopy(src, kTwoLineImgW, kTwoLineImgH, boxes, out),
+          "the burn of the first line renders");
+
+    int name_survived = 0;
+    for (int y = kFirstLineY; y < kFirstLineY + 7; ++y) {
+        for (int x = 18; x <= 45; ++x) {
+            const uint8_t* s = src.data() + (static_cast<size_t>(y) * kTwoLineImgW + x) * 4;
+            const uint8_t* o = out.data() + (static_cast<size_t>(y) * kTwoLineImgW + x) * 4;
+            if (((s[0] + s[1] + s[2]) / 3) < 215 && ((o[0] + o[1] + o[2]) / 3) > 15) ++name_survived;
+        }
+    }
+    Check(name_survived == 0, "no ink of the name survives the burn of the first line",
+          "surviving=" + std::to_string(name_survived));
+
+    int second_line_ink = 0;
+    for (int y = kSecondLineY; y < kSecondLineY + 7; ++y) {
+        for (int x = 18; x <= 60; ++x) {
+            const uint8_t* p = out.data() + (static_cast<size_t>(y) * kTwoLineImgW + x) * 4;
+            if ((p[0] + p[1] + p[2]) / 3 < 215) ++second_line_ink;
+        }
+    }
+    Check(second_line_ink > 0, "the next text line is not burned",
+          "ink=" + std::to_string(second_line_ink));
+}
+
 void TestTheSourceIsNeverModified() {
     const std::vector<uint8_t> src = MakeListLine();
     const int ink_before = CountInkPixels(src);
@@ -173,6 +236,7 @@ int RunInkGrowthSelfTest() {
     TestTheBurnDestroysEveryInkPixelOfTheName();
     TestAManualBoxIsNeverGrown();
     TestAnEmptySourceKeepsThePlainBleedGeometry();
+    TestTheVerticalGrowthStopsAtTheTextLine();
     TestTheSourceIsNeverModified();
     if (g_failures == 0) {
         std::printf("[PASS] Ink growth self-test complete\n");

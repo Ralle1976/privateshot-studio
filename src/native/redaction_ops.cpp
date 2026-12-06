@@ -22,6 +22,10 @@ constexpr int kDefaultBlurRadius = 6;
 constexpr int kInkGrowGapPx = 3;
 constexpr int kInkDelta = 40;
 constexpr int kInkBandMarginPx = 8;
+// The vertical growth is bound to a fixed margin instead of a gap tolerance: the
+// ascent and the descender of a glyph are at most a couple of pixels tall, while
+// the blank rows between two text lines can be fewer than the horizontal word gap.
+constexpr int kInkVerticalMarginPx = 2;
 
 bool IsManualBox(const PS_Region& r) {
     return r.data_type == "MANUAL_REDACTION" || r.data_type == "LEARNED_MANUAL_BOX";
@@ -120,30 +124,23 @@ void GrowBoxToInk(Box& b, const std::vector<uint8_t>& bgra, int img_w, int img_h
     }
 
     // Vertical: the ascent and the descender of the glyphs, which the OCR box can
-    // underestimate by the same margin as its horizontal extent.
+    // underestimate by the same margin as its horizontal extent. The margin is fixed
+    // on purpose: a gap-tolerant scan chains over the blank rows between two text
+    // lines, and dense UI type leaves only 1-3 blank pixels between them - the box
+    // would then swallow the line below and with it a name the user wanted to keep.
     const int rx0 = b.x;
     const int rx1 = b.x + b.w;
+    const int down_limit = std::min(img_h, b.y + b.h + kInkVerticalMarginPx);
     last_ink = -1;
-    gap = 0;
-    for (int y = b.y + b.h; y < img_h; ++y) {
-        if (RowHasInk(bgra, img_w, img_h, y, rx0, rx1, bg)) {
-            last_ink = y;
-            gap = 0;
-        } else {
-            if (++gap > kInkGrowGapPx) break;
-        }
+    for (int y = b.y + b.h; y < down_limit; ++y) {
+        if (RowHasInk(bgra, img_w, img_h, y, rx0, rx1, bg)) last_ink = y;
     }
     if (last_ink >= 0) b.h = last_ink + 1 - b.y;
 
+    const int up_limit = std::max(0, b.y - kInkVerticalMarginPx);
     first_ink = -1;
-    gap = 0;
-    for (int y = b.y - 1; y >= 0; --y) {
-        if (RowHasInk(bgra, img_w, img_h, y, rx0, rx1, bg)) {
-            first_ink = y;
-            gap = 0;
-        } else {
-            if (++gap > kInkGrowGapPx) break;
-        }
+    for (int y = b.y - 1; y >= up_limit; --y) {
+        if (RowHasInk(bgra, img_w, img_h, y, rx0, rx1, bg)) first_ink = y;
     }
     if (first_ink >= 0) {
         b.h += b.y - first_ink;

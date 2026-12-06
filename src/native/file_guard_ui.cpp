@@ -10,6 +10,7 @@
 #include <gdiplus.h>
 
 #include "file_guard_ui.h"
+#include "export_policy.h"
 
 #include <algorithm>
 #include <cmath>
@@ -594,14 +595,28 @@ bool FileGuardView::CommitEditorSessionAndReplace(
     selected_uid_ = target_uid;
     last_commit_copy_ = force_copy || is_mail;
     last_commit_original_deleted_ = delete_orig_mail;
+    // The page the user decided on in the editor keeps their decision - a yellow box
+    // that is still open there stays readable in the export. The banner must then not
+    // claim the opposite.
+    const bool doubts_kept = v2::CountOpenDoubts(edited_regions) > 0;
+    const std::wstring claim = doubts_kept
+        ? L" \u2014 Zweifelsf\u00E4lle bleiben sichtbar"
+        : L" geschw\u00E4rzt";
     ClearActiveEditorSession();
     WipePreviewRam();
     status_banner_ = last_commit_copy_
-        ? (delete_orig_mail ? L"\u2713 Geschw\u00E4rztes PDF erstellt, Original-Mail gel\u00F6scht: "
-                            : L"\u2713 Geschw\u00E4rzte Kopie erstellt (Original unver\u00E4ndert): ")
-        : L"\u2713 Geschw\u00E4rzt ersetzt (Zeitstempel behalten): ";
+        ? (delete_orig_mail
+            ? (doubts_kept
+                ? L"\u26A0 PDF erstellt, Original-Mail gel\u00F6scht" + claim + L": "
+                : L"\u2713 Geschw\u00E4rztes PDF erstellt, Original-Mail gel\u00F6scht: ")
+            : (doubts_kept
+                ? L"\u26A0 Kopie erstellt (Original unver\u00E4ndert)" + claim + L": "
+                : L"\u2713 Geschw\u00E4rzte Kopie erstellt (Original unver\u00E4ndert): "))
+        : (doubts_kept
+            ? L"\u26A0 Ersetzt" + claim + L" (Zeitstempel behalten): "
+            : L"\u2713 Geschw\u00E4rzt ersetzt (Zeitstempel behalten): ");
     status_banner_ += res_path;
-    status_banner_ok_ = true;
+    status_banner_ok_ = !doubts_kept;
     SetGuardTabActive(true);
     RefreshFromController(false);
     return true;
@@ -1019,17 +1034,31 @@ void FileGuardView::ActionInstantRedactAndReplace(HWND hwnd) {
 
     const bool is_mail = (f.kind == privateshot::guard::GuardFileKind::MSG ||
                           f.kind == privateshot::guard::GuardFileKind::EML);
+    // The user can decide that the open doubts stay readable. Then the export is not
+    // fully redacted, and the banner must not claim the opposite - the same rule the
+    // app path follows with ExportPrivacyClaim().
+    const bool doubts_kept = (f.total_review > 0) && !redact_review_regions;
+    const std::wstring claim = doubts_kept
+        ? L" \u2014 Zweifelsf\u00E4lle bleiben sichtbar"
+        : L" geschw\u00E4rzt";
     if (!(force_copy || is_mail)) {
-        status_banner_ = L"\u2713 Originaldatei geschw\u00E4rzt ersetzt (Zeitstempel behalten): " + res_path;
-        status_banner_ok_ = true;
+        status_banner_ = doubts_kept
+            ? L"\u26A0 Originaldatei ersetzt" + claim + L" (Zeitstempel behalten): "
+            : L"\u2713 Originaldatei" + claim + L" ersetzt (Zeitstempel behalten): ";
+        status_banner_ += res_path;
+        status_banner_ok_ = !doubts_kept;
         return;
     }
 
     status_banner_ = delete_orig_mail
-        ? L"\u2713 Geschw\u00E4rztes PDF erstellt, Original-Mail gel\u00F6scht: "
-        : L"\u2713 Geschw\u00E4rzte Kopie erstellt (Original unver\u00E4ndert): ";
+        ? (doubts_kept
+            ? L"\u26A0 PDF erstellt, Original-Mail gel\u00F6scht" + claim + L": "
+            : L"\u2713 Geschw\u00E4rztes PDF erstellt, Original-Mail gel\u00F6scht: ")
+        : (doubts_kept
+            ? L"\u26A0 Kopie erstellt (Original unver\u00E4ndert)" + claim + L": "
+            : L"\u2713 Geschw\u00E4rzte Kopie erstellt (Original unver\u00E4ndert): ");
     status_banner_ += res_path;
-    status_banner_ok_ = true;
+    status_banner_ok_ = !doubts_kept;
     if (delete_orig_mail) return;
 
     const std::wstring trunc_note = TruncationNote(f);
