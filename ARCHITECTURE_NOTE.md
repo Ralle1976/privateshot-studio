@@ -1,4 +1,4 @@
-# PrivateShot — Technische Architektur & Verifizierbares Datenschutz-Design (`v2.0.0`)
+# PrivateShot — Technische Architektur & Verifizierbares Datenschutz-Design (`v3.0.0`)
 
 ## 1. Leitprinzip: Technisch erzwungener Datenschutz statt Papier-Richtlinien
 
@@ -180,7 +180,7 @@
 
 ---
 
-## 4. Messergebnisse auf synthetischen Testbildern (`Stand v2.0.0`)
+## 4. Messergebnisse auf synthetischen Testbildern (`Stand v3.0.0`)
 
 > **Testkorpus (`python benchmarks\testkorpus_eval.py`)**: 41 Seiten, 415 erwartete Funde in 773 Vorkommen, jedes Vorkommen einzeln geprüft, ohne Lernspeicher und Tiefenscan. **Vorher 614 von 782 rot (79 %), 22 Fehlalarme; nach den Detektoren der Stufe 1c 723 von 782 rot (92 %), 7 Fehlalarme; nach der Trennung von Namenslisten und den Korrekturen an den sieben Fehlalarmursachen 726 von 773 rot (94 %), 0 Fehlalarme.** Geburtsdatum 7 → 42 von 42, Steuer-ID 0 → 23 von 23, Namen in einer kommagetrennten Aufzählung 5 → 8 von 8. Offen: Namen und Adressen in Sätzen und im Lesebereich von Mailprogrammen (16 Funde: 12 Namen, 4 Adressen), ein stark komprimiertes JPEG, das die Texterkennung gar nicht liest (13 Funde), ein Foto eines Briefs, Schrift in 11 px und klein geschriebene Namen (nur nach dem Lernen). Mit dem Lernspeicher und der Empfindlichkeit am Maximum: 727 von 773 rot, 0 Fehlalarme.
 >
@@ -190,7 +190,13 @@
 
 - **30-Muster Live-Präsentations-Härtetest (`benchmarks/presentation_30_torture_suite.py`)**:
   - 6 Schriftfamilien (`Segoe UI`, `Tahoma`, `Arial`, `Calibri`, `Consolas`, `Verdana`), `10 px` bis `26 px`, `JPEG-70`-Artefakte, `125 %`-Skalierungsunschärfe, blau markierte Auswahlzeilen (`Seesemann, Ina`), Excel-Gitter, Dark-Mode-IDEs, Popups, Fenstertitel (`Personalakte Sabine Krämer`) und 4 reine Fehlalarm-Fallen:
-  - **93 / 93 Namen geschwärzt (100,0 % Recall), 0 Fehlalarme (FP), 0 lesbare Restzeichen im Zweit-OCR-Lecktest auf den geschwärzten PNGs.**
+  - **93 / 93 Namen geschwärzt (100,0 % Recall), 0 Fehlalarme (FP).**
+- **Lecktest auf den vom Programm tatsächlich geschriebenen Dateien (`benchmarks/leak_check_suite.py`)**:
+  - Der vorangegangene Lecktest malte die schwarzen Boxen mit PIL und las die geschwärzten PNGs mit **derselben** OCR-Engine zurück, die auch erkannt hatte — eine falsch segmentierte Zeile konnte so von keiner Seite gefunden werden. Dieser Test schließt beide Lücken: `PrivateShot.exe --dev-diag … --redact-png` schreibt die Datei über den echten Brennweg (`ApplyRedactionsAndZero`), und das geschriebene PNG wird mit einem **zweiten, eigenständig segmentierenden OCR-Frontend** (`Stage1LayoutOCREngine`, andere Vorverarbeitung als das native `Windows.Media.Ocr`) erneut gelesen.
+  - **Hartes Gate: Pixelzerstörung.** Für jeden vom Motor als `REDACT` eingestuften Namen müssen die Glyphen-Striche im geschriebenen PNG verschwunden sein. Deterministisch und nicht durch eine schwache OCR-Lesung erfüllbar: der Kontrolllauf weist im unangetasteten Original `561–1558` überlebende Strich-Pixel je Name nach, in der von der App geschriebenen Datei `0`.
+  - **Negativkontrolle:** Der Ink-Detektor muss im unveränderten Original überhaupt Striche finden; ohne diese Kontrolle könnte ein „0 Restzeichen“-Messwert auch ein Messwert sein, der nie Striche sieht.
+  - **Ehrliche Reichweite:** Die zweite OCR-Engine liest in den 30 adversariellen Mustern (10 px, JPEG, Unschärfe) die Namen nicht — ihr Urteil ist dort **nicht sauber, sondern nicht aussagekräftig**. Der separate Kontrollsatz `X00_CrossEngineControl` (große, klare Schrift) belegt den Cross-Engine-Read end-to-end: gelesen vor der Schwärzung, `0` Lecks danach.
+  - Details: `BENCHMARK_REPORT.md`.
 - **50er-Sammelrahmen-, Versatz- & Nativer LFM-3-Test (`benchmarks/dev_50_entries_validation.py`, rein synthetisch)**:
   - **Szenario 1 (1 Sammelrahmen über 50 gestapelte Zeilen)**: Automatische Zeilen-Zerlegung & `\d`-Code-Synthese (`0` Klartext) → **50 / 50 Namen & 50 / 50 Codes** auf Rescan sowie **50 / 50 Namen & 50 / 50 Codes** auf verschobenem Crop `(+7, +4)`.
   - **Szenario 2 (Nativer C++17 `LiquidAI/d1-2B-ONNX`)**: **4 / 4 Treffer** (`0` Fehlalarme auf Abteilungen/Firmen, `4` Teacher-Distillations), anschließender Stage-1-Rescan in **`< 0,4 s`** (`6 / 6` geschwärzte Zeilen).

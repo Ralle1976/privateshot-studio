@@ -10,3 +10,5 @@ tokenizers
 torch            # only needed by src/models/export_models.py (model export), not by the runtime pipeline
 ruff
 mypy
+pymupdf          # benchmarks/testkorpus/pdf.py + seiten.py render the PDF corpus pages
+openpyxl          # benchmarks/testkorpus/mail_office.py builds the .xlsx mail attachment

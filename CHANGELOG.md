@@ -7,6 +7,29 @@ All notable changes and development milestones for **PrivateShot** are documente
 
 ---
 
+## [Unreleased] — Lecktest auf den echten Schreibpfad, Release-Identität & Altlasten-Abbau
+
+### Lecktest auf den vom Programm geschriebenen Dateien (`benchmarks/leak_check_suite.py`, `benchmarks/second_ocr.py`)
+- **Zwei Lücken des bisherigen Tests geschlossen**: `presentation_30_torture_suite.py` malte die schwarzen Boxen mit PIL statt über den Schreibpfad der App und las das Ergebnis mit **derselben** OCR-Engine zurück, die auch erkannt hatte — eine falsch segmentierte Zeile konnte so von keiner Seite gefunden werden. Der neue Test fährt die 30 adversarial Muster über den echten Brennweg (`PrivateShot.exe --dev-diag … --redact-png` → `ApplyRedactionsAndZero`) und liest die geschriebene Datei mit einem **zweiten, eigenständig segmentierenden OCR-Frontend** (`Stage1LayoutOCREngine`: polaritätsinvariante Kachel-Differenz, Randunterdrückung, räumliche Zeilen-/Spalten-/Wort-/Zeichen-Segmentierung — andere Vorverarbeitung als das native `Windows.Media.Ocr`).
+- **Hartes Gate: Pixelzerstörung statt OCR-Zählung**: Für jeden als `REDACT` eingestuften Namen müssen die Glyphen-Striche des Originals im geschriebenen PNG verschwunden sein. Das ist deterministisch und lässt sich durch keine schwache OCR-Lesung erfüllen. **Negativkontrolle:** der Ink-Detektor muss im unveränderten Original überhaupt Striche finden — im Kontrolllauf `561–1558` überlebende Strich-Pixel je Name, in der von der App geschriebenen Datei `0`.
+- **Ehrliche Reichweite statt grüner Zahl**: In den 30 adversarial Mustern (10 px, `JPEG-70`, Unschärfe) liest das zweite Frontend die Namen nicht. Dort ist sein Urteil deshalb **nicht aussagekräftig, sondern nicht sauber** — der Suite meldet das als `void` und stützt sich auf das Pixel-Gate. Der zusätzliche Kontrollsatz `X00_CrossEngineControl` (große, klare Schrift) belegt den Cross-Engine-Nachlesepfad end-to-end: Name vor der Schwärzung gelesen, danach `0` Lecks.
+- **CI-Gate**: Der Lecktest läuft jetzt als Teil der pytest-Suite (`tests/test_leak_check.py`) und damit in jedem CI-Lauf mit — damit verhindert wird, dass die Kennzahlen des Benchmark-Berichts erneut unbemerkt veralten.
+
+### Release-Identität (`src/native/resources.rc`, `src/native/installer.rc`, `build_native.py`, `src/native/diag_pipe.cpp`, `tests/test_version_consistency.py`)
+- **Der ausgelieferte Bildschirm meldete eine falsche Version**: Die PE-Versionsressourcen von `PrivateShot.exe` und `PrivateShot-Setup.exe` trugen `FILEVERSION 2,0,0,0` / `ProductVersion 2.0.0`, während das Programm `v3.0.0` ist. Explorer, die UAC-Abfrage und die Taskleiste zeigten deshalb „2.0.0“, das Installationsprogramm registrierte „3.0.0“. Beide Ressourcen melden jetzt `3.0.0.0`.
+- **Single Source of Truth**: `build_native.py` bezieht seine Deploy-Meldungen aus `package_portable.APP_VERSION` statt aus fest verdrahteten `v2.0.0`-Literalen; die Diagnose-Pipe meldet `3.0.0` statt `1.9.2`.
+- **Regressionsschutz**: `tests/test_version_consistency.py` liest die `.rc`-Dateien, `installer_main.cpp` und `diag_pipe.cpp` und stellt sicher, dass Versionsangabe, PE-Ressource, Diagnose-Handshake, README und CHANGELOG zusammenpassen. Der bisherige Test prüfte nur `APP_VERSION` gegen README und CHANGELOG — genau deshalb konnte der Drift überleben.
+
+### Benutzerdokumentation auf den Ist-Stand gebracht (`PrivateShot_Hilfe.html`, `README.md`, `docs/wiki/Home.md`, `ARCHITECTURE_NOTE.md`, `BENCHMARK_REPORT.md`)
+- **Das Handbuch nannte einen entfernten Algorithmus**: „16D-AdaGrad-Adapter“ → tatsächlich 24D bounded EMA-RMSProp (ersetzt seit 2.1.0). Das Handbuch liegt als `RCDATA` im Installationsprogramm und wird an Datenschutzbeauftragte ausgeliefert.
+- **Das Handbuch nannte eine Menüschaltfläche, die es nicht gibt**: „Ansicht & Mehr ▾“ (8 Fundstellen) → der Code rendert „Ansicht ▾“ (`src/native/studio_ui.cpp`). Zusätzlich fehlte der Abschnitt zu den **11 Studio-Werkzeugen** (`V M A R H P T N I G C`), obwohl der Seitentitel „Studio-Werkzeuge“ verspricht.
+- **Falsche Kennzahl im README**: „`96.8 %` cold-start recall … (`BENCHMARK_REPORT.md`)“ — der Benchmark-Bericht enthält diese Zahl nicht und weist den Vergleich als nicht lauffähig aus. Die Zahl stammt aus `benchmarks/train_seed_knowledge.py` (`30/31`, Precision `100 %`, `0` Fehlalarme); README und Wiki nennen jetzt die richtige Quelle und die Einschränkung.
+- **Zwei Dokumente widersprachen sich in der sicherheitsrelevanten Aussage**: `ARCHITECTURE_NOTE.md` nannte einen „Zweit-OCR-Lecktest“, den `BENCHMARK_REPORT.md` ausdrücklich zurückgezogen hatte. Der neue Lecktest macht die Aussage wahr, statt sie zu streichen — und `BENCHMARK_REPORT.md` benennt jetzt offen, was der Test **nicht** leistet (kein unabhängiges OCR-*Modell*).
+
+### Altlasten abgebaut
+- **`src/app/desktop_gui.py` (354 LOC) entfernt**: Die PySide6-Oberfläche wurde nie gebaut, nie paketiert und von keinem Laufzeitmodul importiert; ihr einziger Verweis war ein `pytest.importorskip("PySide6")`-Test, der ohne PySide6 (in keiner Anforderungsliste) nie laufen konnte. Sie war ein überholter Vorgänger der nativen 4-Zone-Studio-Oberfläche und wurde als zweite, nie ausgeführte Implementierung eines Datenschutzwerkzeugs gepflegt. Aus Git-Historie jederzeit wiederherstellbar.
+- **`benchmarks/run_benchmarks.py`**: Das Skript importierte neun Namen, die es in `src/pipeline/pii_classifier.py` nicht gibt, und hätte bei einem Lauf `BENCHMARK_REPORT.md` mit einem anderssprachigen, anders aufgebauten Bericht überschrieben. Es beendet sich jetzt mit einem klaren Hinweis (fehlendes `dataset_50/`, fehlende Checkpoints, `torch` nicht in der CI) **bevor** es irgendetwas überschreibt.
+
 ## [Unreleased] — Opt-in IP-Schutz-Ebene (7. Ebene), CI-Hygiene-Baseline & Build-Split
 
 ### Opt-in IP-Schutz-Ebene (`src/native/ip_detect.*`, `privateshot_inference.*`, `main_win32.cpp`)
