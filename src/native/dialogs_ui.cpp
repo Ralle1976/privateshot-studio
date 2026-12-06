@@ -449,7 +449,7 @@ void PaintShortcutsAiDialogToDC(HDC hdc, int cw, int ch, ShortcutsAiDialogState*
 
         gr.DrawString(L"Tastenk\u00FCrzel, System-1 KI & Zero-PII Wissens-Hub", -1, &fTitle,
                       Gdiplus::PointF(pad + 46.0f * s, 8.0f * s), &mainBr);
-        gr.DrawString(L"Globaler Hotkey (Konfliktschutz)  \u2022  System-1 24D \u2194 LFM-3 Lernkette  \u2022  Zero-PII Wissens-Transfer",
+        gr.DrawString(L"Globaler Hotkey (Konfliktschutz)  \u2022  Selbstlernende Erkennung \u2014 100% lokal  \u2022  Zero-PII Wissens-Transfer",
                       -1, &fSub, Gdiplus::PointF(pad + 46.0f * s, 30.0f * s), &subBr);
 
         // =================================================================
@@ -535,7 +535,7 @@ void PaintShortcutsAiDialogToDC(HDC hdc, int cw, int ch, ShortcutsAiDialogState*
         FillRoundRect(gr, pad, c2_y, inner_w, c2_h, 8.0f * s, Gdiplus::Color(t.header_bg));
         DrawRoundRect(gr, pad, c2_y, inner_w, c2_h, 8.0f * s, Gdiplus::Color(t.surface_border), 1.0f);
 
-        gr.DrawString(L"2. Geschlossene KI-Lernkette (System-1 24D \u2194 LFM-3 Second Brain \u2194 User)",
+        gr.DrawString(L"2. Lokale Lernkette: System-1 erkennt \u2194 du best\u00E4tigst \u2194 der Hub lernt",
                       -1, &fSec, Gdiplus::PointF(pad + 12.0f * s, c2_y + 7.0f * s), &mainBr);
 
         const float box_y = c2_y + 28.0f * s;
@@ -543,8 +543,8 @@ void PaintShortcutsAiDialogToDC(HDC hdc, int cw, int ch, ShortcutsAiDialogState*
         const float arrow_w = 22.0f * s;
         const float box_w = (inner_w - 24.0f * s - arrow_w * 2.0f) / 3.0f;
         const struct { const wchar_t* title; const wchar_t* body; uint32_t acc; } stages[3] = {
-            { L"Stufe 1: System-1 KI (~0,3 s)", L"DistilBERT NER + GLiNER2.5 + 24D EMA-RMSProp Adapter pr\u00FCfen lokal im RAM.", t.accent_cyan },
-            { L"Stufe 2: LFM-3 & User-Review", L"LFM-3 d1-2B pr\u00FCft Zweifelsf\u00E4lle; du best\u00E4tigst [\u25A0] oder gibst Fehlalarme [\u25CB] frei.", t.review_col },
+            { L"Stufe 1: System-1 KI (~0,3 s)", L"DistilBERT NER + GLiNER2.5 pr\u00FCfen jeden Text lokal im RAM \u2014 ganz ohne Cloud.", t.accent_cyan },
+            { L"Stufe 2: LFM-3 & User-Review", L"LFM-3 pr\u00FCft Zweifelsf\u00E4lle; best\u00E4tige Schw\u00E4rzungen, melde Fehlalarme.", t.review_col },
             { L"Stufe 3: Learn-on-Commit", L"Beim Speichern aktualisiert System-1 Gewichte & \\d-Regexes (0 Klartext-Namen).", t.safe_col },
         };
         Gdiplus::Pen arrowPen(Gdiplus::Color(t.accent_cyan), 2.0f * s);
@@ -574,7 +574,7 @@ void PaintShortcutsAiDialogToDC(HDC hdc, int cw, int ch, ShortcutsAiDialogState*
         FillRoundRect(gr, pad, c3_y, inner_w, c3_h, 8.0f * s, Gdiplus::Color(t.header_bg));
         DrawRoundRect(gr, pad, c3_y, inner_w, c3_h, 8.0f * s, Gdiplus::Color(t.surface_border), 1.0f);
 
-        gr.DrawString(L"3. Live-Metriken & 24D-Adapter-Gewichte (lokale Lern-Datenbank)", -1, &fSec,
+        gr.DrawString(L"3. Lern-Fortschritt \u2014 Z\u00E4hler wachsen mit jeder Nutzung (lokale Datenbank)", -1, &fSec,
                       Gdiplus::PointF(pad + 12.0f * s, c3_y + 7.0f * s), &mainBr);
 
         const PS_HeuristicsStats hs = host.engine->GetHeuristicsStats();
@@ -587,17 +587,17 @@ void PaintShortcutsAiDialogToDC(HDC hdc, int cw, int ch, ShortcutsAiDialogState*
 
         wchar_t k1_v[64], k1_s[64], k2_v[64], k2_s[64], k3_v[64], k3_s[64], k4_v[64], k4_s[64];
         swprintf_s(k1_v, L"%d Speicher-Commits", hs.s1_commit_count);
-        swprintf_s(k1_s, L"Adapter ||\u0394w|| = %.2f", hs.s1_weight_l2_norm);
+        swprintf_s(k1_s, L"Gewichtsstand: %.2f", hs.s1_weight_l2_norm);
         swprintf_s(k2_v, L"%d LFM-3 \u2192 S1 Treffer", hs.lfm_teacher_distillations);
-        swprintf_s(k2_s, L"+ %d Pr\u00FCff\u00E4lle [\u25B2\u2192\u25A0]", hs.review_to_redact_promotions);
-        swprintf_s(k3_v, L"%d [\u25A0]  /  %d [\u25CB] Hashes", hs.learned_name_hash_count, hs.learned_safe_hash_count);
-        swprintf_s(k3_s, L"%d in 1/2 Hysterese", hs.pending_hysteresis_count);
+        swprintf_s(k2_s, L"+ %d aus Reviews gelernt", hs.review_to_redact_promotions);
+        swprintf_s(k3_v, L"%d geschw\u00E4rzt / %d freigegeben", hs.learned_name_hash_count, hs.learned_safe_hash_count);
+        swprintf_s(k3_s, L"%d zur Best\u00E4tigung offen", hs.pending_hysteresis_count);
         swprintf_s(k4_v, L"%d Struktur-Regex (\\d)", hs.custom_regex_count);
-        swprintf_s(k4_s, L"Bias %+.2f \u2022 L\u00FCcke %.1fx", hs.ner_sensitivity_bias, hs.adj_gap_multiplier);
+        swprintf_s(k4_s, L"Feintuning %+.2f \u2022 Schwelle %.1fx", hs.ner_sensitivity_bias, hs.adj_gap_multiplier);
 
         const struct { const wchar_t* title; const wchar_t* val; const wchar_t* sub; uint32_t col; } kpis[4] = {
             { L"TRAINIERTE COMMITS", k1_v, k1_s, t.accent_cyan_fg },
-            { L"LFM-DESTILLATION",   k2_v, k2_s, t.review_col },
+            { L"LFM-TREFFER",        k2_v, k2_s, t.review_col },
             { L"EINWEG-HASHES",      k3_v, k3_s, t.redact_col },
             { L"STRUKTUR-REGEX",     k4_v, k4_s, t.safe_col },
         };
@@ -615,7 +615,7 @@ void PaintShortcutsAiDialogToDC(HDC hdc, int cw, int ch, ShortcutsAiDialogState*
         const float bar_top = kpi_y + kpi_h + 7.0f * s;
         const float col_w = (inner_w - 36.0f * s) * 0.5f;
         const struct { const wchar_t* name; float wval; } wbars[4] = {
-            { L"NER-Personengewicht (\u0394w_PER):", hs.s1_ner_weight + hs.ner_sensitivity_bias },
+            { L"NER-Personengewicht (PER):", hs.s1_ner_weight + hs.ner_sensitivity_bias },
             { L"Kontrast PER vs. ORG/LOC:", hs.s1_contrast_weight },
             { L"Spalten- & Tabellen-Koh\u00E4renz:", hs.s1_col_peer_weight },
             { L"Flie\u00DFtext-Fehlalarmschutz:", hs.s1_prose_guard_weight },
@@ -709,14 +709,14 @@ void PaintShortcutsAiDialogToDC(HDC hdc, int cw, int ch, ShortcutsAiDialogState*
         draw_hub_pill(seed_lbl, w_b2,
                       Gdiplus::Color::MakeARGB(t.dark_mode ? 42 : 24, (t.safe_col >> 16) & 0xFF, (t.safe_col >> 8) & 0xFF, t.safe_col & 0xFF),
                       t.safe_col, t.safe_col);
-        draw_hub_pill(L"Migration: v3 16D \u2192 v4 24D voll kompatibel", w_b3, t.surface_bg, t.surface_border, t.text_sub);
+        draw_hub_pill(L"Migration \u00E4lterer Lernst\u00E4nde: voll kompatibel", w_b3, t.surface_bg, t.surface_border, t.text_sub);
         draw_hub_pill(L"\u2713 Zero-PII: 0 Namen \u2022 0 Hashes \u2022 0 Rohdaten", w_b4, t.surface_bg, t.safe_col, t.text_main);
 
         // Metrics & Guarantee line
         wchar_t kh_meta[240];
         swprintf_s(
             kh_meta,
-            L"Lokale Commits: %d   \u2022   LFM-Destillationen: %d   \u2022   Struktur-Regexes: %d   \u2022   Zero-PII-Garantie: Nur numerische 24D-Gewichte & \\d-Muster",
+            L"Lokale Commits: %d   \u2022   LFM-Treffer: %d   \u2022   Struktur-Regexes: %d   \u2022   Zero-PII-Garantie: Nur Zahlen-Gewichte & \\d-Muster, niemals Namen",
             hs.s1_commit_count,
             hs.lfm_teacher_distillations,
             hs.custom_regex_count
