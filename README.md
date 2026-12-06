@@ -1,11 +1,11 @@
-# PrivateShot Studio (`v3.0.0`)
+# PrivateShot Studio (`v3.1.0`)
 
 [![CI & Firewall Gate](https://github.com/Ralle1976/privateshot-studio/actions/workflows/ci.yml/badge.svg)](https://github.com/Ralle1976/privateshot-studio/actions/workflows/ci.yml)
-[![Release v3.0.0](https://img.shields.io/github/v/release/Ralle1976/privateshot-studio)](https://github.com/Ralle1976/privateshot-studio/releases/latest)
+[![Release v3.1.0](https://img.shields.io/github/v/release/Ralle1976/privateshot-studio)](https://github.com/Ralle1976/privateshot-studio/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Network DLLs: 0](https://img.shields.io/badge/PE%20IAT%20Network%20DLLs-0-brightgreen.svg)](ARCHITECTURE_NOTE.md)
 
-**English** | **[Deutsch (Kurzanleitung & Nutzer-Doku)](README.de.md)** | **[Documentation & Code Map](docs/wiki/Home.md)** | **[Download v3.0.0](https://github.com/Ralle1976/privateshot-studio/releases/latest)**
+**English** | **[Deutsch (Kurzanleitung & Nutzer-Doku)](README.de.md)** | **[Documentation & Code Map](docs/wiki/Home.md)** | **[Download v3.1.0](https://github.com/Ralle1976/privateshot-studio/releases/latest)**
 
 **Offline-first, RAM-only Windows PII redaction and screenshot annotation studio — built in native C++17 + ONNX Runtime (`CPUExecutionProvider`) with zero linked network DLLs.**
 
@@ -13,7 +13,7 @@ PrivateShot captures screenshots strictly in volatile RAM, detects personal data
 
 ---
 
-## Screenshots (`v3.0.0` Native Win32 / GDI+ Builds)
+## Screenshots (`v3.1.0` Native Win32 / GDI+ Builds)
 
 | Dark Studio — 4-Zone UI, Redactions & Vector Annotations | HSV/Hex Color Picker & Live 9×9 Pipette Loupe |
 |---|---|
@@ -29,8 +29,8 @@ PrivateShot captures screenshots strictly in volatile RAM, detects personal data
 
 Download the pre-built Windows 10/11 (x64) binaries from [**Releases**](https://github.com/Ralle1976/privateshot-studio/releases/latest):
 
-- **`PrivateShot-Studio-v3.0.0-Setup.exe`**: User-space installer (no administrator rights required).
-- **`PrivateShot-Studio-v3.0.0-Portable-win64.zip`**: Zero-footprint portable archive (`portable.mode`, zero Registry or `%APPDATA%` writes).
+- **`PrivateShot-Studio-v3.1.0-Setup.exe`**: User-space installer (no administrator rights required).
+- **`PrivateShot-Studio-v3.1.0-Portable-win64.zip`**: Zero-footprint portable archive (`portable.mode`, zero Registry or `%APPDATA%` writes).
 - **`SHA256SUMS.txt`**: Verify downloaded binaries before launching.
 
 > **SmartScreen note:** Pre-built releases currently carry a self-signed SHA-256 signature until signed with a commercial EV/OV certificate. Verify `SHA256SUMS.txt` or build from source below.
@@ -57,7 +57,7 @@ Download the pre-built Windows 10/11 (x64) binaries from [**Releases**](https://
 
 ---
 
-## Key Features (`v3.0.0`)
+## Key Features (`v3.1.0`)
 
 - **4-Zone Studio-Canvas UI (Dark, Light & 5 CVD Profiles via `F6`)**:
   - **48 px single-row top header**: Mode switch (`Screenshot-Editor` / `Datei-Wächter`), capture controls, 50-step Undo/Redo, zoom, and direct export (`Kopieren`, `Schnell-PNG`, `Speichern`).

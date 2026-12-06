@@ -22,7 +22,7 @@
 
 namespace {
 
-constexpr const wchar_t* kAppVersion = L"3.0.0";
+constexpr const wchar_t* kAppVersion = L"3.1.0";
 constexpr const wchar_t* kUninstallRegKey = L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\PrivateShot";
 
 void EnableDpiAwareness() {
@@ -292,7 +292,7 @@ bool PerformFullInstall(const InstallOptions& opt, std::wstring& err_out, int* p
 
     std::ofstream notice(opt.dir + L"\\NOTICE.txt", std::ios::trunc);
     if (notice) {
-        notice << "PrivateShot v3.0.0 — Program by Ralle1976 — Closed Offline Windows PII Redactor, Studio Annotator & File Guard (SHA-256 Signed)\n"
+        notice << "PrivateShot v3.1.0 — Program by Ralle1976 — Closed Offline Windows PII Redactor, Studio Annotator & File Guard (SHA-256 Signed)\n"
                << "Pinned Bundle: 2026.11.1-offline-locked\n"
                << "Components:\n"
                << "  - PrivateShot Native C++17 Inference Engine & Layout Graph (MIT)\n"
@@ -507,7 +507,7 @@ void PaintWizard(HWND hwnd, HDC hdc, WizardState* st) {
         sfC.SetAlignment(Gdiplus::StringAlignmentCenter);
         sfC.SetLineAlignment(Gdiplus::StringAlignmentCenter);
 
-        gr.DrawString(L"PrivateShot Setup  v3.0.0", -1, &fTitle, Gdiplus::PointF(pad + 58.0f * s, 18.0f * s), &brMain);
+        gr.DrawString(L"PrivateShot Setup  v3.1.0", -1, &fTitle, Gdiplus::PointF(pad + 58.0f * s, 18.0f * s), &brMain);
         gr.DrawString(L"Program by Ralle1976  \u2022  100 % Lokal & Offline  \u2022  SHA-256 Signiert", -1, &fSub,
                       Gdiplus::PointF(pad + 58.0f * s, 47.0f * s), &brSub);
 

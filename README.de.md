@@ -1,6 +1,6 @@
-# PrivateShot Studio (`v3.0.0`) — Deutsche Kurzanleitung
+# PrivateShot Studio (`v3.1.0`) — Deutsche Kurzanleitung
 
-**[English README](README.md)** | **[Download v3.0.0 (Windows x64)](https://github.com/Ralle1976/privateshot-studio/releases/latest)** | **[Dokumentation & Architektur](docs/wiki/Anleitung-Deutsch.md)**
+**[English README](README.md)** | **[Download v3.1.0 (Windows x64)](https://github.com/Ralle1976/privateshot-studio/releases/latest)** | **[Dokumentation & Architektur](docs/wiki/Anleitung-Deutsch.md)**
 
 **100 % lokaler DSGVO-Screenshot-Datenschutz und modernes Annotations-Studio für Windows — nativ in C++17, vollständig im Arbeitsspeicher (RAM) und physisch ohne Netzwerk-DLLs.**
 
@@ -23,8 +23,8 @@
 
 Unter [**Releases**](https://github.com/Ralle1976/privateshot-studio/releases/latest) stehen zwei fertige Pakete für **Windows 10/11 (64-Bit)** bereit:
 
-1. **Installer (`PrivateShot-Studio-v3.0.0-Setup.exe`):** Installiert im Benutzerverzeichnis — keine Administratorrechte nötig.
-2. **Portable Edition (`PrivateShot-Studio-v3.0.0-Portable-win64.zip`):** Entpacken und `PrivateShot.exe` starten — dank `portable.mode` entstehen keinerlei Spuren in Registry oder `%APPDATA%`.
+1. **Installer (`PrivateShot-Studio-v3.1.0-Setup.exe`):** Installiert im Benutzerverzeichnis — keine Administratorrechte nötig.
+2. **Portable Edition (`PrivateShot-Studio-v3.1.0-Portable-win64.zip`):** Entpacken und `PrivateShot.exe` starten — dank `portable.mode` entstehen keinerlei Spuren in Registry oder `%APPDATA%`.
 3. **Integrität prüfen:** Vor dem Start optional gegen `SHA256SUMS.txt` prüfen. *(Da das Zertifikat derzeit selbstsigniert ist, zeigt Windows SmartScreen beim ersten Start eine Standard-Warnung: „Weitere Informationen“ → „Trotzdem ausführen“.)*
 
 ---

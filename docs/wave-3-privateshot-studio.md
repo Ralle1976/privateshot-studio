@@ -137,3 +137,69 @@ Zerstoerung der Glyphenstroeme jedes `REDACT`-Items in der geschriebenen Datei u
   die Szene bleibt deshalb beim Toleranzpfad.
 - **Der native Lauf ist eine Messung, keine Dauerwaechte**: der naechste Schritt ist
   derselbe Lauf in der GitHub-Actions-Windows-Runner auf jedem Push.
+
+---
+
+## Nachtrag: PR-Readiness & Release-Tag-Vorbereitung (Job `job-mxcb4ylj-135db2`)
+
+Branch: `fleet/job-mxcb4ylj-135db2` | Merge nach `main`: **nicht** durchgefuehrt
+(rote Linie); der Branch ist merge-fertig, die Tag-Schritte bleiben Owner-Schritte.
+
+### Konsolidierung statt Dublette
+
+Der Meilenstein „Windows-ClearType-Benchmark“ war von `job-mxc72kcm-55d3d9`
+bereits umgesetzt; diese Welle hat den Branch **adoptiert** (Merge ohne
+Konflikte; `git diff` gegen den verifizierten Parallel-Stand: leer) und die
+Luecken geschlossen, die jener Job nicht abdeckt:
+
+- **Release-Tag-Vorbereitung `v3.1.0`:** die komplette Versionskette ist auf
+  `3.1.0` gebumpt (`package_portable.APP_VERSION`, `resources.rc`/
+  `installer.rc` FILEVERSION, `installer_main.cpp`, `diag_pipe.cpp` samt
+  Selftest-Pin, README/README.de, CHANGELOG, Hilfe-HTML, Wiki) — 23
+  Konsistenz-Tests gruen. `CHANGELOG.md` traegt die `[3.1.0]`-Sektion mit der
+  Pflicht, den unsicheren Tag `v3.0.0` in den Release-Notes zu benennen.
+- **Showcase-Refresh auf dem Release-Knoten:** die committed PNGs stammten
+  aus einem anderen Windows-Render-Umfeld (der Render ist pro Maschine
+  deterministisch, aber nicht maschinenuebergreifend byte-identisch). Alle
+  vier PNGs sind mit der `v3.1.0`-Binary neu gerendert und visuell geprueft;
+  das Frische-Gate laeuft 4/4 byte-identisch.
+- **Detektor-Achse als Bibliothek abgesichert:** `app_capture_detector_axis.py`
+  hatte kein sys.path-Handling wie seine Geschwister — Import aus anderen
+  Kontexten starb mit `ModuleNotFoundError`. Jetzt im gleichen Muster; ruff
+  und Import geprueft. (Die Szenen-Messung selbst laeuft ueber
+  `app_capture_native_benchmark.py` und `app_capture_leak_suite.py`, beide
+  auf dem Finalstand gruen.)
+
+### Gates auf dem Finalstand (alle lokal auf diesem Knoten, ehrlich)
+
+- `pytest tests/`: **385 passed, 2 skipped** (exit 0)
+- `ruff` (beide Varianten) und `mypy`: sauber
+- `scripts/check_public_hygiene.py --history`: **PASS, 0 Befunde**
+- Native Selbsttests **8/8**, Ink-Growth **18/18**
+- `app_capture_native_benchmark.py`: S17/S18/S19/S20 **PASS**, C6 **0
+  Regionen, 0 Fehlalarme**; S16 bleibt UNVOLLSTAENDIG (farbiger API-Token,
+  Engine-Limit)
+- `app_capture_leak_suite.py`: **exit 0** — 0 Lecks, 0 Fehlalarme; vier
+  Szenen im UNLESBAR-Toleranzpfad
+- `scripts/release_readiness.py`: alles PASS, einziger NO-GO-Punkt war der
+  uncommitted Baum (dieser Commit); danach **GO**. Die WARN zum Tag `v3.0.0`
+  bleibt absichtlich stehen (Offenlegungspflicht im Release-Text).
+
+### Wave-4-Restluecken (konkret)
+
+1. **CI-Dauerwache:** `app_capture_native_benchmark.py` +
+   `app_capture_leak_suite.py` in den `windows-latest`-Job des `ci.yml`
+   haengen — der native Lauf ist bisher eine Messung auf einem Knoten, keine
+   Wache auf jedem Push.
+2. **Owner-Schritte zum Tag `v3.1.0`** gemaess `docs/RELEASE-CHECKLIST.md`:
+   Branch mergen, Build & Verify, den gemergten Commit als `v3.1.0` taggen,
+   publishen mit den Assets (`PrivateShot-Studio-v3.1.0-Setup.exe`,
+   `-Portable-win64.zip`, `SHA256SUMS.txt`) und der **Offenlegung von
+   `v3.0.0`** im Release-Text; danach das CHANGELOG-`[Unreleased]` pflegen
+   und ROADMAP-„Shipped“ anheben.
+3. **Namen in Dateinamen** (Sub-Token-Region) bleiben das eine offene
+   Feature mit lesbaren Personendaten.
+4. **Farbiger API-Token in `S16`** bleibt UNLESBAR (Engine-Limit, kein
+   Detektor-Loch).
+5. **Diakritika-Stabilitaet** (`Wiśniewski`/`Yılmaz`) bleibt im
+   Toleranzpfad.

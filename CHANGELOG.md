@@ -7,7 +7,11 @@ All notable changes and development milestones for **PrivateShot** are documente
 
 ---
 
-## [Unreleased] — Detektor-Achse im App-Capture-Gate, Referenz-Parität zur nativen Engine & gemessene Lecks
+## [Unreleased]
+
+## [3.1.0] - 2026-12-06 — Detektor-Achse im App-Capture-Gate, Referenz-Parität zur nativen Engine, Windows-ClearType-Benchmark & Release-Tag-Vorbereitung
+
+> **Release-Notes-Pflicht:** Der veröffentlichte Tag `v3.0.0` zeigt auf den Initial-Release-Commit und trägt **nicht** die drei Datenschutz-Fixes (Export-Zweifelsfall-Gate, Tinte-Wachstum, opt-in IP-Schutz-Ebene). Sein Download-Link bleibt unsicher — der Release-Text dieser Version muss ihn nennen (siehe Abschnitt „Der veröffentlichte Tag trägt die Datenschutz-Fixes nicht“ weiter unten).
 
 ### Der Windows-ClearType-Benchmark mit der ausgelieferten Engine (`benchmarks/app_capture_native_benchmark.py`)
 - **Verifizierte Lücke, die Wave 2 nur aufschieben konnte:** das App-Capture-Gate misst die **Python-ONNX-Referenz**, das ausgelieferte Produkt ist aber `PrivateShot.exe` mit `Windows.Media.Ocr`. „Die Windows-Gegenprobe steht aus“ war damit kein Feature, sondern eine offene Messung. Das neue Gate fährt die **ausgelieferte Engine** (`PrivateShot.exe --dev-diag … --redact-png …`) über dieselben Szenen, die Windows auf diesem Knoten mit **echtem GDI/ClearType** rendert.

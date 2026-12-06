@@ -56,7 +56,7 @@ constexpr DWORD kMaxRequestBytes = 65536;
 constexpr DWORD kPipeOutBufferBytes = 262144;
 constexpr DWORD kPipeInBufferBytes = 65536;
 constexpr DWORD kPipeIoTimeoutMs = 5000;
-constexpr const char* kDiagVersion = "3.0.0";
+constexpr const char* kDiagVersion = "3.1.0";
 
 struct ScopedComInit {
     HRESULT hr = E_FAIL;
@@ -1907,7 +1907,7 @@ bool CreateSyntheticDiagTestPng(const std::wstring& path) {
             Gdiplus::Font f_body(fam, 20.0f, Gdiplus::FontStyleRegular, Gdiplus::UnitPixel);
             Gdiplus::SolidBrush black(Gdiplus::Color(255, 15, 20, 30));
 
-            g.DrawString(L"Synthetischer Diagnose-Beleg v3.0.0 (Keine Echtdaten)", -1, &f_title, Gdiplus::PointF(48.0f, 46.0f), &black);
+            g.DrawString(L"Synthetischer Diagnose-Beleg v3.1.0 (Keine Echtdaten)", -1, &f_title, Gdiplus::PointF(48.0f, 46.0f), &black);
             g.DrawString(L"Kontakt: Markus Weber", -1, &f_body, Gdiplus::PointF(48.0f, 112.0f), &black);
             g.DrawString(L"IBAN: DE89370400440532013000", -1, &f_body, Gdiplus::PointF(48.0f, 162.0f), &black);
             g.DrawString(L"E-Mail: markus.weber@beispiel-firma.de", -1, &f_body, Gdiplus::PointF(48.0f, 212.0f), &black);
@@ -2116,7 +2116,7 @@ int RunDiagPipeSelfTest() {
         std::string ping_resp, status_resp;
         if (!SendPipeClientLine(pipe_name, "{\"auth\":\"" + session_token + "\",\"cmd\":\"ping\"}", ping_resp) ||
             ping_resp.find("\"ok\":true") == std::string::npos ||
-            ping_resp.find("\"version\":\"3.0.0\"") == std::string::npos ||
+            ping_resp.find("\"version\":\"3.1.0\"") == std::string::npos ||
             !SendPipeClientLine(pipe_name, "{\"auth\":\"" + session_token + "\",\"cmd\":\"status\"}", status_resp) ||
             status_resp.find("\"ok\":true") == std::string::npos ||
             status_resp.find("\"files_checked\":") == std::string::npos ||

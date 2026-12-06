@@ -9,7 +9,7 @@ import subprocess
 import zipfile
 from pathlib import Path
 
-APP_VERSION = "3.0.0"
+APP_VERSION = "3.1.0"
 FILE_ATTRIBUTE_REPARSE_POINT = 0x400
 
 

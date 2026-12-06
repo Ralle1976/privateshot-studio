@@ -1,6 +1,6 @@
 # PrivateShot Studio — Anleitung (Deutsch)
 
-Diese Seite richtet sich an deutschsprachige Anwenderinnen, IT-Administratoren und Datenschutzbeauftragte, die **PrivateShot Studio (`v3.0.0`)** ohne Programmierkenntnisse sicher im Alltag nutzen möchten.
+Diese Seite richtet sich an deutschsprachige Anwenderinnen, IT-Administratoren und Datenschutzbeauftragte, die **PrivateShot Studio (`v3.1.0`)** ohne Programmierkenntnisse sicher im Alltag nutzen möchten.
 
 > **Hinweis:** Quellcode, Issues und Pull Requests sind bewusst auf Englisch ([Home](Home.md), [Architecture-and-Code-Map](Architecture-and-Code-Map.md)).
 
@@ -9,11 +9,11 @@ Diese Seite richtet sich an deutschsprachige Anwenderinnen, IT-Administratoren u
 ## 1. Herunterladen & Starten
 
 1. Öffne [**Releases**](https://github.com/Ralle1976/privateshot-studio/releases/latest) und lade entweder:
-   - **`PrivateShot-Studio-v3.0.0-Setup.exe`** (Installation im Benutzerordner, keine Admin-Rechte nötig), oder
-   - **`PrivateShot-Studio-v3.0.0-Portable-win64.zip`** (entpacken und `PrivateShot.exe` direkt starten — dank `portable.mode` keine Registry- oder `%APPDATA%`-Einträge).
+   - **`PrivateShot-Studio-v3.1.0-Setup.exe`** (Installation im Benutzerordner, keine Admin-Rechte nötig), oder
+   - **`PrivateShot-Studio-v3.1.0-Portable-win64.zip`** (entpacken und `PrivateShot.exe` direkt starten — dank `portable.mode` keine Registry- oder `%APPDATA%`-Einträge).
 2. Optional Prüfsumme gegen `SHA256SUMS.txt` vergleichen:
    ```powershell
-   Get-FileHash .\PrivateShot-Studio-v3.0.0-Portable-win64.zip -Algorithm SHA256
+   Get-FileHash .\PrivateShot-Studio-v3.1.0-Portable-win64.zip -Algorithm SHA256
    ```
 3. Beim ersten Start auf einem neuen PC zeigt Windows SmartScreen ggf. einen Hinweis (selbstsigniertes Zertifikat) → *„Weitere Informationen“* → *„Trotzdem ausführen“*.
 

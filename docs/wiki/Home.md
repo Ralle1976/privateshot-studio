@@ -1,6 +1,6 @@
 # PrivateShot Studio Wiki
 
-Welcome to the technical documentation for **PrivateShot Studio (`v3.0.0`)** — an offline-first, RAM-only Windows PII redaction and screenshot annotation studio in native C++17 + ONNX Runtime (`CPUExecutionProvider`).
+Welcome to the technical documentation for **PrivateShot Studio (`v3.1.0`)** — an offline-first, RAM-only Windows PII redaction and screenshot annotation studio in native C++17 + ONNX Runtime (`CPUExecutionProvider`).
 
 **Quick navigation:**
 - **Deutsch / German User Guide:** [Anleitung-Deutsch](Anleitung-Deutsch.md)
