@@ -19,8 +19,12 @@ personal data the corpus does not describe.
 from __future__ import annotations
 
 import re
+import sys
 from pathlib import Path
 from typing import List
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import numpy as np
 from PIL import Image
