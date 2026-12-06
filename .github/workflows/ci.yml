@@ -35,7 +35,7 @@ jobs:
         run: python -m mypy
 
   windows-build-and-firewall-test:
-    name: Windows C++17 Build, Tests & Outbound Block Gate
+    name: Windows C++17 Build, Tests, ClearType Gate & Outbound Block Gate
     runs-on: windows-latest
     needs: hygiene-and-lint
     steps:
@@ -65,6 +65,23 @@ jobs:
 
       - name: Run full offline pytest suite
         run: python -m pytest tests/ -v
+
+      - name: ClearType engine gate (shipped engine over the GDI corpus renders)
+        run: python benchmarks/app_capture_native_benchmark.py --json build/native_cleartype/bericht.json
+
+      - name: App-capture corpus leak gate (write path and detector axis)
+        run: python benchmarks/app_capture_leak_suite.py
+
+      - name: Upload corpus gate evidence (only on failure)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cleartype-gate-evidence
+          path: |
+            build/native_cleartype
+            build/app_capture_leak
+          if-no-files-found: ignore
+          retention-days: 14
 
       - name: Showcase renderer smoke test (public screenshots)
         run: python scripts/check_showcase_freshness.py --render-only
