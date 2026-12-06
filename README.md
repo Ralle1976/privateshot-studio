@@ -80,7 +80,7 @@ Download the pre-built Windows 10/11 (x64) binaries from [**Releases**](https://
 
 ## Optional External LLM DeepScan (`LiquidAI/d1-2B-ONNX`) — Not Required
 
-PrivateShot works **100 % standalone without any external LLM**. Its built-in offline stack (`Windows.Media.Ocr` + embedded `DistilBERT NER INT8` + Layout MLP + 24D System-1 + embedded contrastive fallback) already achieves `96.8 %` cold-start recall on the heldout synthetic benchmark (`BENCHMARK_REPORT.md`).
+PrivateShot works **100 % standalone without any external LLM**. Its built-in offline stack (`Windows.Media.Ocr` + embedded `DistilBERT NER INT8` + Layout MLP + 24D System-1 + embedded contrastive fallback) is trained and measured by the reproducible offline script `benchmarks/train_seed_knowledge.py`, which reaches `96.8 %` cold-start recall on its held-out synthetic split (`30/31`, precision `100 %`, `0` false positives). The independent comparison benchmark described in `BENCHMARK_REPORT.md` is currently not runnable and is therefore not cited as a figure here.
 
 If you want an **optional** multimodal second-pass scan for hard prose/email body names:
 - **Official upstream model:** [`LiquidAI/d1-2B-ONNX`](https://huggingface.co/LiquidAI/d1-2B-ONNX) (~1.95 GB total).
