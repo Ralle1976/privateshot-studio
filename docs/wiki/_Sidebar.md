@@ -1,10 +1,10 @@
 **PrivateShot Studio Wiki**
 
-- [Home](Home)
-- [Architecture & Code Map](Architecture-and-Code-Map)
-- [Security & GDPR Verification](Security-and-GDPR-Verification)
-- [Optional LFM-3 & Knowledge Hub](Optional-LFM3-and-Knowledge-Hub)
-- [Anleitung (Deutsch)](Anleitung-Deutsch)
+- [Home](Home.md)
+- [Architecture & Code Map](Architecture-and-Code-Map.md)
+- [Security & GDPR Verification](Security-and-GDPR-Verification.md)
+- [Optional LFM-3 & Knowledge Hub](Optional-LFM3-and-Knowledge-Hub.md)
+- [Anleitung (Deutsch)](Anleitung-Deutsch.md)
 
 **Repository**
 - [README (EN)](https://github.com/Ralle1976/privateshot-studio/blob/main/README.md)

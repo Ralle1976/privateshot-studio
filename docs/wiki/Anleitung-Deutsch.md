@@ -2,7 +2,7 @@
 
 Diese Seite richtet sich an deutschsprachige Anwenderinnen, IT-Administratoren und Datenschutzbeauftragte, die **PrivateShot Studio (`v3.0.0`)** ohne Programmierkenntnisse sicher im Alltag nutzen möchten.
 
-> **Hinweis:** Quellcode, Issues und Pull Requests sind bewusst auf Englisch ([Home](Home), [Architecture-and-Code-Map](Architecture-and-Code-Map)).
+> **Hinweis:** Quellcode, Issues und Pull Requests sind bewusst auf Englisch ([Home](Home.md), [Architecture-and-Code-Map](Architecture-and-Code-Map.md)).
 
 ---
 
