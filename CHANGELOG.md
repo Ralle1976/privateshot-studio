@@ -7,6 +7,24 @@ All notable changes and development milestones for **PrivateShot** are documente
 
 ---
 
+## [Unreleased] — Opt-in IP-Schutz-Ebene (7. Ebene), CI-Hygiene-Baseline & Build-Split
+
+### Opt-in IP-Schutz-Ebene (`src/native/ip_detect.*`, `privateshot_inference.*`, `main_win32.cpp`)
+- **Strikte IPv4-/IPv6-Erkennung ohne Netzwerk-DLLs**: Neues reines String-Modul `IpLiteralKind()` (Dezimal-Oktett-Regel 1–3 Ziffern ohne führende Null, Port 1–65535, IPv6 mit `::`-Expansion, Zone-ID und IPv4-mapped-Tail). `PrivateShot.exe` linkt weiterhin **0 Netzwerk-DLLs** — `inet_pton`/`ws2_32` bleiben außen vor.
+- **7. Schutz-Ebene im `F4`-Menü**: „IP-Adressen (IPv4/IPv6-Literale) — Opt-in“, Bit `PS_CAT_IP = 64`, **standardmäßig aus**. Ist die Ebene aus, wird eine Adresse gar nicht erst gesucht (kein zusätzlicher Fund, keine Fehlalarme in Build-Logs); ist sie an, wird das Literal als `IP_ADDRESS` gemeldet und geschwärzt.
+- **Bewusste Strenge gegenüber der Python-Pipeline**: Die Syntaxregeln folgen `src/pipeline/pii_patterns.py::ip_address_kind`, zusätzlich werden Versionsformen (`1.2.3.4`, `0.9.1.2`) und Loopback-Adressen (`127.0.0.1`, `::1`) nicht gemeldet.
+- **Persistenz & Start-Schalter**: `privateshot_ui.cfg` (Schema-Version 3, die Migration schaltet die neue Ebene nie ungefragt ein), CLI-Schalter `--enable-ip-address`, Fenster-Titel „Schutz-Ebenen (6/6 + IP)“, ein Profilwechsel behält die Wahl des Nutzers.
+- **Nachweis**: `RunIpDetectSelfTest()` (26 Literal- plus 4 Policy-Fälle) im nativen `--self-test`-Gate, Engine-Selbsttest (aus → kein Fund, an → `IP_ADDRESS` + Policy-Maske), `benchmarks/ip_address_suite.py` und `tests/test_native_ip_address.py` (Parität zur Python-Pipeline).
+
+### CI-Hygiene-Gate (`scripts/check_public_hygiene.py`, `tests/test_public_hygiene.py`)
+- **SHA-gepinnte Legacy-Baseline**: Zwei Commits auf `main` hatte der Plattform-Rebase-Merge als Committer auf eine private Primäradresse gesetzt. Da die Adresse nicht ins Repository darf, ist die Ausnahme **an die Commit-SHA und ausschließlich an die Committer-Rolle** gepinnt — Autor-Rolle und alle anderen Commits bleiben streng geprüft, ein **neuer** Commit mit Nicht-Noreply-Adresse lässt das Gate weiterhin fehlschlagen.
+- **Nachweis**: 7 Regressionstests in `tests/test_public_hygiene.py` (Baseline enthält keine Adresse, fremder Committer/Autor fällt durch, die Baseline deckt nur die Committer-Rolle, die Repository-Historie ist sauber).
+
+### Build & Werkzeuge
+- **`build_native.py` aufgeteilt**: MSVC-/SDK-Suche, Prozess-Runner und SHA-256-Code-Signierung liegen jetzt in `build_native_toolchain.py`; `build_native.py` re-exportiert die Namen weiter (`find_toolchain`, `run_tool`, …), bestehende Imports bleiben gültig.
+
+---
+
 ## [3.0.0] - 2026-12-01 — 4-Zone Studio UI, Pro Annotation Tools, Pipette/Flood-Fill, Smart-Fill & Knowledge Hub
 
 ### Studio Annotation & Pixel Engine (`src/native/annotation_ops.*`, `src/native/redaction_ops.*`)

@@ -1,0 +1,107 @@
+"""Regression tests for the commit-email rule of the public hygiene gate.
+
+The gate scans the full git history and rejects every commit whose author or committer used an
+address that is not a GitHub noreply address. Two commits on main were rewritten by the platform's
+rebase-merge, which set a private primary address as their committer. The gate therefore carries a
+SHA-pinned baseline that exempts exactly these commits - and only their committer role. A new
+commit with a non-noreply address must still fail.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO_ROOT / "scripts"))
+
+import check_public_hygiene as hygiene
+
+NOREPLY = "1234567+Test@users.noreply.github.com"
+PRIVATE = "committer@private.invalid"
+
+
+def _git(repo: Path, *args: str, env: dict[str, str] | None = None) -> str:
+    res = subprocess.run(
+        ["git", *args], cwd=str(repo), capture_output=True, text=True, encoding="utf-8", check=True, env=env
+    )
+    return res.stdout.strip()
+
+
+def _commit(repo: Path, message: str, author_email: str, committer_email: str) -> str:
+    (repo / "file.txt").write_text(f"{message}\n", encoding="utf-8")
+    _git(repo, "add", "-A")
+    env = dict(os.environ)
+    env.update(
+        {
+            "GIT_AUTHOR_NAME": "Test Author",
+            "GIT_AUTHOR_EMAIL": author_email,
+            "GIT_COMMITTER_NAME": "Test Committer",
+            "GIT_COMMITTER_EMAIL": committer_email,
+        }
+    )
+    _git(repo, "-c", "commit.gpgsign=false", "commit", "-m", message, env=env)
+    return _git(repo, "rev-parse", "HEAD")
+
+
+@pytest.fixture()
+def repo(tmp_path: Path) -> Path:
+    path = tmp_path / "repo"
+    path.mkdir()
+    _git(path, "init", "-b", "main")
+    _git(path, "config", "user.name", "Test Committer")
+    _git(path, "config", "user.email", NOREPLY)
+    return path
+
+
+def test_baseline_contains_no_address() -> None:
+    assert hygiene.LEGACY_COMMITTER_EMAIL_EXEMPTIONS, "the SHA-pinned baseline must not be empty"
+    for sha, reason in hygiene.LEGACY_COMMITTER_EMAIL_EXEMPTIONS.items():
+        assert re.fullmatch(r"[0-9a-f]{40}", sha), sha
+        assert "@" not in reason, reason
+        assert "@" not in sha, sha
+
+
+def test_private_committer_is_rejected(repo: Path) -> None:
+    _commit(repo, "private committer", NOREPLY, PRIVATE)
+    findings = hygiene.check_git_history(repo, [])
+    assert any("[COMMIT_EMAIL:COMMITTER]" in f for f in findings), findings
+
+
+def test_private_author_is_rejected(repo: Path) -> None:
+    _commit(repo, "private author", PRIVATE, NOREPLY)
+    findings = hygiene.check_git_history(repo, [])
+    assert any("[COMMIT_EMAIL:AUTHOR]" in f for f in findings), findings
+
+
+def test_noreply_committer_passes(repo: Path) -> None:
+    _commit(repo, "noreply committer", NOREPLY, NOREPLY)
+    findings = hygiene.check_git_history(repo, [])
+    assert not any("[COMMIT_EMAIL" in f for f in findings), findings
+
+
+def test_baseline_exempts_the_committer_role_only(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    sha = _commit(repo, "baseline candidate", PRIVATE, PRIVATE)
+    monkeypatch.setattr(hygiene, "LEGACY_COMMITTER_EMAIL_EXEMPTIONS", {sha: "test baseline"})
+    findings = hygiene.check_git_history(repo, [])
+    # The committer is covered by the baseline, the author still is not.
+    assert not any("[COMMIT_EMAIL:COMMITTER]" in f for f in findings), findings
+    assert any("[COMMIT_EMAIL:AUTHOR]" in f for f in findings), findings
+
+
+def test_baseline_does_not_cover_other_commits(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _commit(repo, "first", NOREPLY, NOREPLY)
+    other = _commit(repo, "second", NOREPLY, PRIVATE)
+    monkeypatch.setattr(hygiene, "LEGACY_COMMITTER_EMAIL_EXEMPTIONS", {"0" * 40: "test baseline"})
+    findings = hygiene.check_git_history(repo, [])
+    assert any(other[:12] in f for f in findings), findings
+
+
+def test_repository_history_is_clean() -> None:
+    findings = hygiene.check_git_history(REPO_ROOT, [])
+    assert not any("[COMMIT_EMAIL" in f for f in findings), findings

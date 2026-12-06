@@ -141,6 +141,14 @@ AGENT_ARTIFACT_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
 EMAIL_HEADER_RE = re.compile(r"^(AUTHOR|COMMITTER)\s+.+<([^>]+)>\s*$")
 ALLOWED_COMMIT_EMAILS: set[str] = set()
 
+# SHA-pinned legacy baseline: the platform's rebase-merge set a private primary address as the
+# committer of these two commits. The address must never enter this repository, so the exemption is
+# pinned to the SHA and to the COMMITTER role - the author role and every other commit stay checked.
+LEGACY_COMMITTER_EMAIL_EXEMPTIONS: dict[str, str] = {
+    "b24c1583caa340b7df3f0ca79b528887df241e90": "platform rebase-merge rewrote the committer",
+    "fdd7447132e6b416507d0f315ea86d5f56278be6": "platform rebase-merge rewrote the committer",
+}
+
 # Files/directories ignored when scanning working tree without Git (mirrors .gitignore).
 UNTRACKED_SKIP_DIRS = {
     ".git",
@@ -303,13 +311,17 @@ def check_git_history(root: Path, extra_denylist: list[str]) -> list[str]:
         check=True,
     )
     current_commit = "unknown"
+    current_commit_full = ""
     for lineno, line in enumerate(hdr.stdout.splitlines(), 1):
         if line.startswith("COMMIT "):
-            current_commit = line[7:].strip()[:12]
+            current_commit_full = line[7:].strip()
+            current_commit = current_commit_full[:12]
             continue
         email_match = EMAIL_HEADER_RE.match(line)
         if email_match:
             role, email = email_match.group(1), email_match.group(2)
+            if role == "COMMITTER" and current_commit_full in LEGACY_COMMITTER_EMAIL_EXEMPTIONS:
+                continue
             if not _is_allowed_commit_email(email, allowed_emails):
                 findings.append(
                     f"[COMMIT_EMAIL:{role}] git-log:{current_commit} (line {lineno}): "
@@ -387,6 +399,10 @@ def main(argv: list[str] | None = None) -> int:
     mode = "working tree + full git history" if scan_history else "working tree only"
     if extra_denylist:
         mode += f" (+{len(extra_denylist)} local denylist entries)"
+
+    if scan_history:
+        for sha, reason in sorted(LEGACY_COMMITTER_EMAIL_EXEMPTIONS.items()):
+            print(f"[INFO] SHA-pinned legacy committer baseline: {sha[:12]} ({reason})")
 
     if findings:
         print(f"[FAIL] Public hygiene gate failed ({len(findings)} finding(s), scope: {mode}):")
