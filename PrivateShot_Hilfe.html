@@ -385,7 +385,7 @@
           <span class="tag tag-green">Rechte Spalte &bull; Prüfmodus &amp; 5 Aktionen</span>
           <h3>Lesbare Prüfvorschau, Kopie statt Überschreiben &amp; Ordner-Ausschluss</h3>
           <p>
-            Zeigt die Seite <strong>lesbar mit halbtransparentem Prüf-Rahmen</strong>, Fundstellen-Zeile und Direkt-Umschalter <strong>„👁 Prüfmodus“ &harr; „Geschwärzt testen“</strong> (beim Wechsel sofort per <code>0x00</code> genullt). Darunter: <strong>1.&nbsp;Im Editor bearbeiten</strong>, <strong>2.&nbsp;Sofort schwärzen &amp; Kopie erstellen</strong> (Standard: <code>&lt;Name&gt;_geschwaerzt</code> neben dem Original, nichts wird überschrieben, der Eintrag erhält „Kopie erstellt“; Originale ersetzen ist eine Option unter „Ansicht &amp; Mehr“ mit exaktem <code>FILETIME</code>-Erhalt &amp; Flattened PDF), <strong>3.&nbsp;Löschen</strong>, <strong>4.&nbsp;Ignorieren</strong> und <strong>🚫&nbsp;Ordner ausschließen</strong>.
+            Zeigt die Seite <strong>lesbar mit halbtransparentem Prüf-Rahmen</strong>, Fundstellen-Zeile und Direkt-Umschalter <strong>„👁 Prüfmodus“ &harr; „Geschwärzt testen“</strong> (beim Wechsel sofort per <code>0x00</code> genullt). Darunter: <strong>1.&nbsp;Im Editor bearbeiten</strong>, <strong>2.&nbsp;Sofort schwärzen &amp; Kopie erstellen</strong> (Standard: <code>&lt;Name&gt;_geschwaerzt</code> neben dem Original, nichts wird überschrieben, der Eintrag erhält „Kopie erstellt“; Originale ersetzen ist eine Option unter „Ansicht“ mit exaktem <code>FILETIME</code>-Erhalt &amp; Flattened PDF), <strong>3.&nbsp;Löschen</strong>, <strong>4.&nbsp;Ignorieren</strong> und <strong>🚫&nbsp;Ordner ausschließen</strong>.
           </p>
         </div>
       </div>
@@ -440,7 +440,7 @@
             Für extrem komplexe Sonderlayouts lässt sich per Klick auf <strong>„LFM Tiefenscan“</strong> ein lokales multimodales 2-Milliarden-Parameter-Modell vollständig <strong>nativ in C++17 (ONNX Runtime CPU, 0 Python erforderlich)</strong> zuschalten (normale Screenshots bleiben ohne Tiefenscan unter <code>0,5 s</code>):
           </p>
           <ul>
-            <li><strong>Startet bei Zweifelsfällen von selbst:</strong> Bleiben nach dem Schnellscan Prüffälle (<code>▲</code>) oder nicht einzuordnende mehrteilige Nummern übrig, startet der Tiefenscan nach der Aufnahme automatisch im Hintergrund. Du kannst währenddessen normal weiterarbeiten: korrigieren, lernen, speichern oder die nächste Aufnahme machen. Offene Nummern erscheinen sofort <strong>gelb</strong> und werden vom Tiefenscan auf Rot oder Grün gestellt; der automatische Lauf dauert bei geladenem Modell wenige Sekunden (beim ersten Mal nach Programmstart etwa 10 s länger). Machst du eine neue Aufnahme, bevor er fertig ist, wird der alte Lauf abgebrochen und der neue gestartet. Speicherst du, während noch gelbe Fälle offen sind, fragt PrivateShot kurz nach: vorsorglich schwärzen, so speichern oder abwarten. Ist alles eindeutig, läuft er nicht. Abschalten lässt sich das unter <strong>Ansicht &amp; Mehr → „LFM Tiefenscan bei Zweifelsfällen automatisch starten“</strong>; der Knopf <strong>„LFM Tiefenscan“</strong> funktioniert weiterhin jederzeit von Hand. Ohne installiertes Modell ist der Menüpunkt ausgegraut.</li>
+            <li><strong>Startet bei Zweifelsfällen von selbst:</strong> Bleiben nach dem Schnellscan Prüffälle (<code>▲</code>) oder nicht einzuordnende mehrteilige Nummern übrig, startet der Tiefenscan nach der Aufnahme automatisch im Hintergrund. Du kannst währenddessen normal weiterarbeiten: korrigieren, lernen, speichern oder die nächste Aufnahme machen. Offene Nummern erscheinen sofort <strong>gelb</strong> und werden vom Tiefenscan auf Rot oder Grün gestellt; der automatische Lauf dauert bei geladenem Modell wenige Sekunden (beim ersten Mal nach Programmstart etwa 10 s länger). Machst du eine neue Aufnahme, bevor er fertig ist, wird der alte Lauf abgebrochen und der neue gestartet. Speicherst du, während noch gelbe Fälle offen sind, fragt PrivateShot kurz nach: vorsorglich schwärzen, so speichern oder abwarten. Ist alles eindeutig, läuft er nicht. Abschalten lässt sich das unter <strong>Ansicht → „LFM Tiefenscan bei Zweifelsfällen automatisch starten“</strong>; der Knopf <strong>„LFM Tiefenscan“</strong> funktioniert weiterhin jederzeit von Hand. Ohne installiertes Modell ist der Menüpunkt ausgegraut.</li>
             <li><strong>Zwei Fragen an das Modell:</strong> Der Tiefenscan fragt getrennt nach <em>Personennamen</em> und nach <em>Telefon-, Mobil- und Faxnummern</em>. Für die Zahlenfrage bekommt das Modell jede Ziffernfolge, die der Schnellscan nicht geschwärzt hat, zusammen mit ihrer Textzeile vorgelegt und entscheidet, ob es eine Kontaktnummer ist. Datum, Uhrzeit, Beträge, Mengen sowie Bestell-, Artikel- und Seriennummern werden dabei ausdrücklich ausgeschlossen. Sichere Treffer erscheinen rot als <code>Telefonnummer</code> und werden beim nächsten Lernen als Formregel übernommen, sodass der Schnellscan sie künftig ohne Tiefenscan findet.</li>
             <li><strong>Kein Einfrieren der Oberfläche:</strong> Läuft asynchron im Hintergrund über Mehrkern-<code>lfm_opts</code> (4–12 Threads) mit eingebettetem BPE-Tokenizer (<code>lfm_bpe.bin</code>) und Live-Sekundenanzeige.</li>
             <li><strong>Offizielle <code>d1-2B</code>-Kalibrierung &amp; Box-Fallback:</strong> Kombiniert ungetemperte (<code>T = 1,0</code>), stückweise kalibrierte Mehrfachauswahl (<code>&le; 64</code> deduplizierte Kandidaten, <code>896&times;896 px</code>) mit dem visuellen Koordinaten-Fallback (<code>0..999</code>, bis zu 12 Boxen) – rein im RAM ohne jede Temp-Datei und ohne Socket-Verbindung.</li>
@@ -449,8 +449,8 @@
         </div>
       </div>
       <div class="callout" style="margin-top:16px;">
-        <strong>Barrierefreiheit &amp; aufgeräumte Werkzeugleiste (Schaltfläche „Ansicht &amp; Mehr ▾“ / Taste <span class="kbd">F6</span>):</strong>
-        Die Hauptleiste konzentriert sich auf die 10 zentralen Arbeitsschritte; Anzeigeoptionen (<em>Darstellung</em>, grüne Vornamen-Rahmen, UI-Zoom, Kompaktmodus, Demo-Beispiel, Handbuch &amp; Info) liegen gebündelt im Menü <strong>„Ansicht &amp; Mehr ▾“</strong>. Über <span class="kbd">F6</span> oder dieses Menü stehen <strong>5 separate Farbprofile</strong> sowie <strong>farbunabhängige Form- und Muster-Kennzeichnungen</strong> (DIN EN ISO 9241 / WCAG 1.4.1) bereit:
+        <strong>Barrierefreiheit &amp; aufgeräumte Werkzeugleiste (Schaltfläche „Ansicht ▾“ / Taste <span class="kbd">F6</span>):</strong>
+        Die Hauptleiste konzentriert sich auf die 10 zentralen Arbeitsschritte; Anzeigeoptionen (<em>Darstellung</em>, grüne Vornamen-Rahmen, UI-Zoom, Kompaktmodus, Demo-Beispiel, Handbuch &amp; Info) liegen gebündelt im Menü <strong>„Ansicht ▾“</strong>. Über <span class="kbd">F6</span> oder dieses Menü stehen <strong>5 separate Farbprofile</strong> sowie <strong>farbunabhängige Form- und Muster-Kennzeichnungen</strong> (DIN EN ISO 9241 / WCAG 1.4.1) bereit:
         <ul style="margin-top:8px;">
           <li><strong>Oberfläche:</strong> Wahlweise <em>Business Hell</em> (Standard, augenfreundliches Sachbearbeiter-Design) oder <em>Business Graphit</em> (neutrales Anthrazit ohne Neon-Kontraste).</li>
           <li><strong>Protanopie / Rot-Schwäche:</strong> <code>■ SCHWÄRZEN</code> = Saphirblau (<code>#005AB5</code>) + 45°-Schraffur &bull; <code>▲ PRÜFEN</code> = Warm-Gold (<code>#C88A00</code>) gestrichelt &bull; <code>○ SICHER</code> = Schiefergrau gepunktet.</li>
@@ -494,6 +494,26 @@
             Beide Aktionen bestätigen nur per Toast, ohne Dialog.
           </p>
         </div>
+      </div>
+      <div class="card" style="margin-top:14px;">
+        <h3>Studio-Werkzeugleiste — 11 Werkzeuge mit je einer Taste</h3>
+        <p>
+          Links sitzt die Werkzeugleiste mit 11 Symbolen; jedes Werkzeug hat genau eine Taste.
+          Die Eigenschaftsleiste darunter zeigt nur die Einstellungen des gerade aktiven Werkzeugs.
+        </p>
+        <ul style="margin-top:8px;">
+          <li><span class="kbd">V</span> <strong>Auswahl &amp; Verschieben</strong> — auswählen, verschieben, an den Ecken oder am Bezier-Punkt skalieren; <span class="kbd">Entf</span> löscht, <span class="kbd">Strg</span>+<span class="kbd">D</span> dupliziert.</li>
+          <li><span class="kbd">M</span> <strong>Datenschutz-Maske</strong> — <em>Schwärzen</em> (<code>#000000</code>), <em>Pixelig</em> (12&nbsp;px Blockmittel), <em>Weichzeichnen</em> (zweifacher Box-Filter) und <em>Smart-Fill</em> (automatisch aus dem 2&nbsp;px-Randbereich übernommene Farbe).</li>
+          <li><span class="kbd">A</span> <strong>Pfeile &amp; Linien</strong> — gerade, Bézier-gekrümmt, Doppelpfeil, Linie und Sprechblase; Breite, Farbe und Schlagschatten sind wählbar.</li>
+          <li><span class="kbd">R</span> <strong>Formen &amp; Spotlight</strong> — Rechteck, abgerundetes Rechteck, Ellipse und Spotlight (Umriss oder gefüllt).</li>
+          <li><span class="kbd">H</span> <strong>Textmarker</strong> — halbtransparenter Marker.</li>
+          <li><span class="kbd">P</span> <strong>Freihand-Stift</strong> — geglätteter Polygonzug.</li>
+          <li><span class="kbd">T</span> <strong>Textbox</strong> — Text direkt ins Bild setzen.</li>
+          <li><span class="kbd">N</span> <strong>Schritt-Nummern</strong> — automatisch nummerierte Marken <code>① ② ③</code> mit mind. 4,5:1 Kontrast (WCAG).</li>
+          <li><span class="kbd">I</span> <strong>Pipette / Farbwähler</strong> — 9×9-Pixel-Lupe mit Fadenkreuz, <code>#RRGGBB</code>- und <code>RGB(r,g,b)</code>-Anzeige, zuletzt genutzte Farben und HEX-Kopieren per Klick.</li>
+          <li><span class="kbd">G</span> <strong>Farbeimer / Flächen</strong> — 4K-sicheres Flood-Fill mit Toleranz (<code>0..64</code>) und der Modus „Fläche füllen“.</li>
+          <li><span class="kbd">C</span> <strong>Zuschneiden</strong> — nicht-destruktiver Beschnitt, erst beim Export angewendet.</li>
+        </ul>
       </div>
       <div class="card" style="margin-top:14px;">
         <h3>Undo/Redo &amp; Multi-Monitor-Korrektheit</h3>
@@ -540,7 +560,7 @@
         <div class="step">
           <div class="step-num">Stufe 3 &bull; Sofort- &amp; Auto-Lernen</div>
           <h3>System-1 &amp; LFM-3 Lernkette</h3>
-          <p>Mit <strong>„Muster lernen“ (<span class="kbd">F5</span> / <span class="kbd">Strg+L</span>)</strong>, automatisch beim Start des nächsten Screenshots oder beim PNG-Speichern lernt der 16D-<em>AdaGrad</em>-Adapter aus deinen Markierungen (inkl. Tabellenspalten &amp; 4-Zeichen-Codes wie <code>P-42</code>) sowie aus <code>LFM-3 d1-2B</code>.</p>
+          <p>Mit <strong>„Muster lernen“ (<span class="kbd">F5</span> / <span class="kbd">Strg+L</span>)</strong>, automatisch beim Start des nächsten Screenshots oder beim PNG-Speichern lernt der 24D-<em>EMA-RMSProp</em>-Adapter aus deinen Markierungen (inkl. Tabellenspalten &amp; 4-Zeichen-Codes wie <code>P-42</code>) sowie aus <code>LFM-3 d1-2B</code>.</p>
         </div>
       </div>
 
@@ -695,7 +715,7 @@
           </tr>
           <tr>
             <td><span class="kbd">F9</span> oder Reiter <strong>„Datei-Wächter“</strong> oben in der Leiste</td>
-            <td>Wechselt direkt zwischen <strong>Screenshot-Editor</strong> und <strong>Datei-Wächter</strong> (Bestands- &amp; Echtzeit-Prüfung für Bilder, PDFs, Outlook <code>.msg</code> &amp; <code>.eml</code>, Einzelbearbeitung im Editor). Schwärzen legt standardmäßig eine Kopie neben dem Original an; Originale ersetzen ist eine Option unter „Ansicht &amp; Mehr“. Löschen wahlweise in den Papierkorb oder mit <code>0x00</code> überschrieben.</td>
+            <td>Wechselt direkt zwischen <strong>Screenshot-Editor</strong> und <strong>Datei-Wächter</strong> (Bestands- &amp; Echtzeit-Prüfung für Bilder, PDFs, Outlook <code>.msg</code> &amp; <code>.eml</code>, Einzelbearbeitung im Editor). Schwärzen legt standardmäßig eine Kopie neben dem Original an; Originale ersetzen ist eine Option unter „Ansicht“. Löschen wahlweise in den Papierkorb oder mit <code>0x00</code> überschrieben.</td>
           </tr>
           <tr>
             <td><span class="kbd">F8</span>, Schaltfläche <strong>„Tasten &amp; KI“</strong> oder Klick auf die <strong>Statusleiste</strong></td>
@@ -742,11 +762,11 @@
             <td>Dynamische Einstellung der Aufnahme-Verzögerung (<code>1–120 Sek.</code> per Schnellwahl, Mausrad, Schieberegler oder Zahleneingabe; während des Countdowns zusätzlich <code>+5s</code> / <code>Sofort</code> / <code>✕</code>).</td>
           </tr>
           <tr>
-            <td><span class="kbd">F6</span> oder Schaltfläche <strong>„Ansicht &amp; Mehr ▾“</strong></td>
-            <td>Öffnet über <span class="kbd">F6</span> direkt das Darstellungs-Menü (<em>Business Hell</em> / <em>Business Graphit</em>, 5 separate Farbseh-Profile, 45°-Schraffur); über <strong>„Ansicht &amp; Mehr ▾“</strong> zusätzlich Vornamen-Rahmen, UI-Zoom, Kompaktmodus (Nur Slider), Demo-Beispiel, Handbuch &amp; Info.</td>
+            <td><span class="kbd">F6</span> oder Schaltfläche <strong>„Ansicht ▾“</strong></td>
+            <td>Öffnet über <span class="kbd">F6</span> direkt das Darstellungs-Menü (<em>Business Hell</em> / <em>Business Graphit</em>, 5 separate Farbseh-Profile, 45°-Schraffur); über <strong>„Ansicht ▾“</strong> zusätzlich Vornamen-Rahmen, UI-Zoom, Kompaktmodus (Nur Slider), Demo-Beispiel, Handbuch &amp; Info.</td>
           </tr>
           <tr>
-            <td><span class="kbd">F1</span>, <strong>„Ansicht &amp; Mehr ▾“ &rarr; Über PrivateShot</strong> oder Klick auf das Logo</td>
+            <td><span class="kbd">F1</span>, <strong>„Ansicht ▾“ &rarr; Über PrivateShot</strong> oder Klick auf das Logo</td>
             <td>Öffnet den Programm-Info-Dialog (<em>Program by Ralle1976</em>, aktiver Portabel-/Desktop-Modus, Live-ONNX-Version, Offline- &amp; Signatur-Status).</td>
           </tr>
           <tr>

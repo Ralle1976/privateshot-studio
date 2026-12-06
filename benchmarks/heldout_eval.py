@@ -9,8 +9,8 @@ Standard row recall scoring (row recall over required name words; FP = non-name 
 """
 from __future__ import annotations
 
-import os
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path

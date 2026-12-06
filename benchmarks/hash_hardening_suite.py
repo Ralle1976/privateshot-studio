@@ -22,7 +22,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import phone_fixture_suite as pf  # noqa: E402
+import phone_fixture_suite as pf
 
 OUT = pf.ROOT / "build" / "bench_hash"
 NAME = ("Quorin", "Velmasch")
@@ -127,7 +127,7 @@ def main() -> int:
     run_engine(exe, [job("tok", rescan, "c_legacy"), job("learn", force, "c_save")], db_c)   # D
     run_engine(exe, [job("tok", rescan, "c_after")], db_c)
 
-    ta, tb, tc = (d.read_text(encoding="utf-8") for d in (db_a, db_b, db_c))
+    ta, _tb, tc = (d.read_text(encoding="utf-8") for d in (db_a, db_b, db_c))
     ha, hb = hashes(db_a, "learned_name_hashes"), hashes(db_b, "learned_name_hashes")
     checks = [
         ("Kontrolle: ohne Lernen nicht erkannt", not found("fresh")),

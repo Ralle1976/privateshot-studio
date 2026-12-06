@@ -38,6 +38,8 @@
 #pragma comment(lib, "advapi32.lib")
 
 #include "file_guard.h"
+#include "export_policy.h"
+#include "redaction_ops.h"
 
 #include <algorithm>
 #include <array>
@@ -76,7 +78,6 @@ constexpr int kMaxPdfPagesToScan = 50;
 constexpr int kMaxMailBodyPages = 30;
 constexpr int kMailPageWidth = 1240;
 constexpr int kMailPageHeight = 1754;
-constexpr int kRedactPadPx = 4;
 
 struct ScopedComInit {
     HRESULT hr = E_FAIL;
@@ -857,16 +858,22 @@ void PaintBlackRedactionsInPlace(
     const std::vector<PS_Region>& regions
 ) {
     if (w <= 0 || h <= 0 || bgra.size() < static_cast<size_t>(w) * static_cast<size_t>(h) * 4u) return;
-    for (const auto& r : regions) {
-        if (r.action != "REDACT") continue;
-        int rx1 = std::max(0, r.x - kRedactPadPx);
-        int ry1 = std::max(0, r.y - kRedactPadPx);
-        int rx2 = std::min(w, r.x + r.w + kRedactPadPx);
-        int ry2 = std::min(h, r.y + r.h + kRedactPadPx);
-        if (rx2 <= rx1 || ry2 <= ry1) continue;
-        for (int y = ry1; y < ry2; ++y) {
-            uint8_t* row = bgra.data() + (static_cast<size_t>(y) * static_cast<size_t>(w) + static_cast<size_t>(rx1)) * 4u;
-            for (int x = rx1; x < rx2; ++x) {
+    // The boxes come from the same builder the app burn path uses: the 4 px bleed plus
+    // the growth over the ink that is really there. The OCR rectangle is an estimate
+    // made on an upscaled copy of the screen, so a plainly padded rectangle left the
+    // tail of a name readable - in every file the guard exported without the editor
+    // (the instant-redact path and every PDF page the user did not decide on).
+    // The boxes are computed before the first pixel is painted: a painted box would
+    // look like ink to the growth of the next one.
+    const std::vector<v2::Box> boxes = v2::BuildEffectBoxes(regions, w, h, bgra);
+    for (const auto& box : boxes) {
+        const int x0 = std::max(0, box.x);
+        const int y0 = std::max(0, box.y);
+        const int x1 = std::min(w, box.x + box.w);
+        const int y1 = std::min(h, box.y + box.h);
+        for (int y = y0; y < y1; ++y) {
+            uint8_t* row = bgra.data() + (static_cast<size_t>(y) * static_cast<size_t>(w) + static_cast<size_t>(x0)) * 4u;
+            for (int x = x0; x < x1; ++x) {
                 row[0] = 0;
                 row[1] = 0;
                 row[2] = 0;
@@ -4029,13 +4036,23 @@ bool FileGuardController::RedactAndReplaceFinding(
     const std::wstring stem = StemFromPath(snap.file_path);
 
     auto resolve_page_regions = [&](int p_idx, const std::vector<uint8_t>& bgra, int w, int h) -> std::vector<PS_Region> {
+        // Nobody decided the yellow boxes on this page: in a file that goes out they are redacted
+        // rather than left readable. The rule has to hold for every page, not only for the ones
+        // that are classified right now - the cached pages of the scan carry the same yellow boxes.
+        auto finalize = [&](std::vector<PS_Region> regs) -> std::vector<PS_Region> {
+            if (redact_review_regions) {
+                v2::PromoteOpenDoubtsToRedact(regs);
+            }
+            return regs;
+        };
         if (edited_regions && p_idx == edited_page_index) {
+            // The page the user decided on in the editor keeps their decision.
             return *edited_regions;
         }
         if (p_idx >= 0 && static_cast<size_t>(p_idx) < snap.pages.size()) {
             const auto& cached = snap.pages[static_cast<size_t>(p_idx)];
             if (cached.width == w && cached.height == h) {
-                return cached.regions;
+                return finalize(cached.regions);
             }
         }
         std::vector<PS_Token> toks;
@@ -4047,17 +4064,8 @@ bool FileGuardController::RedactAndReplaceFinding(
         }
         for (auto& tk : toks) SecureZeroString(tk.text);
         InferenceEngine::ApplyCategoryPolicy(regs, cat_mask);
-        if (redact_review_regions) {
-            // Nobody decided the yellow boxes: in a file that goes out they are redacted rather than left readable
-            for (auto& r : regs) {
-                if (r.action == "REVIEW") {
-                    r.action = "REDACT";
-                    r.user_overridden = true;
-                }
-            }
-        }
         for (auto& r : regs) SecureZeroString(r.text);
-        return regs;
+        return finalize(regs);
     };
 
     if (snap.kind == GuardFileKind::IMAGE) {

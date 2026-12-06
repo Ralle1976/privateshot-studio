@@ -3,69 +3,58 @@
 The rules here are purely shape/layout based: dictionary nouns, honorifics, abstract
 German suffixes and UI chrome words are filtered out so that only token shapes that
 *can* be a person name reach the ONNX classifier.
+
+The word lists live in `src/pipeline/ui_vocabulary.py`, which is generated from the
+native engine (`scripts/gen_ui_vocabulary.py`). The native engine owns them: if the
+two implementations decide differently which tokens may be a name, the cross-platform
+benchmarks measure a different program than the one that ships.
+
+Every lookup against those lists uses the *folded* form of a word (ä->ae, ö->oe,
+ü->ue, ß->ss, ı->i ...), because the native lists are written in ASCII
+transliteration. The raw word is kept for the shape tests (title case, initials).
 """
 
 from __future__ import annotations
 
 from src.pipeline.ocr_engine import OCRToken
-from src.pipeline.pii_patterns import RE_INITIAL, clean_word
+from src.pipeline.pii_patterns import RE_INITIAL, clean_word, fold_german
 from src.pipeline.pii_patterns import RE_NAME_WORD as RE_TITLECASE
+from src.pipeline.ui_vocabulary import (
+    GREETING_OR_ROLE_PREFIX,
+    HONORIFICS,
+    NAME_PARTICLES,
+)
+from src.pipeline.ui_vocabulary import UI_STOPWORDS as _NATIVE_UI_STOPWORDS
 
-# Purely common dictionary nouns/adjectives/seasons/colors (zero personal name lists)
-AMBIGUOUS_DICTIONARY_WORDS = {
-    "woods", "waters", "may", "hall", "april", "june", "west", "north",
-    "stone", "baker", "cook", "hunter", "ford", "lane", "hill", "green",
-    "brown", "white", "black", "king", "long", "little", "young", "fox",
-    "wolf", "winter", "summer", "rose", "lily", "page", "bell", "cross",
-    "marsh", "bush", "rice", "clay", "star", "strong", "swift", "frank",
-    "brooks", "reed", "chase", "grant", "park", "gray", "grove", "hart",
-    "hope", "joy", "lake", "moon", "moss", "noble", "price", "rich", "rock",
-    "snow", "steel", "urban", "vale", "wade", "ward", "wells", "wild", "wise",
-    "wren", "paris", "london", "apple",
-}
+# The native engine's stop word list is the base. These are the words the reference
+# pipeline additionally excluded and the native list does not contain - a union, not
+# a replacement: dropping them would let interface chrome ("EUR EUR", "Copy", "Row")
+# through as a person name again.
+PYTHON_EXTRA_STOPWORDS = frozenset({
+    "active", "admin", "ago", "agreement", "analytics", "app", "approved", "back",
+    "backlog", "best", "board", "channel", "clause", "click", "column", "commented",
+    "comments", "contract", "contractor", "copy", "create", "created", "day", "days",
+    "dear", "debug", "delete", "directory", "done", "drafts", "effektivzinssatz",
+    "error", "eur", "expiry", "fatal", "field", "form", "gbp", "here", "hour",
+    "hours", "issue", "kreditbetrag", "label", "line", "linux", "logout", "mac",
+    "main", "member", "members", "mins", "monatsrate", "next", "note", "notes",
+    "organization", "overview", "page", "paste", "payload", "pending", "previous",
+    "rate", "record", "records", "regards", "reports", "restschuld", "row", "sdk",
+    "section", "sent", "signature", "sincerely", "sollzinssatz", "sort", "sprint",
+    "stack", "staff", "step", "summary", "table", "tags", "thread", "ticket",
+    "trace", "trash", "type", "updated", "usd", "user", "users", "value", "vendor",
+    "verified", "warn", "yesterday", "zins", "zinsanteil",
+})
 
-HONORIFICS = {"mr", "mrs", "ms", "miss", "dr", "prof", "sir", "madam", "herr", "frau"}
-GREETING_OR_ROLE_PREFIX = {
-    "hi", "hey", "hello", "dear", "thanks", "assigned", "author", "reviewer",
-    "owner", "agent", "nurse", "from", "to", "cc", "by", "ping", "ask",
-    "attention", "attn", "hola", "hallo",
-}
+UI_STOPWORDS = _NATIVE_UI_STOPWORDS | PYTHON_EXTRA_STOPWORDS
 
-UI_STOPWORDS = {
-    "save", "cancel", "submit", "settings", "profile", "invoice", "dashboard",
-    "first", "last", "name", "given", "family", "email", "phone", "address",
-    "street", "billing", "shipping", "status", "open", "closed", "comment",
-    "comments", "search", "file", "edit", "view", "help", "home", "inbox",
-    "sent", "drafts", "trash", "channel", "thread", "slack", "teams", "jira",
-    "linear", "patient", "portal", "order", "total", "amount", "balance",
-    "account", "transfer", "wire", "bank", "card", "credit", "debit", "expiry",
-    "tax", "ssn", "dob", "date", "birth", "born", "created", "updated",
-    "assigned", "author", "reviewer", "owner", "manager", "department", "role",
-    "title", "company", "organization", "city", "state", "zip", "country",
-    "id", "key", "token", "secret", "password", "login", "logout", "sign",
-    "click", "here", "please", "verify", "check", "review", "confirm",
-    "approve", "reject", "redact", "export", "import", "download", "upload",
-    "copy", "paste", "delete", "new", "create", "update", "back", "next",
-    "previous", "step", "page", "filter", "sort", "table", "column", "row",
-    "header", "footer", "note", "notes", "summary", "details", "overview",
-    "analytics", "reports", "users", "members", "team", "admin", "user",
-    "agent", "nurse", "doctor", "client", "customer", "vendor", "employee",
-    "staff", "contractor", "contract", "agreement", "section", "clause",
-    "witness", "signature", "signed", "today", "yesterday", "monday",
-    "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday",
-    "january", "february", "march", "july", "august", "september",
-    "october", "november", "december", "inc", "llc", "ltd", "gmbh", "corp",
-    "usa", "uk", "eu", "usd", "eur", "gbp", "http", "https", "json", "api",
-    "sdk", "url", "pdf", "png", "ram", "cpu", "gpu", "windows", "linux",
-    "mac", "acme", "system", "record", "records", "form",
-    "directory", "issue", "ticket", "sprint", "board", "backlog", "done",
-    "active", "pending", "verified", "approved", "empty", "none", "blank",
-    "n/a", "null", "true", "false", "payload", "debug", "error", "warn",
-    "info", "fatal", "stack", "trace", "line", "main", "app",
-    "welcome", "hello", "hey", "hi", "dear", "regards", "best", "sincerely",
-    "commented", "ago", "mins", "min", "hours", "hour", "days", "day",
-    "member", "label", "tag", "tags", "type", "value", "field",
-}
+# The native particle list also contains German articles, weekday abbreviations and
+# country codes. Between two name-shaped tokens those would re-create the very
+# pattern the chain rule must not produce ("Das Paket", "Di Anbei"), so only the
+# unambiguous nobiliary particles are used inside a name chain.
+NAME_CHAIN_PARTICLES = frozenset({
+    "van", "von", "la", "le", "da", "dos", "del", "della", "du", "de", "dei", "mac",
+})
 
 NON_NAME_ABSTRACT_SUFFIXES = (
     "ung", "heit", "keit", "schaft", "tion", "taet", "anz", "enz", "nis",
@@ -81,6 +70,11 @@ def _clean_word(text: str) -> str:
     return clean_word(text)
 
 
+def folded_word(tok: OCRToken) -> str:
+    """The token in the form the native engine compares against its word lists."""
+    return fold_german(clean_word(tok.text))
+
+
 def has_non_name_abstract_suffix(low: str) -> bool:
     return any(len(low) >= len(suf) + 2 and low.endswith(suf) for suf in NON_NAME_ABSTRACT_SUFFIXES)
 
@@ -91,6 +85,13 @@ def _is_titlecase_word(cw: str) -> bool:
 
 
 def _blocked_low(low: str) -> bool:
+    """Is this word excluded from the name vocabulary?
+
+    `low` must be the folded form (see `folded_word`). A name particle is blocked
+    here on purpose: on its own, "von" is not a name. It is allowed *inside* a name
+    chain, which the adjacency rules assemble - the same layering the native engine
+    uses.
+    """
     return (
         low in UI_STOPWORDS
         or low in HONORIFICS
@@ -99,14 +100,37 @@ def _blocked_low(low: str) -> bool:
     )
 
 
+def is_camel_case_identifier(cw: str) -> bool:
+    """Is this a software identifier ('UserSessionManager') rather than a person name?
+
+    Mirror of the native `IsCamelCaseIdentifier`
+    (src/native/privateshot_inference.cpp): an upper-case letter directly after a
+    lower-case one, when it is followed by another lower-case letter or is the
+    second such transition. The adjacency is character-wise, so a hyphen or an
+    apostrophe keeps 'Anna-Lena' and "O'Brien" name-shaped.
+    """
+    if len(cw) < 4:
+        return False
+    transitions = 0
+    for i in range(2, len(cw)):
+        if cw[i].isupper() and cw[i - 1].islower():
+            if cw[:i] in ("Mc", "Mac"):
+                continue
+            transitions += 1
+            if (i + 1 < len(cw) and cw[i + 1].islower()) or transitions >= 2:
+                return True
+    return False
+
+
 def is_name_shape(tok: OCRToken) -> bool:
     cw = _clean_word(tok.text)
     if len(cw) < 3:
         return False
-    low = cw.lower()
-    if _blocked_low(low):
+    if _blocked_low(folded_word(tok)):
         return False
     if any(ch.isdigit() for ch in cw):
+        return False
+    if is_camel_case_identifier(cw):
         return False
     return _is_titlecase_word(cw)
 
@@ -115,10 +139,11 @@ def is_comma_name_candidate(tok: OCRToken) -> bool:
     cw = _clean_word(tok.text)
     if len(cw) < 2:
         return False
-    low = cw.lower()
-    if _blocked_low(low):
+    if _blocked_low(folded_word(tok)):
         return False
     if any(ch.isdigit() for ch in cw):
+        return False
+    if is_camel_case_identifier(cw):
         return False
     return cw[0].isupper() and all(ch.isalpha() or ch in "'-’" for ch in cw)
 
@@ -129,10 +154,27 @@ def is_flexible_name_token(tok: OCRToken) -> bool:
     cw = _clean_word(tok.text)
     if len(cw) < 3:
         return False
-    low = cw.lower()
-    if _blocked_low(low):
+    if _blocked_low(folded_word(tok)):
         return False
     return cw.isalpha() and cw.isupper()
+
+
+def is_name_particle(tok: OCRToken) -> bool:
+    """Is this token a nobiliary particle ("Maximilian von Bergmann")?
+
+    Only a plain lower-case word counts: a capitalised "Von" is a name candidate in
+    its own right, and a particle that carries a label ("von:") is a label. The
+    particle's own stop word membership is deliberately not consulted - the native
+    engine resolves the same overlap by position, not by precedence.
+    """
+    raw = tok.text.strip()
+    if raw.endswith((":", ";", ",", "?", "!")):
+        return False
+    cw = _clean_word(raw)
+    if len(cw) < 3 or not cw.isalpha() or not cw.islower():
+        return False
+    folded = fold_german(cw)
+    return folded in NAME_PARTICLES and folded in NAME_CHAIN_PARTICLES
 
 
 def is_initial_token(raw: str) -> bool:

@@ -20,7 +20,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from benchmarks.testkorpus.seiten import Seite, engine_bereit, engine_laufen, seiten_sammeln  # noqa: E402
+from benchmarks.testkorpus.seiten import Seite, engine_bereit, engine_laufen, seiten_sammeln
 
 VORNAME = "SAFE_FIRST_NAME_ONLY"
 STAERKE = {"REDACT": 0, "REVIEW": 1, "SAFE": 2}  # a token in several boxes takes the strongest one
@@ -68,7 +68,7 @@ def abweichung(a: str, b: str, grenze: int = 2) -> int:
 
 def nahe(w: str, soll_worte: set[str]) -> bool:
     """Is the box word an expected word, allowing one misread character (two for long words)?"""
-    return any(len(s) >= 5 and ein_zeichen_falsch(w, s) or len(s) >= 9 and abweichung(w, s) <= 2 for s in soll_worte)
+    return any((len(s) >= 5 and ein_zeichen_falsch(w, s)) or (len(s) >= 9 and abweichung(w, s) <= 2) for s in soll_worte)
 
 
 def seite_pruefen(ergebnis: dict, datei: str, soll_worte: set[str], soll_texte: dict) -> dict:
@@ -216,7 +216,7 @@ def bericht(seiten: list[Seite], erwartungen: dict, bewertung: dict, max_seiten:
         zeilen = [f"- {e['text']} ({e['typ']}): " + ", ".join(f"{n} {s}" for s, n in sorted(z_.items(), key=lambda kv: RANG[kv[0]]))
                   for e, schlechtester, z_ in ergebnis[datei] if schlechtester not in ("rot", "grün") and not (schlechtester == "gelb" and e.get("hinweis"))]
         if zeilen:
-            z += [f"**{datei}**", ""] + zeilen + [""]
+            z += [f"**{datei}**", "", *zeilen, ""]
     z += ["## Fehlalarme", ""]
     for datei in sorted(fehler):
         if fehler[datei]:

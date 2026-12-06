@@ -66,6 +66,9 @@ jobs:
       - name: Run full offline pytest suite
         run: python -m pytest tests/ -v
 
+      - name: Showcase renderer smoke test (public screenshots)
+        run: python scripts/check_showcase_freshness.py --render-only
+
       - name: Windows Firewall Outbound Block Test
         shell: powershell
         run: |

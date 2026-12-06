@@ -15,8 +15,8 @@ Needs the local model (%LOCALAPPDATA%\\PrivateShot\\models\\d1-2B-ONNX); exits 2
 """
 from __future__ import annotations
 
-import os
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path

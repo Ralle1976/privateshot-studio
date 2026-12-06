@@ -16,7 +16,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import phone_fixture_suite as pf  # noqa: E402
+import phone_fixture_suite as pf
 
 OUT = pf.ROOT / "build" / "bench_ip"
 ALL_LAYERS = 63

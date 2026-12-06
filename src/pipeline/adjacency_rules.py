@@ -1,4 +1,4 @@
-"""Name adjacency rules: First+Last pairing, honorifics, initials, line wrapping."""
+"""Name adjacency rules: First+Last pairing, honorifics, initials, name particles."""
 
 from __future__ import annotations
 
@@ -7,7 +7,11 @@ from src.pipeline.name_heuristics import (
     HONORIFICS,
     is_comma_name_candidate,
     is_flexible_name_token,
+    is_name_particle,
     is_name_shape,
+)
+from src.pipeline.person_slot_rules import (
+    _promote_person_slots_after_prepositions,
 )
 
 
@@ -41,7 +45,13 @@ def apply_adjacency_rules(
                 for k in range(max(0, pos - 3), pos)
                 if tokens[idxs[k]].block_id == tok.block_id and (tok.x - tokens[idxs[k]].x2) <= 140
             ]
-            if any(w in {"dob", "birth", "born", "birthday"} for w in left_window):
+            # Mirror of the native label window (privateshot_inference.cpp:5475:
+            # dob|birth|born|geburtsdatum|geburtstag|geb|geboren); "birthday" stays
+            # as a reference extra so English UI labels keep working.
+            if any(
+                w in {"dob", "birth", "born", "birthday", "geburtsdatum", "geburtstag", "geb", "geboren"}
+                for w in left_window
+            ):
                 nbr_feats[i, 12] = 1.0
             if any(w in {"address", "street", "shipping", "billing", "location", "residence"} for w in left_window):
                 nbr_feats[i, 13] = 1.0
@@ -113,6 +123,47 @@ def apply_adjacency_rules(
                 meta_map[i]["forced_type"] = "AMBIGUOUS_NAME"
                 meta_map[i]["reason"] = f"Wide ambiguous gap ({gap_right}px) between name tokens"
                 meta_map[right_i]["reason"] = meta_map[i]["reason"]
+
+            # Name chain with a nobiliary particle: "Maximilian von Bergmann".
+            # Mirror of the native rule (src/native/privateshot_inference.cpp,
+            # "Vorname von/van der/de la/da ... Nachname"). The particle is part of
+            # the span, so its pixels are burned with the name.
+            if (
+                right_tok is not None
+                and pos + 2 < len(idxs)
+                and meta_map[i]["pair_with"] is None
+                and meta_map[i]["forced_type"] is None
+                and right_i not in reserved
+                and 0 <= gap_right <= max_adj_gap
+                and tok.block_id == right_tok.block_id
+                and is_name_shape(tok)
+                and is_name_particle(right_tok)
+            ):
+                last_i = idxs[pos + 2]
+                last_tok = tokens[last_i]
+                gap_last = last_tok.x - right_tok.x2
+                if (
+                    last_i not in reserved
+                    and 0 <= gap_last <= max_adj_gap
+                    and tok.block_id == last_tok.block_id
+                    and is_name_shape(last_tok)
+                ):
+                    span = [i, right_i, last_i]
+                    nbr_feats[i, 1] = 0.92
+                    nbr_feats[last_i, 0] = 0.92
+                    tok_feats[i, 3] = 0.92
+                    tok_feats[last_i, 4] = 0.92
+                    nbr_feats[i, 4] = 0.0
+                    meta_map[i]["span_tokens"] = span
+                    meta_map[i]["forced_type"] = "FULL_NAME"
+                    meta_map[i]["reason"] = "First name + name particle + Last name"
+                    meta_map[right_i]["forced_type"] = "NONE"
+                    meta_map[right_i]["reason"] = "Name particle inside a full name"
+                    meta_map[last_i]["reason"] = "First name + name particle + Last name"
+                    reserved.update(span)
+                    continue
+
+    _promote_person_slots_after_prepositions(ctx, reserved)
 
 
 def _pair_right_neighbour(ctx, i: int, right_i: int, gap_right: int) -> None:
@@ -191,48 +242,7 @@ def _pair_right_neighbour(ctx, i: int, right_i: int, gap_right: int) -> None:
             meta_map[right_i]["reason"] = "Adjacent structural First Name + Last Name"
 
 
-def apply_line_wrapped_pairs(ctx, reserved: set[int]) -> None:
-    """First name on one line, surname directly below in the same column."""
-    tokens = ctx.tokens
-    tok_feats, nbr_feats, meta_map = ctx.tok_feats, ctx.nbr_feats, ctx.meta_map
-    for l_idx in range(len(ctx.ordered_line_ids) - 1):
-        row_a = ctx.lines[ctx.ordered_line_ids[l_idx]]
-        row_b = ctx.lines[ctx.ordered_line_ids[l_idx + 1]]
-        for ia in row_a:
-            if ia in reserved or not is_name_shape(tokens[ia]):
-                continue
-            if (
-                nbr_feats[ia, 1] > 0.0
-                or nbr_feats[ia, 4] > 0.0
-                or nbr_feats[ia, 5] > 0.0
-                or nbr_feats[ia, 6] > 0.0
-                or nbr_feats[ia, 8] > 0.0
-                or nbr_feats[ia, 9] > 0.0
-                or tok_feats[ia, 22] > 0.0
-                or meta_map[ia]["forced_type"] is not None
-                or meta_map[ia]["pair_with"] is not None
-            ):
-                continue
-            ta = tokens[ia]
-            for ib in row_b:
-                if ib in reserved:
-                    continue
-                if (
-                    nbr_feats[ib, 5] > 0.0
-                    or nbr_feats[ib, 0] > 0.0
-                    or nbr_feats[ib, 8] > 0.0
-                    or meta_map[ib]["forced_type"] is not None
-                    or meta_map[ib]["pair_with"] is not None
-                ):
-                    continue
-                tb = tokens[ib]
-                dy = tb.y - ta.y2
-                if 0 <= dy <= max(24, int(1.8 * ta.h)) and abs(tb.x - ta.x) <= 45:
-                    if is_name_shape(tb):
-                        nbr_feats[ia, 8] = 1.0
-                        nbr_feats[ib, 8] = 1.0
-                        meta_map[ia]["pair_with"] = ib
-                        meta_map[ia]["forced_type"] = "FULL_NAME"
-                        meta_map[ia]["reason"] = "Line-wrapped First Name + Last Name"
-                        meta_map[ib]["reason"] = "Line-wrapped First Name + Last Name"
-                        break
+
+# The native preposition trigger set (privateshot_inference.cpp:5325). 'am' is
+# deliberately absent: date phrases ("Rate am 01.12.") are not person slots.
+PREPOSITION_TRIGGERS = frozenset({"bei", "an", "von", "mit", "fuer", "durch", "via", "from", "by", "per"})

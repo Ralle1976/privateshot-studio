@@ -1340,7 +1340,7 @@ bool RenderFinalStudioExport(
     int& out_w,
     int& out_h
 ) {
-    const std::vector<v2::Box> boxes = v2::BuildEffectBoxes(regions, img_w, img_h);
+    const std::vector<v2::Box> boxes = v2::BuildEffectBoxes(regions, img_w, img_h, src);
     return RenderFinalStudioExport(src, img_w, img_h, boxes, annotations, crop, out, out_w, out_h);
 }
 

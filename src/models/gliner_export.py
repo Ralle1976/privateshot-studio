@@ -23,6 +23,10 @@ from src.models.onnx_proto import _attr_int, _node_proto, _tensor_proto, _value_
 class GLiNER25LayoutPIIModel(nn.Module):
     """Neural span & layout-context classifier mirroring GLiNER2.5 bi-encoder head."""
 
+    # Typed declaration: Module.__getattr__ stubs widen buffer reads to
+    # Tensor | Module, which breaks the `probs @ action_proj` matmul below.
+    action_proj: torch.Tensor
+
     def __init__(self, tok_dim: int = 24, nbr_dim: int = 16, num_classes: int = 12):
         super().__init__()
         self.fc1 = nn.Linear(tok_dim + nbr_dim, 512)

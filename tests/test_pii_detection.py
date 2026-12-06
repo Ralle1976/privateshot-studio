@@ -43,12 +43,12 @@ def tokens_for_line(words, y: int = 40, x0: int = 40, char_w: int = 8, gap: int 
     return out
 
 
-def classify_words(clf, words):
-    return clf.classify(tokens_for_line(words))
+def classify_words(clf, words, enable_ip_address: bool = False):
+    return clf.classify(tokens_for_line(words), enable_ip_address=enable_ip_address)
 
 
-def actions(clf, words):
-    return [(r.text, r.data_type, r.action) for r in classify_words(clf, words)]
+def actions(clf, words, enable_ip_address: bool = False):
+    return [(r.text, r.data_type, r.action) for r in classify_words(clf, words, enable_ip_address)]
 
 
 # --------------------------------------------------------------------------- Unicode names
@@ -94,21 +94,35 @@ def test_ascii_name_semantics_unchanged(clf):
      _j("203.0", ".113.9:", "8443"), _j("2001", ":db8::1"), _j("fe80", "::1ff:fe23:", "4567:890a")],
 )
 def test_ip_addresses_are_redacted(clf, literal):
-    regions = classify_words(clf, [literal])
-    assert any(r.action == "REDACT" and r.data_type == "IP_ADDRESS" for r in regions), actions(clf, [literal])
+    regions = classify_words(clf, [literal], enable_ip_address=True)
+    assert any(r.action == "REDACT" and r.data_type == "IP_ADDRESS" for r in regions), actions(clf, [literal], True)
 
 
 @pytest.mark.parametrize("literal", [_j("999", ".1.1.1"), _j("1", ".2.3"),
                                      _j("version", ".1.2.3.4.5"), _j("12.34", ".56.78.90")])
 def test_invalid_ip_literals_are_not_ip_regions(clf, literal):
-    regions = classify_words(clf, [literal])
+    regions = classify_words(clf, [literal], enable_ip_address=True)
     assert not any(r.data_type == "IP_ADDRESS" for r in regions)
 
 
 @pytest.mark.parametrize("literal", [_j("::ffff:", "203.0.113.9"), _j("::ffff:", "192.0.2.5")])
 def test_ipv4_mapped_ipv6_is_redacted(clf, literal):
+    regions = classify_words(clf, [literal], enable_ip_address=True)
+    assert any(r.action == "REDACT" and r.data_type == "IP_ADDRESS" for r in regions), actions(clf, [literal], True)
+
+
+@pytest.mark.parametrize(
+    "literal",
+    [_j("192.168", ".10.42"), _j("203.0", ".113.9"), _j("2001", ":db8::1")],
+)
+def test_ip_layer_is_off_by_default(clf, literal):
+    """The IP layer is opt-in: a build log full of addresses stays untouched.
+
+    Same factory default as the native engine, so a version string or a
+    documentation address in a terminal is not a false alarm.
+    """
     regions = classify_words(clf, [literal])
-    assert any(r.action == "REDACT" and r.data_type == "IP_ADDRESS" for r in regions), actions(clf, [literal])
+    assert not any(r.data_type == "IP_ADDRESS" for r in regions), actions(clf, [literal])
 
 
 def test_ip_candidate_keeps_the_ipv6_gap_marker():
@@ -381,3 +395,25 @@ def test_feature_contract_is_stable():
     assert GLYPH_FEATURE_DIM == 262
     with pytest.raises(ValueError):
         _extract_glyph_feature(np.zeros((0, 0)), line_top=0, line_bot=10, crop_y0=0, crop_y1=0)
+
+
+def test_german_money_amounts_are_not_read_as_phones():
+    """Regression (C6 control scene): the trailing-comma phone tolerance must not
+    swallow German money shapes - "24.205,57" has 7 digits and would otherwise
+    create a phone region in a scene that must stay region-free."""
+    from src.pipeline.pii_patterns import is_phone_number
+
+    for betrag in ("24.205,57", "24.471,21", "24.736,02", "25.000,00", "1.234.567,89"):
+        assert not is_phone_number(betrag), betrag
+
+
+def test_glued_sentence_comma_keeps_phones_valid():
+    """German sentence punctuation glues to the last digit group ("... 345, bitte").
+    The join validator sees raw token texts, so the trailing comma must stay inside
+    the phone grammar - and dates/references stay excluded."""
+    from src.pipeline.pii_patterns import is_phone_number
+
+    for nummer in ("+49 160 000 0123,", "040 000 12 345", "(0711) 12 34 56"):
+        assert is_phone_number(nummer)
+    for andere in ("2026-07-14", "2026-0777", "01.01.2027"):
+        assert not is_phone_number(andere)

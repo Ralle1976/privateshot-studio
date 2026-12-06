@@ -21,7 +21,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from phone_fixture_suite import DEFAULT_EXE, ROOT, Scene, evaluate, s06_negatives_table, s07_negatives_prose  # noqa: E402
+from phone_fixture_suite import DEFAULT_EXE, ROOT, Scene, evaluate, s06_negatives_table, s07_negatives_prose
 
 OUT = ROOT / "build" / "bench_learn"
 
@@ -111,13 +111,13 @@ def run(exe: Path = DEFAULT_EXE) -> dict:
     def redacted_all(res: dict) -> int:
         return sum(1 for p in res["phones"] if p["state"] == "voll")
 
-    summary = dict(
-        before_found=redacted_all(before), targets=after["n_phones"], after_found=redacted_all(after),
-        after_detail=[dict(text=p["text"], state=p["state"], types=p["types"]) for p in after["phones"]],
-        new_rules=learn.get("new_rules", 0), rules_saved=bool(learn.get("rules_updated")),
-        shape_rules_in_db=shapes, leaked_digit_groups=leaked,
-        false_positives=[fp for r in [after, *neg_res] for fp in r["false_positives"]],
-    )
+    summary = {
+        "before_found": redacted_all(before), "targets": after["n_phones"], "after_found": redacted_all(after),
+        "after_detail": [{"text": p["text"], "state": p["state"], "types": p["types"]} for p in after["phones"]],
+        "new_rules": learn.get("new_rules", 0), "rules_saved": bool(learn.get("rules_updated")),
+        "shape_rules_in_db": shapes, "leaked_digit_groups": leaked,
+        "false_positives": [fp for r in [after, *neg_res] for fp in r["false_positives"]],
+    }
     summary["passed"] = (
         summary["before_found"] == 0 and summary["after_found"] == summary["targets"]
         and summary["new_rules"] >= len(TRAIN_NUMBERS) and summary["rules_saved"]

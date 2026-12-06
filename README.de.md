@@ -13,6 +13,8 @@
 - **Physisch offline (`0 Netzwerk-DLLs`):** `PrivateShot.exe` bindet weder `ws2_32.dll`, `wininet.dll` noch `winhttp.dll` ein. Selbst bei aktiver Windows-Firewall-Ausgangssperre arbeitet das Programm vollständig fehlerfrei (automatisch in jedem CI-Lauf geprüft).
 - **Keine ungeschwärzten Dateien auf der Festplatte:** Aufnahmen verbleiben ausschließlich im flüchtigen RAM und werden nach dem Export bzw. Löschen per `RtlSecureZeroMemory` bytegenau mit `0x00` überschrieben.
 - **Unveränderbare DSGVO-Reihenfolge (`Burn -> Annotate -> Crop`):** Beim Speichern oder Kopieren brennen zuerst alle Datenschutz-Masken unumkehrbar in die Pixel ein — erst danach werden Pfeile, Markierungen, Texte oder Schritt-Nummern darübergelegt. Keine Annotation kann geschwärzte Daten versehentlich wieder freilegen.
+- **Ein Export-Gate für alle Exportwege (`F10`, `F11`, Speichern, Datei-Wächter):** Gelbe Prüfkästen (`▲ REVIEW`) bleiben lesbar, bis sich jemand entscheidet — deshalb fragt **jeder** Exportweg vorher nach: *Ja* schwärzt die Zweifelsfälle vorsorglich, *Nein* exportiert sie sichtbar (und die Erfolgsmeldung benennt das auch so), *Abbrechen* bricht ab. Ohne offene Prüfkästen ändert sich am Ablauf nichts.
+- **Zwischenablage ohne Historie:** `F10` legt das geschwärzte Bild nicht in der Windows-Zwischenablagen-Historie und nicht in der Cloud-Zwischenablage ab.
 - **Lokales Lernen ohne Klartext-Namen (`F5` & Wissens-Hub `F8`):** Eigene Korrekturen trainieren lokal einen 24D-Adapter; für Team-Rollouts lassen sich rein numerische **Zero-PII-Wissens-Packs** (0 Namen, 0 Hashes) direkt im Dialog `F8` exportieren und zusammenführen.
 
 ---

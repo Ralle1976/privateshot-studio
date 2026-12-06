@@ -17,6 +17,7 @@ from build_native_toolchain import (
     run_tool,
     sign_pe_sha256,
 )
+from package_portable import APP_VERSION
 
 __all__ = [
     "_redact_cmd",
@@ -119,6 +120,17 @@ def build_all(root: Path) -> dict:
         env,
         root,
     )
+    # Export privacy policy: which regions may reach the exported pixels (pure, no Win32)
+    run_tool(
+        [
+            cl, "/nologo", "/c", "/O2", "/EHsc", "/std:c++17", "/D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS", "/MT", "/W3", "/utf-8",
+            f"/I{native_dir}",
+            f"/Fo{build_dir / 'export_policy.obj'}",
+            str(native_dir / "export_policy.cpp"),
+        ],
+        env,
+        root,
+    )
     run_tool(
         [
             lib_exe, "/nologo",
@@ -126,6 +138,7 @@ def build_all(root: Path) -> dict:
             str(build_dir / "privateshot_inference.obj"),
             str(build_dir / "name_list.obj"),
             str(build_dir / "ip_detect.obj"),
+            str(build_dir / "export_policy.obj"),
         ],
         env,
         root,
@@ -174,7 +187,7 @@ def build_all(root: Path) -> dict:
     # v2/v3 Pro & Studio workflow modules: redaction/annotation/geometry/export logic
     # plus the Win32 clipboard/PNG hand-off and offline self-tests.
     v2_objs = []
-    for stem in ("redaction_ops", "annotation_ops", "studio_ui", "dialogs_ui", "monitor_geometry", "quick_export", "v2_ui", "v2_selftest"):
+    for stem in ("redaction_ops", "export_policy_selftest", "ink_growth_selftest", "annotation_ops", "studio_ui", "dialogs_ui", "monitor_geometry", "quick_export", "v2_ui", "v2_selftest"):
         obj = build_dir / f"{stem}.obj"
         run_tool(
             [
@@ -276,6 +289,8 @@ def build_all(root: Path) -> dict:
     run_tool([str(exe_path), "--test-diag-pipe"], env, build_dir)
     run_tool([str(exe_path), "--test-v2-workflow"], env, build_dir)
     run_tool([str(exe_path), "--test-v3-annotations"], env, build_dir)
+    run_tool([str(exe_path), "--test-export-policy"], env, build_dir)
+    run_tool([str(exe_path), "--test-ink-growth"], env, build_dir)
 
     for src_f, dst_f in [
         (exe_path, root / "PrivateShot.exe"),
@@ -304,16 +319,16 @@ def build_all(root: Path) -> dict:
                 if not prev_f.exists():
                     dst_f.rename(prev_f)
                     shutil.copy2(src_f, dst_f)
-                    print(f"[INFO] Moved running {dst_f.name} aside to {prev_f.name} and installed v2.0.0.")
+                    print(f"[INFO] Moved running {dst_f.name} aside to {prev_f.name} and installed v{APP_VERSION}.")
                     continue
             except OSError:
                 pass
             if dst_f.name.lower() == "privateshot.exe":
-                staged = root / "PrivateShot_v2.0.0.exe"
+                staged = root / f"PrivateShot_v{APP_VERSION}.exe"
                 shutil.copy2(src_f, staged)
                 print(
                     "[WARN] Root PrivateShot.exe is currently open/locked; "
-                    f"build/PrivateShot.exe, PrivateShot-Setup.exe, and {staged.name} are updated to v2.0.0."
+                    f"build/PrivateShot.exe, PrivateShot-Setup.exe, and {staged.name} are updated to v{APP_VERSION}."
                 )
             else:
                 print(f"[WARN] {dst_f.name} is currently locked; build/{src_f.name} was updated.")

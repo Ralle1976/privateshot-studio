@@ -19,7 +19,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import lfm_number_deepscan_suite as ln  # noqa: E402
+import lfm_number_deepscan_suite as ln
 
 MAX_APPLIED_SCAN_S = 30.0
 

@@ -13,8 +13,29 @@ from xml.sax.saxutils import escape
 from openpyxl import Workbook
 
 from .daten import (
-    ADRESSE, ANJA, BIRTE, CLAUDIA, EMAIL, FIRMEN, GEBURT, IBAN, KENAN, NAME, PERSONEN, PETRA, SEGOE14, SEGOE14B, STEUER_ID,
-    TELEFON, TOMASZ, VORNAME, YUSUF, Blatt, Erwartungen, gruppen, steuer_gruppen,
+    ADRESSE,
+    ANJA,
+    BIRTE,
+    CLAUDIA,
+    EMAIL,
+    FIRMEN,
+    GEBURT,
+    IBAN,
+    KENAN,
+    NAME,
+    PERSONEN,
+    PETRA,
+    SEGOE14,
+    SEGOE14B,
+    STEUER_ID,
+    TELEFON,
+    TOMASZ,
+    VORNAME,
+    YUSUF,
+    Blatt,
+    Erwartungen,
+    gruppen,
+    steuer_gruppen,
 )
 from .gdi import text_zeichnen
 

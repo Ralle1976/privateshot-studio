@@ -9,7 +9,28 @@ import fitz
 import numpy as np
 from PIL import Image, ImageFilter
 
-from .daten import ADRESSE, ANJA, BIRTE, EMAIL, FIRMEN, FIRMENADRESSE, FONTS, GEBURT, IBAN, MAX, NAME, PERSONEN, PETRA, STEUER_ID, TELEFON, TOMASZ, YUSUF, Erwartungen, gruppen, steuer_gruppen
+from .daten import (
+    ADRESSE,
+    ANJA,
+    BIRTE,
+    EMAIL,
+    FIRMEN,
+    FIRMENADRESSE,
+    FONTS,
+    GEBURT,
+    IBAN,
+    MAX,
+    NAME,
+    PERSONEN,
+    PETRA,
+    STEUER_ID,
+    TELEFON,
+    TOMASZ,
+    YUSUF,
+    Erwartungen,
+    gruppen,
+    steuer_gruppen,
+)
 
 ZEILE = (0.7, 0.73, 0.78)
 
@@ -277,7 +298,7 @@ def foto_brief(erw: Erwartungen, ordner: Path, datei: str) -> None:
     foto = Image.new("RGB", (1800, 1350), (78, 62, 50))
     foto.paste(papier, (480, 80))
     arr = np.asarray(foto).astype(np.float32)
-    yy, xx = np.mgrid[0:1350, 0:1800]
+    _, xx = np.mgrid[0:1350, 0:1800]
     arr *= (1.14 - 0.30 * xx / 1800)[..., None]
     arr[..., 2] *= 0.96
     arr += np.random.default_rng(11).normal(0, 5, arr.shape)

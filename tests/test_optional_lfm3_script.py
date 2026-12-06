@@ -5,7 +5,10 @@ from __future__ import annotations
 import os
 import re
 import subprocess
+import sys
 from pathlib import Path
+
+import pytest
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SCRIPT_PATH = REPO_ROOT / "scripts" / "fetch_optional_lfm3.ps1"
@@ -42,6 +45,8 @@ def test_optional_lfm3_script_exists_and_pins_all_sha256_digests() -> None:
     assert len(hashes) == 7
 
 
+@pytest.mark.skipif(sys.platform != "win32",
+                    reason="parses the install script with the Windows PowerShell helper")
 def test_optional_lfm3_script_parses_cleanly_and_verify_only_fails_on_empty_dir(tmp_path: Path) -> None:
     ps_exe, ps_env = _win_ps_cmd()
     empty_dir = tmp_path / "missing_lfm3"

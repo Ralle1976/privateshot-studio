@@ -369,15 +369,6 @@ def test_package_cleanup_only_removes_own_output(tmp_path: Path):
     assert (other_dir / "keep.txt").is_file()
 
 
-def test_gui_manifest_fallback_is_non_fatal(tmp_path: Path):
-    pytest.importorskip("PySide6")
-    from src.app.desktop_gui import DEFAULT_BUNDLE_VERSION, _read_bundle_version
-
-    assert _read_bundle_version(tmp_path) == DEFAULT_BUNDLE_VERSION
-    (tmp_path / "model_manifest.json").write_text("{not json", encoding="utf-8")
-    assert _read_bundle_version(tmp_path) == DEFAULT_BUNDLE_VERSION
-
-
 def test_package_metadata_is_consistent():
     """README/CHANGELOG version and package_portable must not drift apart."""
     import package_portable

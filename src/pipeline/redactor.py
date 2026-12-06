@@ -13,6 +13,7 @@ import numpy as np
 import psutil
 from PIL import Image, ImageDraw
 
+from src.pipeline.export_policy import promote_open_doubts_to_redact
 from src.pipeline.memory_guard import SecurePixelBuffer, capture_screen_to_ram
 from src.pipeline.ocr_engine import OCRToken, Stage1LayoutOCREngine
 from src.pipeline.pii_classifier import GLiNERLayoutPIIClassifier, RedactionRegion
@@ -62,7 +63,13 @@ def sanitize_output_path(output_path: os.PathLike | str) -> Path:
         raise ValueError("Output path must not be empty.")
 
     path = Path(raw)
-    if path.is_dir():
+    try:
+        is_dir = path.is_dir()
+    except OSError:
+        # A name the OS cannot even stat (ENAMETOOLONG on POSIX) is rewritten below; on
+        # Windows the probe for an over-long name simply returns False instead of raising.
+        is_dir = False
+    if is_dir:
         raise IsADirectoryError(f"Output path is a directory: {path}")
 
     name = _ILLEGAL_FILENAME_CHARS.sub("_", path.name)
@@ -111,6 +118,7 @@ class RedactionPipeline:
         self,
         sec_buf: SecurePixelBuffer,
         precomputed_tokens: Optional[List[OCRToken]] = None,
+        enable_ip_address: bool = False,
     ) -> PipelineResult:
         t0 = time.perf_counter()
         if precomputed_tokens is None:
@@ -118,7 +126,7 @@ class RedactionPipeline:
         else:
             tokens = precomputed_tokens
         t1 = time.perf_counter()
-        regions = self.classifier.classify(tokens)
+        regions = self.classifier.classify(tokens, enable_ip_address=enable_ip_address)
         t2 = time.perf_counter()
 
         rss_mb = psutil.Process(os.getpid()).memory_info().rss / (1024 * 1024)
@@ -163,14 +171,22 @@ class RedactionPipeline:
         regions: List[RedactionRegion],
         output_path: Path,
         padding: int = 4,
+        promote_doubts: bool = False,
     ) -> SaveReceipt:
         """Burn solid #000000 redactions, save ONLY the redacted PNG, zero raw RAM buffer.
+
+        `promote_doubts` resolves the open yellow REVIEW boxes the way the native
+        engine does when the user answers the export question with "yes": every
+        REVIEW region becomes a REDACT region before the burn. Without it the
+        pixels of an undecided doubt stay readable in the written file.
 
         The raw pixel buffer is zeroized even when saving fails: an exception must never
         leave unredacted screenshot pixels resident in the process.
         """
         out_path = sanitize_output_path(output_path)
         pad = max(0, int(padding))
+        if promote_doubts:
+            promote_open_doubts_to_redact(regions)
 
         rgba = sec_buf.as_numpy()
         h, w = rgba.shape[0], rgba.shape[1]

@@ -1,9 +1,9 @@
 [tool.ruff]
 line-length = 120
 target-version = "py311"
-# `benchmarks/` is a calibrated measurement harness whose scripts are compared across
-# releases; stylistic churn there would make benchmark diffs harder to audit.
-extend-exclude = [".venv", "build", "models", "benchmarks"]
+# The benchmark harness is linted too (explicit `ruff check benchmarks` runs and
+# `ruff check .` must agree); per-file-ignores keep its bootstrap idioms lint-clean.
+extend-exclude = [".venv", "build", "models"]
 
 [tool.ruff.lint]
 # Bug-focussed set (pyflakes + bugbear + imports + comprehension hygiene). Annotation
@@ -36,7 +36,7 @@ ignore = [
 
 [tool.mypy]
 python_version = "3.12"
-files = ["src/pipeline", "src/models/features.py", "src/models/onnx_proto.py"]
+files = ["src/pipeline", "src/models/features.py", "src/models/onnx_proto.py", "src/models/ocr_export.py", "src/models/gliner_export.py"]
 ignore_missing_imports = true
 warn_unused_ignores = true
 warn_redundant_casts = true
