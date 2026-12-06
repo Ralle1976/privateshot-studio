@@ -18,6 +18,14 @@ if str(ROOT) not in sys.path:
 if str(ROOT / "benchmarks") not in sys.path:
     sys.path.insert(0, str(ROOT / "benchmarks"))
 
+from app_capture_detector_axis import (
+    ENTFERNT,
+    LECK,
+    UNLESBAR,
+    ZWEIFEL,
+    classifier_fuer,
+    detektor_achse,
+)
 from app_capture_leak_suite import (
     SZENEN,
     erwartete_normen,
@@ -115,3 +123,66 @@ def test_readback_normalization_matches(engine, tmp_path: Path):
     assert tokens, "OCR ohne Tokens"
     worte = lesbare_worte(tokens, normen)
     assert all(norm(w) in normen for w in worte)
+
+
+# --------------------------------------------------------------------------- detector axis
+
+def _detektor_achse(name: str, tmp_path: Path, engine) -> dict:
+    """Render a scene and run the real detector over it."""
+    erw = Erwartungen()
+    SZENEN[name](erw, tmp_path, name)
+    return detektor_achse(
+        erw.dateien[name], erw.bleibt_lesbar[name], tmp_path / name,
+        engine, classifier_fuer(MODELS), tmp_path, name,
+    )
+
+
+def test_detector_axis_states_every_ground_truth_item(engine, tmp_path: Path):
+    """Every expected item gets a state - none is silently dropped."""
+    bericht = _detektor_achse("S16_IDE_Terminal_Build.png", tmp_path, engine)
+    zustände = {b["zustand"] for b in bericht["befunde"]}
+    assert len(bericht["befunde"]) == 3, bericht
+    assert zustände <= {ENTFERNT, LECK, ZWEIFEL, UNLESBAR}, bericht
+    assert bericht["ram_genullt"] is True
+
+
+def test_detector_axis_removes_the_readable_pii(engine, tmp_path: Path):
+    """The name and the mailbox of the terminal scene must be gone from the file."""
+    bericht = _detektor_achse("S16_IDE_Terminal_Build.png", tmp_path, engine)
+    entfernt = {b["text"] for b in bericht["befunde"] if b["zustand"] == ENTFERNT}
+    assert "Maximilian von Bergmann" in entfernt, bericht
+    assert "petra.nowak@beispielhandel.example" in entfernt, bericht
+    assert not bericht["fehlalarme"], bericht
+
+
+def test_detector_axis_does_not_pass_vacuously(engine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """A detector that claims nothing must fail the scene, not pass it."""
+    class _Stumm:
+        def classify(self, tokens, enable_ip_address: bool = False):
+            return []
+
+    monkeypatch.setattr(sys.modules[__name__], "classifier_fuer", lambda _modelle: _Stumm())
+    bericht = _detektor_achse("S16_IDE_Terminal_Build.png", tmp_path, engine)
+    assert bericht["status"] == "FAIL", bericht
+    assert bericht["regionen"] == 0
+    assert any(b["zustand"] == LECK for b in bericht["befunde"]), bericht
+
+
+def test_detector_axis_reports_a_surviving_item_as_leak(engine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Without the burn the item survives - the axis has to call that a leak."""
+    from src.pipeline.redactor import RedactionPipeline
+
+    original = RedactionPipeline.commit_and_save_redacted_png
+
+    def _ohne_brand(sec_buf, regions, output_path, padding: int = 4, promote_doubts: bool = False):
+        # Write the untouched pixels instead of the burned ones.
+        save = original.__func__ if hasattr(original, "__func__") else original
+        return save(sec_buf, [], output_path, padding, promote_doubts)
+
+    monkeypatch.setattr(
+        "app_capture_detector_axis.RedactionPipeline.commit_and_save_redacted_png",
+        staticmethod(_ohne_brand),
+    )
+    bericht = _detektor_achse("S16_IDE_Terminal_Build.png", tmp_path, engine)
+    assert bericht["status"] == "FAIL", bericht
+    assert any(b["zustand"] == LECK for b in bericht["befunde"]), bericht

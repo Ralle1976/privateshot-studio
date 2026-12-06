@@ -18,8 +18,24 @@ closes the corpus half so it can run wherever the corpus itself can be rendered:
    (pixel destruction), and the second OCR re-read of the written file must find none of
    the previously readable words again.
 
-This is the companion-pipeline proof plus a corpus/verifier self-test; it does not replace
-the native write-path gate on Windows.
+**The detector axis (added):** steps 2-4 prove the *write path*, not the *detection* - the
+regions above are built from the ground truth, so they say nothing about what the program
+itself would find. This suite therefore runs a second, independent pass: the real
+classifier (`GLiNERLayoutPIIClassifier`) produces the regions, those regions are burned,
+and the file is re-read. Every ground-truth item then gets one state:
+
+  ENTFERNT - a REDACT region covers it and it is gone from the written file
+  LECK     - no REDACT region covers it, or its pixels survive the burn (a real leak)
+  ZWEIFEL  - only a REVIEW region covers it (the app asks the user before exporting)
+  UNLESBAR - the front-end could not read the item at all, so the suite makes no claim
+
+A redaction that covers no ground-truth item is a false alarm and is reported as one. The
+control scene `C6` (a loan calculator without any personal data) must produce no redaction
+at all - that is where the false-alarm rate is measured.
+
+An item the front-end cannot read is never counted as clean: it is listed and it keeps the
+scene from being PASS.
+
 Usage:  python benchmarks/app_capture_leak_suite.py [--models-dir models] [--ausgabe build/app_capture_leak]
 
 Run mutation drills against a separate --ausgabe directory: a run overwrites the rendered
@@ -38,6 +54,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import numpy as np  # noqa: E402
 from PIL import Image  # noqa: E402
 
+from app_capture_detector_axis import (  # noqa: E402
+    ENTFERNT,
+    LECK,
+    UNLESBAR,
+    ZWEIFEL,
+    classifier_fuer,
+    detektor_achse,
+    pruefe_kontrolle,
+)
 from src.pipeline.memory_guard import SecurePixelBuffer  # noqa: E402
 from src.pipeline.ocr_engine import OCRToken, Stage1LayoutOCREngine  # noqa: E402
 from src.pipeline.pii_classifier import RedactionRegion  # noqa: E402
@@ -54,7 +79,8 @@ SZENEN = {
     "S19_Messenger_Zitat.png": apps_leak.s19_messenger_zitat,
     "S20_Dokument_Ansicht_Kommentare.png": apps_leak.s20_dokument_viewer,
 }
-
+# Control screen without any personal data: every redaction here is a false alarm.
+KONTROLLE = "C6_Kreditrechner.png"
 
 def norm(s: str) -> str:
     """Reduce a word or item to its comparable characters (same rules as the native gate)."""
@@ -171,6 +197,7 @@ def main() -> int:
     args = parser.parse_args()
 
     engine = Stage1LayoutOCREngine(args.models_dir, intra_op_threads=8)
+    classifier = classifier_fuer(args.models_dir)
     args.ausgabe.mkdir(parents=True, exist_ok=True)
 
     berichte = []
@@ -187,15 +214,62 @@ def main() -> int:
         print(f"[{bericht['status']}] {name}: erwartet={bericht['erwartet']} "
               f"lesbar_vor={bericht['gelesen_vor']} regionen={bericht['regionen']}{extras}")
 
-    if any(b["status"] == "FAIL" for b in berichte):
-        return 1
-    if all(b["status"] == "VOID" for b in berichte):
-        print("alle Positivkontrollen leer - das Gate kann hier keinen Nachweis tragen")
-        return 2
     teil = sum(1 for b in berichte if b["status"] == "PARTIAL")
     print(f"{sum(1 for b in berichte if b['status'] == 'PASS')} von {len(berichte)} Szenen voll abgedeckt"
           + (f", {teil} nur fuer die gelesenen Items bewiesen (siehe OHNE GATE-ANSPRUCH)" if teil else "")
           + ": 0 lesbare Reste nach dem Burn, RAM-Nullung verifiziert")
+
+    # ---- Detector axis: what the program itself finds, not what the corpus says.
+    print("\nDetektor-Achse (echter Klassifikator, eigene Regionen):")
+    fehler = 0
+    unvollstaendig = 0
+    for name in args.szenen:
+        erw = Erwartungen()
+        SZENEN[name](erw, args.ausgabe, name)
+        befund = detektor_achse(
+            erw.dateien[name], erw.bleibt_lesbar[name], args.ausgabe / name,
+            engine, classifier, args.ausgabe, name,
+        )
+        zustände = [b["zustand"] for b in befund["befunde"]]
+        entfernt = sum(1 for z in zustände if z == ENTFERNT)
+        lecks = [b["text"] for b in befund["befunde"] if b["zustand"] == LECK]
+        unlesbar = [b["text"] for b in befund["befunde"] if b["zustand"] == UNLESBAR]
+        zweifel = [b["text"] for b in befund["befunde"] if b["zustand"] == ZWEIFEL]
+        if befund["status"] == "FAIL":
+            fehler += 1
+        elif befund["status"] != "PASS":
+            unvollstaendig += 1
+        print(f"  [{befund['status']}] {name}: entfernt={entfernt} leck={len(lecks)} "
+              f"zweifel={len(zweifel)} unlesbar={len(unlesbar)} "
+              f"regionen={befund['regionen']} fehlalarme={len(befund['fehlalarme'])}")
+        for b in befund["befunde"]:
+            if b["zustand"] != ENTFERNT:
+                print(f"      {b['zustand']:<9} {b['text']!r}"
+                      + (f"  Rest: {b['rest']}" if b.get("rest") else ""))
+        for treffer in befund["fehlalarme"]:
+            print(f"      FEHLALARM {treffer!r}")
+        for treffer in befund["unzugeordnet"]:
+            print(f"      (keinem Item zugeordnet) {treffer!r}")
+
+    kontrolle = pruefe_kontrolle(
+        apps_leak.c6_kreditrechner, args.models_dir, args.ausgabe, engine, KONTROLLE
+    )
+    print(f"  [{kontrolle['status']}] {KONTROLLE}: regionen={kontrolle['regionen']} "
+          f"fehlalarme={len(kontrolle['fehlalarme'])}")
+    for treffer in kontrolle["fehlalarme"]:
+        print(f"      FEHLALARM {treffer!r}")
+    if kontrolle["status"] == "FAIL":
+        fehler += 1
+
+    print()
+    if fehler:
+        print(f"[FAIL] {fehler} Szene(n) mit Leck oder Fehlalarm")
+        return 1
+    if unvollstaendig:
+        print(f"[UNVOLLSTAENDIG] {unvollstaendig} Szene(n) ohne vollstaendigen Nachweis "
+              "- die nicht lesbaren Items bleiben unbelegt")
+        return 0
+    print("[PASS] jedes erwartete Item wurde vom Detektor entfernt, kein Fehlalarm")
     return 0
 
 

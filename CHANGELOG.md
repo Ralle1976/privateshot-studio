@@ -7,6 +7,39 @@ All notable changes and development milestones for **PrivateShot** are documente
 
 ---
 
+## [Unreleased] — Detektor-Achse im App-Capture-Gate, Referenz-Parität zur nativen Engine & gemessene Lecks
+
+### Das Lecktest-Gate prüft jetzt den Detector, nicht nur den Schreibpfad (`benchmarks/app_capture_detector_axis.py`)
+- **Verifizierter Befund: das bisherige Gate sagte nichts über die Erkennung.** `benchmarks/app_capture_leak_suite.py` baute seine Schwärzregionen aus dem **Erwartungssatz** (`data_type="CORPUS_EXPECTED"`) und bewies damit nur, dass der Schreibpfad vernichtet, was ihm vorgegeben wird. Der reale Klassifikator lief nie. Das Gate hätte eine Engine gelobt, die nichts findet.
+- **Neue Detektor-Achse**: der echte Klassifikator (`GLiNERLayoutPIIClassifier`) erzeugt die Regionen, diese werden über den echten Schreibpfad gebrannt, die geschriebene Datei wird zurückgelesen. Jedes erwartete Item bekommt genau einen Zustand: `ENTFERNT` (Region deckt es, im File ist es nicht mehr lesbar), `LECK` (keine Region oder die Pixel überleben), `ZWEIFEL` (nur eine `REVIEW`-Region — die App fragt den Nutzer) oder `UNLESBAR` (das Frontend las das Item gar nicht, also **kein Anspruch**).
+- **Ein nicht lesbares Item zählt nie als sauber**: es wird gelistet und verhindert `PASS`.
+- **Fehlalarme come from the corpus**: das Korpus erklärt jetzt selbst, was lesbar bleiben muss (`Erwartungen.add_bleibt_lesbar`, in `S16` die drei IP-Adressen). Nur eine Schwärzung, die eine solche Zeichenfolge trifft, ist ein Fehlalarm. Die Kontrollszene `C6` (Kreditrechner ohne Personendaten) muss **gar keine** Schwärzung erzeugen.
+- **Kein vakuumgrüner Lauf**: eine Szene mit lesbaren Items und null Regionen ist `FAIL`, nicht `PASS`.
+- **Nachweis**: `tests/test_app_capture_leak_suite.py` (5 neue Tests, darunter zwei Mutanten — ein Detektor ohne Regionen und ein Brand, der ausbleibt, müssen beide `FAIL` ergeben). Der Lauf steht als eigener Block im Suite-Output, damit Schreibpfad-Nachweis und Erkennungs-Nachweis nebeneinander stehen und nicht verwechselt werden.
+
+### Die Referenz-Pipeline entscheidet jetzt wie die ausgelieferte Engine (`src/pipeline/ui_vocabulary.py`, `scripts/gen_ui_vocabulary.py`)
+- **Verifizierte Paritätslücke: die native Engine besitzt 838 UI-Stoppwörter, die Referenz 243 — und die Referenz hatte *keine* deutschen.** „Bearbeiten Ansicht“, „Kasse“, „Dauerauftrag“ waren in der Referenz Personennamen. Die native Liste ist jetzt die Quelle der Wahrheit: `scripts/gen_ui_vocabulary.py` erzeugt `src/pipeline/ui_vocabulary.py` daraus, `--check` schlägt fehl, sobald die beiden auseinanderlaufen.
+- **Die Liste ist eine Vereinigung, kein Ersatz**: die 92 Wörter, die die Referenz zusätzlich ausschloss (u. a. `eur`, `user`, `row`), bleiben erhalten. Ohne das hätte der Port neue Fehlalarme erzeugt (zwei `EUR EUR`-Paare in `S17`).
+- **Deutsche Faltung** (`fold_german`, Spiegel von `NormalizeUtf8German`): ä→ae, ö→oe, ü→ue, ß→ss, ı→i, ł→l, ś→s … Die native Wortliste ist ASCII-transliteriert geschrieben — ohne Faltung hätte der Port **nichts** bewirkt.
+- **Namenspartikel** („Maximilian **von** Bergmann“): die native Engine spannt Vor- und Nachname über das Partikel; die Referenz kannte nur Einzelwörter und hat den Namen deshalb **nicht** erkannt. Die Partikel wirken nur *innerhalb* einer Namenskette, und nur in Kleinschreibung — sonst entstünde genau das Fehlalarm-Muster, das die Kette verhindern soll.
+- **Software-Bezeichner** (`IsCamelCaseIdentifier`, Port der nativen Regel): „MuAerKasse“, „DauerauRrag“, „BiAe“ sind keine Personennamen. Die Prüfung ist zeichenadjacent, damit „Anna-Lena“ und „O'Brien“ Namen bleiben.
+- **Nachweis**: `tests/test_ui_vocabulary_parity.py` — Generator-Sync, `native ⊆ wirksam`, keine Kollision mit einem Personennamen des Korpus, Faltungstabelle, Camel-Case-Regel, Partikelregel.
+
+### Zwei echte Lecks und zwei Fehlalarme gefunden und behoben bzw. benannt
+- **Verifizierter Funktions-Fix: ein IBAN-Kopf blieb ungeschwärzt.** Der Erkenner las „DE71 8765 4321 1000 0000 003“ als „DE71 **87654321** 1000 0000 003“. Die Gruppierungsregel brach bei einer Gruppe über 4 Zeichen ab, das IBAN wurde nicht erkannt, und die Telefonregel griff auf den Zahlenreste. `join_spaced_iban` zerlegt jetzt eine verschmolzene Gruppe zurück in ihre 4-Zeichen-Teile; die Mod-97-Prüfung entscheidet, ob die Zusammenführung gilt. `DE71` ist damit mitgeschwärzt.
+- **Verifizierter Funktions-Fix: eine Rechnungsnummer war eine Telefonnummer.** „2026-0777“ erfüllte die Telefonform. Referenznummern (`Jahre` + `-` + Kurzzahl) sind jetzt ausgeschlossen.
+- **Die IP-Ebene ist jetzt wie in der nativen Engine opt-in.** Die Referenz meldete IP-Adressen unbedingt, die native Engine nur bei aktivierter Ebene — ein Build-Log voller `1.2.3.4` war in der Referenz ein Fund und in der Engine nicht. Der Korpus nennt die drei Adressen in `S16` jetzt ausdrücklich als „muss lesbar bleiben“.
+- **Das Zweifelsfall-Gate ist auch in der Referenz verdrahtet** (`commit_and_save_redacted_png(..., promote_doubts=True)`): offene gelbe Prüfkästen werden vor dem Brand zu `REDACT` hochgestuft, wie es die native Engine nach der Nutzerantwort tut. Die Referenz kannte das Modul `src/pipeline/export_policy.py`, hat es aber nie benutzt.
+- **Mehrteilige E-Mail-Adressen** (`local @ domain` mit `@` als eigenem Token): Port der nativen Reparatur.
+
+### Was der Lauf misst — und was nicht (ehrliche Reichweite)
+- **Gemessen auf dem Linux-Fallback-Rendering** (metrisch ähnliche Open-Fonts statt GDI/ClearType) mit dem **Python-ONNX-Frontend** als Texterkennung. Das ist die *Referenz*-Implementierung; das ausgelieferte Produkt ist `PrivateShot.exe` mit `Windows.Media.Ocr`, `DistilBERT NER` und einem umfangreichen nativen Regelwerk.
+- **Ergebnis der Detektor-Achse**: 10 Items entfernt, **9 Items lecken** (ein lesbarer Namens- oder Telefonrest blieb stehen), 12 Items vom Frontend gar nicht lesbar (kein Anspruch), **2 Fehlalarme** auf der Kontrollszene `C6` („Rate Zinsanteil“, „Sollzinssatz“ — vom Erkennner zerstört gelesene deutsche Wörter).
+- **Die 9 Lecks sind kein Regel-, sondern ein Erkennungsproblem**: das Frontend las „Tomasz Wiśniewski“ als „`ma=` + „Wi4niewski“ und „Yusuf Demir“ als „&suf“ + „Demir“. Was nicht gelesen wurde, kann keine Regel finden. Der native Lauf mit `Windows.Media.Ocr` ist die maßgebliche Messung.
+- **Der visuelle Nachweis** (`benchmarks/app_capture_visual_proof.py`) legt je Szene drei Bilder ab: Original, Prüf-Overlay (rot = `REDACT`, gelb = `REVIEW`) und die geschriebene Datei. Im Bild der Szene `S18` bleiben „Tomasz Wiśniewski“, „Yusuf Demir“ und „Anja Schröder“ sichtbar, während Fenstertitel und Menüwort geschwärzt werden — beide Fehlrichtungen sind damit bildlich belegt.
+
+---
+
 ## [Unreleased] — Lecktest auf den echten Schreibpfad, Release-Identität, Export-Gate, Tinte-Wachstum, App-Capture-Korpus & Altlasten-Abbau
 
 ### Der veröffentlichte Tag trägt die Datenschutz-Fixes nicht (`scripts/release_checks.py`, `scripts/release_readiness.py`, `docs/RELEASE-CHECKLIST.md`)

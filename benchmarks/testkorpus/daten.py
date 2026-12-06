@@ -142,6 +142,7 @@ class Erwartungen:
 
     def __init__(self) -> None:
         self.dateien: dict[str, list[dict]] = defaultdict(list)
+        self.bleibt_lesbar: dict[str, list[dict]] = defaultdict(list)
 
     def add(self, datei: str, typ: str, text: str, hinweis: str = "", wird_gelesen: bool = True) -> None:
         eintrag = {"typ": typ, "text": text}
@@ -150,6 +151,17 @@ class Erwartungen:
         if not wird_gelesen:
             eintrag["wird_nicht_gelesen"] = True  # in a zip attachment, an Office file, a web page ...
         self.dateien[datei].append(eintrag)
+
+    def add_bleibt_lesbar(self, datei: str, text: str, hinweis: str = "") -> None:
+        """Register a string that must survive the redaction untouched.
+
+        These are the false-alarm controls: a redaction that covers one of them is a
+        wrong redaction, not a found piece of personal data.
+        """
+        eintrag = {"text": text}
+        if hinweis:
+            eintrag["hinweis"] = hinweis
+        self.bleibt_lesbar[datei].append(eintrag)
 
 
 class Blatt:

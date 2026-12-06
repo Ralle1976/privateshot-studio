@@ -48,6 +48,8 @@ def s16_ide_terminal(erw: Erwartungen, ordner: Path, datei: str) -> None:
         if eintrag:
             erw.add(datei, eintrag[0], eintrag[1])
         y += 42
+    for ip in ("1.2.3.4", "127.0.0.1", "192.0.2.17"):
+        erw.add_bleibt_lesbar(datei, ip, "IP-Ebene ist opt-in; die Adresse muss lesbar bleiben")
     speichern(b, ordner / datei)
 
 
