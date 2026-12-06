@@ -7,8 +7,10 @@ closes the corpus half so it can run wherever the corpus itself can be rendered:
 1. Render each real-app capture scene (terminal, banking portal, cloud share, messenger quote,
    document viewer) with 100% invented data from `testkorpus/apps_leak.py`.
 2. Positive control: read the pre-redaction image with the ONNX front-end
-   (`Stage1LayoutOCREngine`). Only items this front-end can actually read enter the gate;
-   a scene where it reads nothing is reported as void instead of clean.
+   (`Stage1LayoutOCREngine`) per expected item. Only items this front-end demonstrably
+   reads enter the gate; a scene where it reads nothing is reported as void instead of
+   clean, and a scene where some items stay unread is reported as partial - it carries
+   proof for exactly the read items, never for the unread ones.
 3. Burn: every readable expected item is turned into a REDACT region and pushed through the
    real Python companion write path (`RedactionPipeline.commit_and_save_redacted_png` -
    solid blackout burn plus verified RAM zeroization of the raw buffer).
@@ -19,6 +21,9 @@ closes the corpus half so it can run wherever the corpus itself can be rendered:
 This is the companion-pipeline proof plus a corpus/verifier self-test; it does not replace
 the native write-path gate on Windows.
 Usage:  python benchmarks/app_capture_leak_suite.py [--models-dir models] [--ausgabe build/app_capture_leak]
+
+Run mutation drills against a separate --ausgabe directory: a run overwrites the rendered
+scenes and the redacted_*.png evidence files in the chosen output directory.
 """
 from __future__ import annotations
 
@@ -56,16 +61,19 @@ def norm(s: str) -> str:
     return re.sub(r"\W+", "", str(s)).lower()
 
 
+def item_normen(eintrag: dict) -> set[str]:
+    """Normalized forms of one expected item: the whole item plus each word of it."""
+    text = str(eintrag["text"])
+    normen = {norm(text)} | {norm(wort) for wort in text.split() if len(wort) >= MIN_WORT}
+    normen.discard("")
+    return normen
+
+
 def erwartete_normen(eintraege: list[dict]) -> set[str]:
     """Normalized forms of every expected item: the whole item plus each word of it."""
     normen: set[str] = set()
     for eintrag in eintraege:
-        text = str(eintrag["text"])
-        normen.add(norm(text))
-        for wort in text.split():
-            if len(wort) >= MIN_WORT:
-                normen.add(norm(wort))
-    normen.discard("")
+        normen |= item_normen(eintrag)
     return normen
 
 
@@ -109,32 +117,48 @@ def regionen_schwarz(png: Path, regionen: list[RedactionRegion]) -> list[int]:
 
 def pruefe_szene(name: str, funktion, modelle: Path, arbeits: Path,
                  engine: Stage1LayoutOCREngine) -> dict:
-    """Render, positive control, burn through the companion write path, gate. Returns one report."""
+    """Render, per-item positive control, burn through the companion write path, gate.
+
+    Only expected items the front-end demonstrably reads before the burn enter the gate.
+    Returns one report; status is PASS (all items covered), PARTIAL (proof only for the
+    read items, listed in "ungedeckt"), FAIL (survivors or non-black boxes) or VOID
+    (nothing readable at all).
+    """
     erw = Erwartungen()
     png = arbeits / name
     funktion(erw, arbeits, name)
-    normen = erwartete_normen(erw.dateien[name])
 
+    items = erw.dateien[name]
     tokens_vor = lesen(png, engine)
-    vor = lesbare_worte(tokens_vor, normen)
-    if not vor:
-        return {"szene": name, "status": "VOID", "erwartet": len(erw.dateien[name]),
-                "gelesen_vor": 0, "regionen": 0, "leaks": []}
+    gelesen_normen: set[str] = set()
+    ungedeckt: list[str] = []
+    for eintrag in items:
+        normen = item_normen(eintrag)
+        if normen & {norm(t.text) for t in tokens_vor}:
+            gelesen_normen |= normen
+        else:
+            ungedeckt.append(str(eintrag["text"]))
 
-    regionen = brenn_regionen(tokens_vor, normen)
+    if not gelesen_normen:
+        return {"szene": name, "status": "VOID", "erwartet": len(items),
+                "gelesen_vor": 0, "regionen": 0, "leaks": [], "ungedeckt": ungedeckt}
+
+    vor = lesbare_worte(tokens_vor, gelesen_normen)
+    regionen = brenn_regionen(tokens_vor, gelesen_normen)
     arr = np.asarray(Image.open(png).convert("RGBA"))
     zweiter_puffer = SecurePixelBuffer.from_rgba_array(np.array(arr, copy=True))
     ablage = arbeits / ("redacted_" + name)
     quittung = RedactionPipeline.commit_and_save_redacted_png(zweiter_puffer, regionen, ablage)
 
     tokens_nach = lesen(ablage, engine)
-    nach = lesbare_worte(tokens_nach, normen)
+    nach = lesbare_worte(tokens_nach, gelesen_normen)
     survivors = sorted({w for w in nach if norm(w) in {norm(v) for v in vor}})
     kaputt = regionen_schwarz(ablage, regionen)
+    status = "FAIL" if (survivors or kaputt) else ("PARTIAL" if ungedeckt else "PASS")
     return {
-        "szene": name, "status": "FAIL" if (survivors or kaputt) else "PASS",
-        "erwartet": len(erw.dateien[name]), "gelesen_vor": len(vor), "regionen": len(regionen),
-        "pixel_gate_fehler": kaputt, "leaks": survivors,
+        "szene": name, "status": status,
+        "erwartet": len(items), "gelesen_vor": len(vor), "regionen": len(regionen),
+        "pixel_gate_fehler": kaputt, "leaks": survivors, "ungedeckt": ungedeckt,
         "ram_genullt": quittung.raw_buffer_zeroed, "ausgabe": str(ablage.name),
     }
 
@@ -158,6 +182,8 @@ def main() -> int:
         berichte.append(bericht)
         extras = "" if not bericht.get("leaks") else f" LEAKS: {bericht['leaks']}"
         extras += "" if not bericht.get("pixel_gate_fehler") else f" PIXEL-GATE: {bericht['pixel_gate_fehler']}"
+        extras += "" if not bericht.get("ungedeckt") else \
+            f" OHNE GATE-ANSPRUCH (Frontend liest nicht): {bericht['ungedeckt']}"
         print(f"[{bericht['status']}] {name}: erwartet={bericht['erwartet']} "
               f"lesbar_vor={bericht['gelesen_vor']} regionen={bericht['regionen']}{extras}")
 
@@ -166,8 +192,10 @@ def main() -> int:
     if all(b["status"] == "VOID" for b in berichte):
         print("alle Positivkontrollen leer - das Gate kann hier keinen Nachweis tragen")
         return 2
-    print(f"{sum(1 for b in berichte if b['status'] == 'PASS')} von {len(berichte)} Szenen: "
-          "0 lesbare Reste nach dem Burn, RAM-Nullung verifiziert")
+    teil = sum(1 for b in berichte if b["status"] == "PARTIAL")
+    print(f"{sum(1 for b in berichte if b['status'] == 'PASS')} von {len(berichte)} Szenen voll abgedeckt"
+          + (f", {teil} nur fuer die gelesenen Items bewiesen (siehe OHNE GATE-ANSPRUCH)" if teil else "")
+          + ": 0 lesbare Reste nach dem Burn, RAM-Nullung verifiziert")
     return 0
 
 

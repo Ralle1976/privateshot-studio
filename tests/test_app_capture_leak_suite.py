@@ -66,13 +66,35 @@ def test_all_scenes_render_with_inventory(tmp_path: Path):
             assert normen, f"{name}: keine pruefbaren Normen"
 
 
-def test_terminal_scene_passes_gate(engine, tmp_path: Path):
+def test_terminal_scene_gate_covers_read_items(engine, tmp_path: Path):
     bericht = pruefe_szene("S16_IDE_Terminal_Build.png", SZENEN["S16_IDE_Terminal_Build.png"],
                            MODELS, tmp_path, engine)
-    assert bericht["status"] == "PASS", bericht
+    assert bericht["status"] in ("PASS", "PARTIAL"), bericht
     assert bericht["gelesen_vor"] > 0, "Positivkontrolle leer: Frontend liest die Szene nicht"
     assert bericht["ram_genullt"] is True
     assert (tmp_path / bericht["ausgabe"]).is_file()
+    if bericht["status"] == "PARTIAL":
+        assert bericht["ungedeckt"], "PARTIAL ohne Liste ungelesener Items"
+
+
+def test_gate_marks_partially_read_scenes_as_partial(engine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    from src.pipeline.ocr_engine import OCRToken
+
+    name_token = OCRToken(token_id=0, text="Maximilian", x=205, y=484, w=83, h=11,
+                          confidence=1.0, line_id=0, block_id=0)
+    lese_aufrufe = {"n": 0}
+
+    def _lesen(png, _engine):
+        lese_aufrufe["n"] += 1
+        return [name_token] if lese_aufrufe["n"] == 1 else []
+
+    monkeypatch.setattr(sys.modules["app_capture_leak_suite"], "lesen", _lesen)
+    bericht = pruefe_szene("S16_IDE_Terminal_Build.png", SZENEN["S16_IDE_Terminal_Build.png"],
+                           MODELS, tmp_path, engine)
+    assert bericht["status"] == "PARTIAL", bericht
+    assert bericht["gelesen_vor"] == 1
+    assert len(bericht["ungedeckt"]) == 2, "Mailbox und Artefakt-Schluessel bleiben ungelesen"
+    assert bericht["ram_genullt"] is True
 
 
 def test_gate_fails_without_burn(engine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
