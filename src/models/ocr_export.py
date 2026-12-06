@@ -20,8 +20,8 @@ TRAIN_FONTS = ("segoeui.ttf", "segoeuib.ttf", "arial.ttf", "arialbd.ttf", "conso
 TRAIN_SIZES = (12, 13, 14, 15, 16, 18, 20, 22)
 
 
-def _load_ui_fonts(fonts_dir: Path) -> list[ImageFont.FreeTypeFont]:
-    loaded = []
+def _load_ui_fonts(fonts_dir: Path) -> list[ImageFont.FreeTypeFont | ImageFont.ImageFont]:
+    loaded: list[ImageFont.FreeTypeFont | ImageFont.ImageFont] = []
     for fname in TRAIN_FONTS:
         fpath = fonts_dir / fname
         if fpath.is_file():
