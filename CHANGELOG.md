@@ -9,6 +9,12 @@ All notable changes and development milestones for **PrivateShot** are documente
 
 ## [Unreleased]
 
+### Die Datenschutz-Gates sind jetzt eine CI-Dauerwache (`.github/workflows/ci.yml`)
+- **Verifizierte Lücke:** der Windows-ClearType-Benchmark der ausgelieferten Engine (`benchmarks/app_capture_native_benchmark.py`) und das Korpus-Gate über Schreibpfad und Detektor-Achse (`benchmarks/app_capture_leak_suite.py`) waren Einmal-Messungen auf einem Knoten — eine Regression hätte lautlos ein Release erreichen können.
+- **Jetzt auf jedem Push:** beide Gates laufen als harte Gates im `windows-latest`-Job, direkt hinter der pytest-Suite. Erste Runner-Läufe gemessen: das native Gate entfernt jedes erwartete Item von `S17`–`S20` (Regionen 5/8/9/4 — deckungsgleich mit dem Release-Knoten), `C6` liefert 0 Regionen, das Korpus-Gate meldet 0 Lecks und 0 Fehlalarme mit den bekannten ONNX-Leselimits im dokumentierten Toleranzpfad. `UNVOLLSTAENDIG` bleibt Exit 0; ein echtes Leck oder ein Fehlalarm macht den Job rot.
+- **Diagnose ohne lokalen Windows-Knoten:** ein rotes Gate lädt Szenen-Render und Diag-JSONs als Artefakt (14 Tage) hoch; grüne Läufe laden nichts hoch.
+- **Verifizierter Portabilitäts-Fix:** der Runner leitet stdout durch cp1252 und die Korpus-Namen tragen Diakritika — der erste Lauf starb an einem `UnicodeEncodeError`, **nachdem** die Messungen bereits bestanden waren. Beide Suiten stellen stdout/stderr jetzt beim Start auf UTF-8 mit Ersatzzeichen um; eine Konsole, die ein Zeichen nicht darstellen kann, degradiert statt das Gate zu töten.
+
 ## [3.1.0] - 2026-12-06 — Detektor-Achse im App-Capture-Gate, Referenz-Parität zur nativen Engine, Windows-ClearType-Benchmark & Release-Tag-Vorbereitung
 
 > **Release-Notes-Pflicht:** Der veröffentlichte Tag `v3.0.0` zeigt auf den Initial-Release-Commit und trägt **nicht** die drei Datenschutz-Fixes (Export-Zweifelsfall-Gate, Tinte-Wachstum, opt-in IP-Schutz-Ebene). Sein Download-Link bleibt unsicher — der Release-Text dieser Version muss ihn nennen (siehe Abschnitt „Der veröffentlichte Tag trägt die Datenschutz-Fixes nicht“ weiter unten).
