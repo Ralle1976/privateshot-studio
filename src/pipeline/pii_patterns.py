@@ -17,15 +17,21 @@ from typing import List, Optional, Sequence, Tuple
 RE_NAME_WORD = re.compile(r"^[^\W\d_](?:[^\W\d_]|['’\-]){1,28}$", re.UNICODE)
 RE_INITIAL = re.compile(r"^[^\W\d_]\.?$", re.UNICODE)
 
-# area codes, slash/space/dash groups and multi-group tails.
+# area codes, slash/space/dash groups and multi-group tails. A trailing "," is
+# part of the grammar because German sentence punctuation glues to the last
+# digit group ("... unter 040 000 12 345, bitte rufen Sie ...").
 RE_PHONE = re.compile(
-    r"^(?:\+|00)?\d{0,3}[\s\-./]?(?:\(0\)[\s\-./]?)?"
-    r"(?:\(?\d{2,5}\)?[\s\-./]?)?(?:\d{2,4}[\s\-./]?){1,4}$"
+    r"^(?:\+|00)?\d{0,3}[\s\-./,]?(?:\(0\)[\s\-./,]?)?"
+    r"(?:\(?\d{2,5}\)?[\s\-./,]?)?(?:\d{2,4}[\s\-./,]?){1,4}$"
 )
 # Dates must never be swallowed by the (deliberately broad) phone grammar.
 RE_DATE_LIKE = re.compile(
     r"^(?:\d{1,2}[./\-]\d{1,2}[./\-](?:\d{2}|\d{4})|\d{4}[./\-]\d{1,2}[./\-]\d{1,2})$"
 )
+# German money ("24.205,57 EUR", "25.000,00"): thousands dots plus a decimal
+# comma is an amount shape, and the trailing-comma phone tolerance above would
+# otherwise read it as a phone number.
+RE_MONEY_LIKE = re.compile(r"^\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?$")
 # A document or invoice reference ("Rechnung 2026-0777"): a year, a dash and a short
 # number. A German dial code never starts with a plain year, so this shape is a
 # reference number and not a phone number.
@@ -188,6 +194,8 @@ def is_phone_number(text: str) -> bool:
     if RE_DATE_LIKE.match(candidate):
         return False
     if RE_REFERENCE_NUMBER.match(candidate):
+        return False
+    if RE_MONEY_LIKE.match(candidate):
         return False
     return bool(RE_PHONE.match(candidate))
 

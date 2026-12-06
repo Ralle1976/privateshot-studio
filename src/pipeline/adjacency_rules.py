@@ -10,6 +10,9 @@ from src.pipeline.name_heuristics import (
     is_name_particle,
     is_name_shape,
 )
+from src.pipeline.person_slot_rules import (
+    _promote_person_slots_after_prepositions,
+)
 
 
 def apply_adjacency_rules(
@@ -42,7 +45,13 @@ def apply_adjacency_rules(
                 for k in range(max(0, pos - 3), pos)
                 if tokens[idxs[k]].block_id == tok.block_id and (tok.x - tokens[idxs[k]].x2) <= 140
             ]
-            if any(w in {"dob", "birth", "born", "birthday"} for w in left_window):
+            # Mirror of the native label window (privateshot_inference.cpp:5475:
+            # dob|birth|born|geburtsdatum|geburtstag|geb|geboren); "birthday" stays
+            # as a reference extra so English UI labels keep working.
+            if any(
+                w in {"dob", "birth", "born", "birthday", "geburtsdatum", "geburtstag", "geb", "geboren"}
+                for w in left_window
+            ):
                 nbr_feats[i, 12] = 1.0
             if any(w in {"address", "street", "shipping", "billing", "location", "residence"} for w in left_window):
                 nbr_feats[i, 13] = 1.0
@@ -154,6 +163,8 @@ def apply_adjacency_rules(
                     reserved.update(span)
                     continue
 
+    _promote_person_slots_after_prepositions(ctx, reserved)
+
 
 def _pair_right_neighbour(ctx, i: int, right_i: int, gap_right: int) -> None:
     tokens, clean_words = ctx.tokens, ctx.clean_words
@@ -229,3 +240,9 @@ def _pair_right_neighbour(ctx, i: int, right_i: int, gap_right: int) -> None:
             meta_map[i]["forced_type"] = "FULL_NAME"
             meta_map[i]["reason"] = "Adjacent structural First Name + Last Name"
             meta_map[right_i]["reason"] = "Adjacent structural First Name + Last Name"
+
+
+
+# The native preposition trigger set (privateshot_inference.cpp:5325). 'am' is
+# deliberately absent: date phrases ("Rate am 01.12.") are not person slots.
+PREPOSITION_TRIGGERS = frozenset({"bei", "an", "von", "mit", "fuer", "durch", "via", "from", "by", "per"})

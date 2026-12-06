@@ -20,6 +20,7 @@ import numpy as np
 import onnxruntime as ort
 
 from src.models.features import OCR_GLYPH_CHARS, _extract_glyph_feature
+from src.pipeline.glyph_repair import repair_bar_and_caps_i, split_wide_glyph_run
 from src.pipeline.memory_guard import SecurePixelBuffer
 from src.pipeline.model_manifest import (
     ModelManifestError,
@@ -199,6 +200,14 @@ class Stage1LayoutOCREngine:
         )
         self.input_name = self.session.get_inputs()[0].name
 
+    def _classify_glyph(self, feat: np.ndarray) -> Tuple[int, float]:
+        """Classify one glyph feature vector inline (used by the split arbiter)."""
+        logits = self.session.run(None, {self.input_name: feat[None, :].astype(np.float32)})[0][0]
+        shifted = logits - np.max(logits)
+        p = np.exp(shifted) / np.sum(np.exp(shifted))
+        best = int(np.argmax(p))
+        return best, float(p[best])
+
     def run_on_buffer(
         self,
         sec_buf: SecurePixelBuffer,
@@ -207,10 +216,17 @@ class Stage1LayoutOCREngine:
         """Extract layout-grouped OCR tokens directly from RAM pixel buffer."""
         rgba = sec_buf.as_numpy()
         rgb = rgba[:, :, :3].astype(np.float32)
-        gray = sec_buf.register_scratch(
-            0.299 * rgb[:, :, 0] + 0.587 * rgb[:, :, 1] + 0.114 * rgb[:, :, 2]
+        # Per-channel foreground energy: sub-pixel text rendering (ClearType on
+        # Windows) colours glyph edges per channel, so a luminance mix can wash out
+        # an edge that is strong in one channel and split thin strokes in two. For
+        # grayscale input the channels are equal and the max degenerates to the
+        # single-channel result.
+        diff = sec_buf.register_scratch(
+            np.max(
+                [_compute_polarity_invariant_diff(rgb[:, :, c], tile=16) for c in range(3)],
+                axis=0,
+            )
         )
-        diff = sec_buf.register_scratch(_compute_polarity_invariant_diff(gray, tile=16))
 
         fg_mask = _strip_border_lines(diff > 0.34)
         row_has_ink = fg_mask.sum(axis=1) >= 2
@@ -264,6 +280,9 @@ class Stage1LayoutOCREngine:
                         char_mask = word_mask
                         char_runs = _find_1d_runs(char_mask.sum(axis=0) > 0, min_gap=1, min_len=1)
 
+                    run_breiten = [e - s for s, e in char_runs]
+                    med_breite = float(np.median(run_breiten)) if run_breiten else 0.0
+
                     added_chars = 0
                     for cx0_rel, cx1_rel in char_runs:
                         if len(char_feats) >= max_chars:
@@ -277,16 +296,27 @@ class Stage1LayoutOCREngine:
                         crop = word_diff[cy0_rel : cy1_rel + 1, cx0_rel:cx1_rel]
                         if crop.size == 0:
                             continue
-                        feat = _extract_glyph_feature(
+                        ganz_feat = _extract_glyph_feature(
                             crop,
                             line_top=ly0,
                             line_bot=ly1 - 1,
                             crop_y0=ly0 + cy0_rel,
                             crop_y1=ly0 + cy1_rel,
                         )
-                        char_feats.append(feat)
+                        # Split arbiter: wide runs with a deep valley may be fused
+                        # glyph pairs ("rt" as one run). The classifier arbitrates:
+                        # accept only when the halves read more confidently.
+                        teile = split_wide_glyph_run(
+                            ganz_feat, word_diff, char_mask,
+                            (cx0_rel, cx1_rel), cm.sum(axis=0),
+                            med_breite, ly0, ly1, self._classify_glyph,
+                        )
+                        if teile is not None:
+                            char_feats.extend(teile)
+                            added_chars += len(teile)
+                            continue
+                        char_feats.append(ganz_feat)
                         added_chars += 1
-
                     if added_chars > 0:
                         word_specs.append(
                             (wx0, tight_y0, wx1 - wx0, tight_y1 - tight_y0, line_id, block_id, added_chars)
@@ -310,7 +340,7 @@ class Stage1LayoutOCREngine:
             ch_ids = pred_ids[cursor : cursor + n_ch]
             ch_confs = pred_confs[cursor : cursor + n_ch]
             cursor += n_ch
-            text = "".join(OCR_GLYPH_CHARS[int(i)] for i in ch_ids)
+            text = repair_bar_and_caps_i("".join(OCR_GLYPH_CHARS[int(i)] for i in ch_ids))
             conf = float(np.mean(ch_confs)) if len(ch_confs) else 0.0
             tokens.append(
                 OCRToken(

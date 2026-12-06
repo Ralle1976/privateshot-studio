@@ -395,3 +395,25 @@ def test_feature_contract_is_stable():
     assert GLYPH_FEATURE_DIM == 262
     with pytest.raises(ValueError):
         _extract_glyph_feature(np.zeros((0, 0)), line_top=0, line_bot=10, crop_y0=0, crop_y1=0)
+
+
+def test_german_money_amounts_are_not_read_as_phones():
+    """Regression (C6 control scene): the trailing-comma phone tolerance must not
+    swallow German money shapes - "24.205,57" has 7 digits and would otherwise
+    create a phone region in a scene that must stay region-free."""
+    from src.pipeline.pii_patterns import is_phone_number
+
+    for betrag in ("24.205,57", "24.471,21", "24.736,02", "25.000,00", "1.234.567,89"):
+        assert not is_phone_number(betrag), betrag
+
+
+def test_glued_sentence_comma_keeps_phones_valid():
+    """German sentence punctuation glues to the last digit group ("... 345, bitte").
+    The join validator sees raw token texts, so the trailing comma must stay inside
+    the phone grammar - and dates/references stay excluded."""
+    from src.pipeline.pii_patterns import is_phone_number
+
+    for nummer in ("+49 160 000 0123,", "040 000 12 345", "(0711) 12 34 56"):
+        assert is_phone_number(nummer)
+    for andere in ("2026-07-14", "2026-0777", "01.01.2027"):
+        assert not is_phone_number(andere)

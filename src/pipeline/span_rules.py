@@ -11,6 +11,7 @@ import re
 from typing import Dict, List
 
 from src.pipeline.pii_patterns import (
+    CLEAN_STRIP_CHARS,
     RE_IBAN,
     RE_IBAN_HEAD,
     RE_VAT_ID,
@@ -33,11 +34,11 @@ def _is_cardlike(text: str) -> bool:
 
 
 def _is_phone_fragment(word: str) -> bool:
-    """Digits plus the separators/parens a split phone number may consist of."""
-    body = word.lstrip("+")
+    """Digits plus separators/parens; OCR-glued edge punctuation is stripped first."""
+    body = word.strip(CLEAN_STRIP_CHARS).lstrip("+")
     if not body:
         return False
-    return all(ch.isdigit() or ch in " -./()" for ch in body)
+    return all(ch.isdigit() or ch in " -./()," for ch in body)
 
 # Token feature index -> PII type. A fired high-precision regex is authoritative;
 # the ONNX classifier may only add findings, never suppress these.
