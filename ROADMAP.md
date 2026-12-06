@@ -16,7 +16,7 @@
 ## Next (`v3.1.x`)
 - **Reproducible real-screenshot synthetic corpus**: Expand `benchmarks/testkorpus` with real-rendered app captures containing invented data, and add a leak check with a genuinely independent OCR *model* (the current second front-end shares the glyph recogniser weights).
 - **Trusted Authenticode signing in CI**: Optional EV/OV certificate signing support in release builds to eliminate Windows SmartScreen warnings on third-party machines.
-- **Public showcase release**: final showcase screenshot set and the signed release tag for the public repository.
+- **Public showcase release**: the showcase screenshot set is finished and mechanically verified (`scripts/check_showcase_freshness.py` proves byte-for-byte that the public PNGs are what the shipped binary renders), and the release tag for the public repository is prepared — `scripts/release_readiness.py` gives a GO/NO-GO verdict over every precondition, and `docs/RELEASE-CHECKLIST.md` lists the human steps. **Open:** the published tag `v3.0.0` still points at the initial release commit and therefore predates the export doubt gate, the ink growth fix and the IP protection layer; the next tag must supersede it.
 
 ## Explicit Non-Goals
 - No cloud APIs, telemetry, accounts, update checkers, or network libraries inside `PrivateShot.exe`.

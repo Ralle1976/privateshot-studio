@@ -1,0 +1,169 @@
+"""Tests for the release readiness gate (scripts/release_checks.py).
+
+The gate that blocks a release is check_release_candidate(): the commit that is
+about to be tagged must carry the privacy fixes the product has since shipped.
+check_public_tags() reports the tags that are already published but still ship
+the old behaviour - those cannot be un-published, so they are a disclosure
+obligation rather than a blocker.
+
+These tests build throwaway git repositories so the verdict is proven against
+known tag contents instead of the live repository state.
+"""
+
+from __future__ import annotations
+
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO_ROOT / "scripts"))
+
+import release_checks as rc
+import release_tags as rt
+
+MARKER_FILES = {
+    "src/native/export_policy.cpp": "PromoteOpenDoubtsToRedact",
+    "src/native/main_win32.cpp": "ResolveExportDoubts",
+    "src/native/redaction_ops.cpp": "GrowBoxToInk",
+    "src/native/ip_detect.cpp": "IpLiteralKind",
+}
+
+
+def _git(repo: Path, *args: str) -> None:
+    subprocess.run(["git", *args], cwd=str(repo), check=True, capture_output=True)
+
+
+def _make_repo(tmp_path: Path, with_fixes: bool, name: str = "repo") -> Path:
+    repo = tmp_path / name
+    repo.mkdir()
+    _git(repo, "init", "-q")
+    _git(repo, "config", "user.email", "test@example.invalid")
+    _git(repo, "config", "user.name", "Test")
+    (repo / "keep.txt").write_text("base\n", encoding="utf-8")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-q", "-m", "base")
+    if with_fixes:
+        for rel, marker in MARKER_FILES.items():
+            target = repo / rel
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(f"// {marker}\n", encoding="utf-8")
+        _git(repo, "add", ".")
+        _git(repo, "commit", "-q", "-m", "privacy fixes")
+    return repo
+
+
+def _tag(repo: Path, name: str) -> None:
+    _git(repo, "tag", "-a", name, "-m", name)
+
+
+def test_the_privacy_markers_point_at_real_code():
+    """A marker whose symbol is not in the named file reports the fix as missing.
+
+    That would make the gate report NO-GO for every commit - including a
+    correct one - and the finding would be indistinguishable from a real
+    regression.
+    """
+    for name, markers in rt.PRIVACY_CAPABILITIES:
+        for rel, needle in markers:
+            path = REPO_ROOT / rel
+            assert path.is_file(), f"{name}: marker file does not exist: {rel}"
+            content = path.read_text(encoding="utf-8", errors="replace")
+            assert needle in content, f"{name}: '{needle}' is not in {rel}"
+
+
+def test_the_current_tree_carries_every_privacy_fix():
+    missing = rt.missing_capabilities(REPO_ROOT, "HEAD")
+    assert not missing, f"the tree is missing privacy fixes: {missing}"
+
+
+def test_a_commit_without_the_privacy_fixes_blocks_the_release(tmp_path):
+    repo = _make_repo(tmp_path, with_fixes=False)
+    check = rt.check_release_candidate(repo)
+    assert check.status == rt.STATUS_FAIL
+    assert "3/3" in check.detail
+
+
+def test_a_commit_with_the_privacy_fixes_passes(tmp_path):
+    repo = _make_repo(tmp_path, with_fixes=True)
+    check = rt.check_release_candidate(repo)
+    assert check.status == rt.STATUS_PASS, check.detail
+
+
+def test_a_published_tag_without_the_fixes_is_reported_but_does_not_block(tmp_path):
+    """A published tag cannot be un-published - it is a disclosure, not a blocker."""
+    repo = _make_repo(tmp_path, with_fixes=False)
+    _tag(repo, "v1.0.0")
+    check = rt.check_public_tags(repo)
+    assert check.status == rt.STATUS_WARN, check.detail
+    assert "v1.0.0" in check.detail
+
+
+def test_a_published_tag_with_the_fixes_is_reported_as_current(tmp_path):
+    repo = _make_repo(tmp_path, with_fixes=True)
+    _tag(repo, "v1.0.0")
+    check = rt.check_public_tags(repo)
+    assert check.status == rt.STATUS_PASS, check.detail
+
+
+def test_a_stale_tag_does_not_block_a_correct_release(tmp_path):
+    """The workflow is: run the gate, then tag. The gate must not be a deadlock."""
+    repo = _make_repo(tmp_path, with_fixes=False, name="old")
+    _tag(repo, "v1.0.0")
+
+    candidate = _make_repo(tmp_path, with_fixes=True, name="candidate")
+    _git(candidate, "remote", "add", "origin", str(repo))
+    _git(candidate, "fetch", "-q", "origin", "--tags")
+    _git(candidate, "tag", "-a", "v1.1.0", "-m", "v1.1.0")
+
+    assert rt.check_release_candidate(candidate).status == rt.STATUS_PASS
+    public = rt.check_public_tags(candidate)
+    assert public.status == rt.STATUS_WARN, public.detail
+    assert "v1.0.0" in public.detail
+
+
+def test_no_tag_at_all_is_only_a_warning(tmp_path):
+    repo = _make_repo(tmp_path, with_fixes=True)
+    check = rt.check_public_tags(repo)
+    assert check.status == rt.STATUS_WARN
+    assert "no tag" in check.detail
+
+
+def test_check_git_state_detects_a_dirty_tree(tmp_path):
+    repo = _make_repo(tmp_path, with_fixes=True)
+    (repo / "keep.txt").write_text("changed\n", encoding="utf-8")
+    check = rc.check_git_state(repo)
+    assert check.status == rt.STATUS_FAIL
+    assert "uncommitted" in check.detail
+
+
+def test_check_git_state_rejects_branching_from_main(tmp_path):
+    repo = _make_repo(tmp_path, with_fixes=True)
+    _git(repo, "branch", "-M", "main")
+    check = rc.check_git_state(repo)
+    assert check.status == rt.STATUS_FAIL
+    assert "main" in check.detail
+
+
+def test_check_git_state_accepts_a_clean_feature_branch(tmp_path):
+    repo = _make_repo(tmp_path, with_fixes=True)
+    _git(repo, "branch", "-M", "fleet/some-job")
+    check = rc.check_git_state(repo)
+    assert check.status == rt.STATUS_PASS, check.detail
+
+
+@pytest.mark.parametrize("flag", ["--json"])
+def test_the_gate_runs_end_to_end_and_reports_a_verdict(flag):
+    proc = subprocess.run(
+        [sys.executable, "scripts/release_readiness.py", flag, "--skip-slow"],
+        cwd=str(REPO_ROOT), capture_output=True, text=True, errors="replace", check=False,
+    )
+    assert proc.returncode in (0, 1), proc.stdout + proc.stderr
+    if flag == "--json":
+        import json
+        payload = json.loads(proc.stdout)
+        assert payload["version"]
+        assert payload["go"] is (proc.returncode == 0)
+        assert len(payload["checks"]) >= 8

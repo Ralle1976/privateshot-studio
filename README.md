@@ -131,6 +131,10 @@ python -m pytest tests/ -v
 python -m ruff check .
 python -m mypy
 python scripts/check_public_hygiene.py --history
+
+# 6. Release gate: GO/NO-GO over every publishing precondition
+#    (includes the check that the newest public tag carries the privacy fixes)
+python scripts/release_readiness.py
 ```
 
 ### Direct Binary Self-Tests, Knowledge Harmonization & Packaging
@@ -155,6 +159,21 @@ python scripts/harmonize_seed_knowledge.py --base models/privateshot_seed_knowle
 # Build zero-footprint portable folder + ZIP
 python package_portable.py
 ```
+
+### Public Showcase Screenshots
+
+The four screenshots in [`docs/screenshots/`](docs/screenshots/) are rendered by the
+shipped binary itself, so they can drift away from the product. The gate compares
+them byte for byte with what the current build renders:
+
+```powershell
+python scripts/check_showcase_freshness.py            # check
+python scripts/check_showcase_freshness.py --update    # re-render after a UI change
+```
+
+The byte comparison is a local gate on purpose: the renderer draws text with
+ClearType, so another Windows build rasterises the glyphs differently. CI only
+proves that the renderer still produces all four PNGs in the documented size.
 
 ---
 
