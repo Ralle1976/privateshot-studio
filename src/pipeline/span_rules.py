@@ -64,6 +64,14 @@ def _joinable(tokens, idxs: List[int]) -> bool:
     return True
 
 
+def _gap_joinable(tokens, idxs: List[int]) -> bool:
+    """Row-scoped joinability: tight x-gaps only. The OCR engine's line ids jitter
+    inside a visual line (dense GDI line pitch, `_assign_rows` 10px cy tolerance),
+    so tokens of one printed IBAN can carry different engine line ids - the row
+    plus the gap gate is the visual-line authority here."""
+    return all(0 <= _gap(tokens, a, b) <= MAX_JOIN_GAP_PX for a, b in zip(idxs, idxs[1:]))
+
+
 def _force(meta_map: dict, idxs: List[int], type_name: str, reason: str) -> None:
     for k in idxs:
         meta_map[k]["forced_type"] = type_name
@@ -105,16 +113,42 @@ def claim_high_confidence_spans(ctx, enable_ip_address: bool = False) -> set[int
             # Spaced / split IBAN in the printed 4-char group format.
             window = idxs[pos : pos + MAX_SPAN_TOKENS]
             if len(window) >= 2 and RE_IBAN_HEAD.match(normalize_iban_chunk(clean[window[0]])):
-                joined_words = [clean[k] for k in window]
-                joined = join_spaced_iban(joined_words)
-                if joined is not None:
+                # The OCR engine's line ids jitter inside a visual line (dense GDI
+                # line pitch, `_assign_rows` 10px cy tolerance): tokens of one
+                # printed IBAN arrive split across engine lines, and neighbouring
+                # rows merge into one y-band so the raw window can run across a
+                # printed line boundary. Try row-robust candidate shapes, in
+                # precision order: the authoritative full window, the same window
+                # gated by gaps only (engine-line jitter inside one visual line),
+                # then the contiguous same-line run (x-disjoint row merges). The
+                # gap gate (<=30px) keeps every candidate visually contiguous;
+                # structural regex + mod97 keep it an IBAN.
+                candidates = [(window, _joinable)]
+                head_line = (tokens[window[0]].line_id, tokens[window[0]].block_id)
+                if any((tokens[k].line_id, tokens[k].block_id) != head_line for k in window[1:]):
+                    candidates.append((window, _gap_joinable))
+                    run = [window[0]]
+                    for k in window[1:]:
+                        if (tokens[k].line_id, tokens[k].block_id) != head_line:
+                            break
+                        run.append(k)
+                    if len(run) >= 2:
+                        candidates.append((run, _joinable))
+                claimed = False
+                for cand, gate in candidates:
+                    joined = join_spaced_iban([clean[k] for k in cand])
+                    if joined is None:
+                        continue
                     compact, consumed = joined
-                    span = window[:consumed]
-                    if _joinable(tokens, span) and RE_IBAN.match(compact):
+                    span = cand[:consumed]
+                    if gate(tokens, span) and RE_IBAN.match(compact):
                         _force(meta, span, "IBAN_ACCOUNT", "Grouped IBAN (country prefix + digit blocks)")
                         reserved.update(span)
                         pos += consumed
-                        continue
+                        claimed = True
+                        break
+                if claimed:
+                    continue
 
             # German order: house number follows the street name.
             if pos + 1 < len(idxs):
