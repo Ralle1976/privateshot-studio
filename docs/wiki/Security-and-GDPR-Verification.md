@@ -42,7 +42,19 @@ This exact check runs automatically on every commit in GitHub Actions (`.github/
 - **Standard mode (`%APPDATA%\PrivateShot\privateshot_heuristics.json`):** Stores only keyed 64-bit `HMAC-SHA-256` hashes (key wrapped by Windows DPAPI for the current user) and numeric 24D weights — zero plaintext personal names.
 - **Layer-B Knowledge Packs (`--validate-knowledge-pack`):** Hard validator rejects any pack containing `learned_*_hashes`, `hash_key_dpapi`, `@`, plaintext words in regexes, ReDoS nested quantifiers, or poisoned weights (`L2 > 3.2`).
 
-## 5. Honest Scope & Residual Risks
+## 5. Verify the Opt-in IP Protection Layer
+
+An IPv4/IPv6 literal is an online identifier (GDPR Art. 4(1)), but the very same shape is a software version in a build log — so the layer is **off by default**.
+
+```powershell
+.\PrivateShot.exe --self-test .\ip_layer_out.png
+```
+
+The native gate exercises both states of the layer: with the layer off, **no** `IP_ADDRESS` region is produced at all; with the layer on, RFC 5737 literals (`192.0.2.x`, `198.51.100.x`, `203.0.113.x`) are redacted, while version shapes (`1.2.3.4`) and loopback addresses (`127.0.0.1`) stay untouched.
+
+In the UI the layer is the seventh entry of the protection-layer menu (`F4` → *IP-Adressen (IPv4/IPv6-Literale) — Opt-in*). The choice is stored in `privateshot_ui.cfg` (schema version 3); an existing configuration never switches the layer on by itself. For a single run, `PrivateShot.exe --enable-ip-address` switches it on without writing the configuration file.
+
+## 6. Honest Scope & Residual Risks
 
 - OCR detects **printed text only** — faces, signatures, handwriting, and stamps require manual masking (`M`).
 - Always review yellow `▲ REVIEW` boxes before exporting or copying sensitive screenshots.

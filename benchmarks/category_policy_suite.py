@@ -22,11 +22,12 @@ import phone_fixture_suite as pf  # noqa: E402
 
 OUT = pf.ROOT / "build" / "bench_policy"
 NAMES, PHONE, EMAIL, FINANCE, ADDRESS, CUSTOM, ALL = 1, 2, 4, 8, 16, 32, 63
+IP = 64  # opt-in layer: IPv4/IPv6 literals (not part of ALL - the default profile leaves it off)
 INTERNAL = NAMES | FINANCE | CUSTOM
 NAMES_ONLY = NAMES
 CAT = {"FULL_NAME": NAMES, "AMBIGUOUS_NAME": NAMES, "PHONE_NUMBER": PHONE, "EMAIL": EMAIL, "IBAN_ACCOUNT": FINANCE,
        "CREDIT_CARD": FINANCE, "SSN_TAX_ID": FINANCE, "API_KEY_SECRET": FINANCE, "STREET_ADDRESS": ADDRESS,
-       "DATE_OF_BIRTH": ADDRESS, "CUSTOM_PATTERN_REGEX": CUSTOM}
+       "DATE_OF_BIRTH": ADDRESS, "CUSTOM_PATTERN_REGEX": CUSTOM, "IP_ADDRESS": IP}
 
 
 def mixed_scene() -> pf.Scene:
@@ -85,6 +86,7 @@ def main() -> int:
         "internal_no_custom": f"tok@{INTERNAL & ~CUSTOM}",
         "names_only": f"tok@{NAMES_ONLY}",
         "off_on": f"tok@0@{ALL}",
+        "all_plus_ip": f"tok@{ALL | IP}",
     }
     (OUT / "jobs.tsv").write_text("\n".join(f"{m}\t{tsv}\t{OUT / (k + '.json')}" for k, m in modes.items()) + "\n", encoding="utf-8")
     p = subprocess.run([str(exe), str(OUT / "jobs.tsv")], capture_output=True, text=True, cwd=str(exe.parent), env=env)
@@ -130,6 +132,7 @@ def main() -> int:
          and not proposed(res["names_only"], EMAIL)
          and not proposed(res["names_only"], ADDRESS)),
         ("Aus und wieder an = unverändert", view(res["off_on"]) == view(plain)),
+        ("IP-Ebene an: die übrigen 6 Ebenen bleiben unverändert", view(res["all_plus_ip"]) == view(plain)),
     ]
     db.unlink(missing_ok=True)
     for name, ok in checks:

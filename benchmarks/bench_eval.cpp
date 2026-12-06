@@ -178,8 +178,21 @@ int main(int argc, char** argv) {
             std::cerr << "s1dump " << out << " toks=" << toks.size() << " samples=" << samples.size() << "\n";
             continue;
         }
-        auto regs = eng.ClassifyTokens(toks);
+        // The IP layer is gated in the detector itself, so the job mask decides it before the tokens
+        // are classified - the same way the app switches the layer on.
+        unsigned job_mask = 0;
+        bool has_mask = false;
         if (mode.rfind("tok@", 0) == 0) {
+            std::stringstream ms(mode.substr(4));
+            std::string item;
+            if (std::getline(ms, item, '@')) {
+                job_mask = static_cast<unsigned>(std::stoul(item));
+                has_mask = true;
+            }
+        }
+        eng.SetIpProtectionEnabled(has_mask && (job_mask & PS_CAT_IP) != 0);
+        auto regs = eng.ClassifyTokens(toks);
+        if (has_mask) {
             std::stringstream ms(mode.substr(4));
             std::string item;
             while (std::getline(ms, item, '@')) InferenceEngine::ApplyCategoryPolicy(regs, static_cast<unsigned>(std::stoul(item)));

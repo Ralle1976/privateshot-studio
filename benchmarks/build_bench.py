@@ -42,6 +42,7 @@ def main() -> None:
             ("privateshot_inference.cpp", "psi.obj"),
             ("name_list.cpp", "name_list.obj"),
             ("redaction_ops.cpp", "redaction_ops.obj"),
+            ("ip_detect.cpp", "ip_detect.obj"),
         ):
             jobs.append(common + [f"/Fo{out_dir / obj}", str(native / src)])
     jobs.append(common + [f"/Fo{out_dir / 'bench_eval.obj'}", str(ROOT / "benchmarks" / "bench_eval.cpp")])
@@ -56,6 +57,7 @@ def main() -> None:
     code, text = run_tool([link, "/nologo", "/SUBSYSTEM:CONSOLE", f"/OUT:{out_dir / 'bench_eval.exe'}",
                            str(out_dir / "bench_eval.obj"), str(out_dir / "psi.obj"),
                            str(out_dir / "name_list.obj"), str(out_dir / "redaction_ops.obj"),
+                           str(out_dir / "ip_detect.obj"),
                            str(ROOT / "build" / "resources.res"),
                            "kernel32.lib", "user32.lib", "gdi32.lib", "ole32.lib", "gdiplus.lib", "windowsapp.lib"], env)
     if code != 0:

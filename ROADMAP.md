@@ -7,12 +7,13 @@
 - **Pro Annotation & Pixel Engine**: Arrows (5 styles incl. Curved Bezier & Callout), Shapes, Highlighter, Pen, inline Text, auto-numbered Step Badges, Smart-Fill redaction, 4K-safe Flood-Fill, non-destructive Crop, 50-step Undo/Redo, and proven `Burn -> Annotate -> Crop` export pipeline
 - **24D System-1 Adapter & Zero-PII Knowledge Hub**: Bounded EMA-RMSProp, embedded PE `RCDATA` Seed Knowledge Pack, lossless `v3 16D -> v4 24D` migration, 1-click Export/Merge in the `F8` Knowledge Hub dialog, and `scripts/harmonize_seed_knowledge.py`
 - Integrated local File Guard (`F9`) for images, PDFs (flattened output), `.msg`, and `.eml`, plus verified `RtlSecureZeroMemory` RAM zeroization
+- **Opt-in IP-address protection layer (native C++)**: Strict IPv4/IPv6 literal recognition in `src/native/ip_detect.*` (pure string logic, no network DLLs) as the 7th protection layer in the `F4` menu. Off by default, so a build log full of `1.2.3.4` stays untouched; switch it on to redact addresses as online identifiers (GDPR Art. 4(1)). The syntax rules follow `src/pipeline/pii_patterns.py::ip_address_kind`; the native layer is additionally stricter about software versions and loopback addresses.
+- **IBAN trailing-token OCR resilience**: Recovers IBANs whose monospace slashed zeros (`00`) are emitted as `U+FFFD` by `Windows.Media.Ocr` (`#2`).
 
 ## Next (`v3.1.x`)
-- **Opt-in IP-address protection layer in native C++**: Align the C++ engine with `src/pipeline/pii_patterns.py` (`IP_ADDRESS`) behind an explicit toggle so system-log controls remain false-positive-free by default.
-- **IBAN trailing-token OCR resilience**: Improve recovery when monospace slashed zeros (`00`) are emitted as `U+FFFD` by `Windows.Media.Ocr`.
 - **Reproducible real-screenshot synthetic corpus**: Expand `benchmarks/testkorpus` with real-rendered app captures containing invented data and a second independent OCR leak check.
 - **Trusted Authenticode signing in CI**: Optional EV/OV certificate signing support in release builds to eliminate Windows SmartScreen warnings on third-party machines.
+- **Public showcase release**: final showcase screenshot set and the signed release tag for the public repository.
 
 ## Explicit Non-Goals
 - No cloud APIs, telemetry, accounts, update checkers, or network libraries inside `PrivateShot.exe`.

@@ -11,6 +11,7 @@
 #include <objidl.h>
 #include <gdiplus.h>
 
+#include "ip_detect.h"
 #include "privateshot_inference.h"
 #include "file_guard_ui.h"
 #include "diag_pipe.h"
@@ -540,7 +541,9 @@ void LoadUiPreferences(float& out_scale, bool& out_dark, int& out_cvd, bool& out
             unsigned cat_ver = 1;
             if (!(ifs >> cat_ver)) cat_ver = 1;
             if (cat_ver < 2 && (cm_mask == 31 || (cm_mask & PS_CAT_ADDRESS))) cm_mask |= PS_CAT_CUSTOM;
-            g_cat_mask = cm_mask & PS_CAT_ALL;
+            // The IP layer is opt-in: a config written before it existed must not switch it on silently.
+            if (cat_ver < 3) cm_mask &= ~PS_CAT_IP;
+            g_cat_mask = cm_mask & (PS_CAT_ALL | PS_CAT_IP);
         }
         std::string extra_tok;
         while (ifs >> extra_tok) {
@@ -574,7 +577,7 @@ void SaveUiPreferences() {
             << g_app->hotkey_mods << " "
             << g_app->hotkey_vk << " "
             << (g_auto_deepscan ? 1 : 0) << " "
-            << g_cat_mask << " 2\n"
+            << g_cat_mask << " 3\n"
             << "diag_pipe=" << (g_diag_pipe_pref ? 1 : 0) << "\n"
             << "quick_pattern=" << ToUtf8(g_app->quick_save_pattern) << "\n";
     }
@@ -3199,6 +3202,8 @@ void ApplyActivePolicy() {
     InferenceEngine::ApplyCategoryPolicy(g_app->regions, g_cat_mask);
     InferenceEngine::ApplyCategoryPolicy(g_app->initial_regions, g_cat_mask);
     g_guard_ui.SetCategoryMask(g_cat_mask);
+    // The IP layer is gated in the detector itself: switched off, no IP literal is found at all.
+    g_app->engine.SetIpProtectionEnabled((g_cat_mask & PS_CAT_IP) != 0);
     if (!g_app->hwnd) return;
     std::wstring title = kBaseWindowTitle;
     if ((g_cat_mask & PS_CAT_ALL) != PS_CAT_ALL) {
@@ -3849,9 +3854,10 @@ void OpenThemeMenu(HWND hwnd) {
 }
 
 void AppendProtectionLayersMenuItems(HMENU hMenu) {
-    AppendMenuW(hMenu, MF_STRING | (g_cat_mask == PS_CAT_ALL ? MF_CHECKED : 0), 3060, L"Profil: Komplettschutz \u2014 Alle 6 Ebenen (Standard / Extern)");
-    AppendMenuW(hMenu, MF_STRING | (g_cat_mask == PS_PROFILE_INTERNAL ? MF_CHECKED : 0), 3061, L"Profil: Intern \u2014 Namen, Finanzen & Eigene Codes (3/6)");
-    AppendMenuW(hMenu, MF_STRING | (g_cat_mask == PS_PROFILE_NAMES_ONLY ? MF_CHECKED : 0), 3062, L"Profil: Minimal \u2014 Nur Personennamen (1/6)");
+    const bool core_all = (g_cat_mask & PS_CAT_ALL) == PS_CAT_ALL;
+    AppendMenuW(hMenu, MF_STRING | (core_all ? MF_CHECKED : 0), 3060, L"Profil: Komplettschutz \u2014 Alle 6 Ebenen (Standard / Extern)");
+    AppendMenuW(hMenu, MF_STRING | ((g_cat_mask & PS_CAT_ALL) == PS_PROFILE_INTERNAL ? MF_CHECKED : 0), 3061, L"Profil: Intern \u2014 Namen, Finanzen & Eigene Codes (3/6)");
+    AppendMenuW(hMenu, MF_STRING | ((g_cat_mask & PS_CAT_ALL) == PS_PROFILE_NAMES_ONLY ? MF_CHECKED : 0), 3062, L"Profil: Minimal \u2014 Nur Personennamen (1/6)");
     AppendMenuW(hMenu, MF_SEPARATOR, 0, nullptr);
     auto layer = [&](unsigned bit, UINT id, const wchar_t* label) {
         AppendMenuW(hMenu, MF_STRING | ((g_cat_mask & bit) ? MF_CHECKED : 0), id, label);
@@ -3862,20 +3868,37 @@ void AppendProtectionLayersMenuItems(HMENU hMenu) {
     layer(PS_CAT_FINANCE, 3053, L"Finanzen, IBAN, Steuer-ID & API-Secrets");
     layer(PS_CAT_ADDRESS, 3054, L"Adressen & Geburtsdaten");
     layer(PS_CAT_CUSTOM, 3055, L"Eigene gelernte Muster & Kennnummern");
+    AppendMenuW(hMenu, MF_SEPARATOR, 0, nullptr);
+    // Opt-in: an IPv4/IPv6 literal is an online identifier (GDPR Art. 4(1)), but the very same shape is a
+    // software version in a build log - so this layer stays off until the user switches it on.
+    layer(PS_CAT_IP, 3056, L"IP-Adressen (IPv4/IPv6-Literale) \u2014 Opt-in");
 }
 
 bool HandleProtectionMenuCommand(HWND hwnd, int cmd) {
-    if (!((cmd >= 3050 && cmd <= 3055) || (cmd >= 3060 && cmd <= 3062))) return false;
+    if (!((cmd >= 3050 && cmd <= 3056) || (cmd >= 3060 && cmd <= 3062))) return false;
     const unsigned prev_mask = g_cat_mask;
-    if (cmd == 3060) g_cat_mask = PS_CAT_ALL;
-    else if (cmd == 3061) g_cat_mask = PS_PROFILE_INTERNAL;
-    else if (cmd == 3062) g_cat_mask = PS_PROFILE_NAMES_ONLY;
+    // The IP layer is orthogonal to the six standard layers: switching a profile keeps the user's choice.
+    const unsigned ip_bit = g_cat_mask & PS_CAT_IP;
+    if (cmd == 3060) g_cat_mask = PS_CAT_ALL | ip_bit;
+    else if (cmd == 3061) g_cat_mask = PS_PROFILE_INTERNAL | ip_bit;
+    else if (cmd == 3062) g_cat_mask = PS_PROFILE_NAMES_ONLY | ip_bit;
+    else if (cmd == 3056) g_cat_mask ^= PS_CAT_IP;
     else {
         static const unsigned bits[6] = { PS_CAT_NAMES, PS_CAT_PHONE, PS_CAT_EMAIL, PS_CAT_FINANCE, PS_CAT_ADDRESS, PS_CAT_CUSTOM };
         g_cat_mask ^= bits[cmd - 3050];
     }
     SaveUiPreferences();
     ApplyActivePolicy();
+    // Switching the IP layer changes what is detected, so the current findings have to be recomputed.
+    if (cmd == 3056 && g_app && !g_app->last_tokens.empty()) {
+        std::vector<PS_Region> old_regs = g_app->regions;
+        std::vector<PS_Region> refreshed = g_app->engine.ClassifyTokens(g_app->last_tokens);
+        InferenceEngine::ApplyCategoryPolicy(refreshed, g_cat_mask);
+        PreserveUserEditsOnReclassify(old_regs, g_app->last_tokens, refreshed);
+        g_app->regions = refreshed;
+        g_app->initial_regions = g_app->regions;
+        ApplyActivePolicy();
+    }
     bool has_img = g_app && !g_app->raw_zeroed && !g_app->raw_bgra.empty() && g_app->img_w > 0 && g_app->img_h > 0;
     if (has_img && ((g_cat_mask & ~prev_mask) & (PS_CAT_NAMES | PS_CAT_PHONE)) != 0) {
         MaybeAutoTriggerLfmFallback(hwnd);
@@ -3940,7 +3963,9 @@ void OpenMoreMenu(HWND hwnd) {
         HMENU hLayers = CreatePopupMenu();
         AppendProtectionLayersMenuItems(hLayers);
         AppendMenuW(hMenu, MF_POPUP, reinterpret_cast<UINT_PTR>(hLayers),
-                    g_cat_mask == PS_CAT_ALL ? L"Schutz-Ebenen (6/6 aktiv)\tF4" : L"Schutz-Ebenen (\u26A0 angepasst)\tF4");
+                    (g_cat_mask & PS_CAT_ALL) == PS_CAT_ALL
+                        ? ((g_cat_mask & PS_CAT_IP) ? L"Schutz-Ebenen (6/6 + IP)\tF4" : L"Schutz-Ebenen (6/6 aktiv)\tF4")
+                        : L"Schutz-Ebenen (\u26A0 angepasst)\tF4");
     }
     AppendMenuW(hMenu, MF_STRING | (g_auto_deepscan ? MF_CHECKED : 0) | (!InferenceEngine::HasLocalD1ModelFiles() ? MF_GRAYED : 0), 3022,
                 L"LFM Tiefenscan bei Zweifelsf\u00E4llen automatisch starten");
@@ -7150,6 +7175,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
 
 int RunSelfTest(const std::wstring& out_png) {
     if (RunNameListSelfTest() != 0) return 12;
+    if (RunIpDetectSelfTest() != 0) return 20;
     // Learned custom regexes must not carry a catastrophic-backtracking shape.
     if (InferenceEngine::IsSafeCustomStructuralRegex("(\\d+)+") ||
         InferenceEngine::IsSafeCustomStructuralRegex("(a*)*") ||
@@ -7486,10 +7512,11 @@ int RunLearningTest(const std::wstring& temp_db_path) {
         }
 
         // Verify 6 protection layers + 3 preset profiles + independent CUSTOM layer + user_overridden preservation
-        if (PS_CAT_ALL != 63 ||
+        if (PS_CAT_ALL != 63 || PS_CAT_IP != 64 ||
             InferenceEngine::CategoryOfType("STREET_ADDRESS") != PS_CAT_ADDRESS ||
             InferenceEngine::CategoryOfType("DATE_OF_BIRTH") != PS_CAT_ADDRESS ||
-            InferenceEngine::CategoryOfType("CUSTOM_PATTERN_REGEX") != PS_CAT_CUSTOM) {
+            InferenceEngine::CategoryOfType("CUSTOM_PATTERN_REGEX") != PS_CAT_CUSTOM ||
+            InferenceEngine::CategoryOfType("IP_ADDRESS") != PS_CAT_IP) {
             std::cerr << "[FAIL] 6-layer CategoryOfType mapping mismatch.\n";
             return 10;
         }
@@ -7583,6 +7610,51 @@ int RunLearningTest(const std::wstring& temp_db_path) {
                       << " s1=" << stack_1 << " s2=" << stack_2 << " co=" << co_phone
                       << " co_fp=" << co_fp << " ext_rev=" << ext_rev << "\n";
             return 15;
+        }
+
+        // Opt-in IP layer: off by default (no IP region at all), on -> IP_ADDRESS, version shapes stay clean.
+        std::vector<PS_Token> ip_toks = {
+            {0, "203.0.113.9", 40, 200, 72, 14, 0.98f, 9, 0},
+            {1, "2001:db8::1", 40, 224, 80, 14, 0.98f, 10, 0},
+            {2, "1.2.3.4", 40, 248, 40, 14, 0.98f, 11, 0},
+        };
+        bool off_clean = true;
+        for (const auto& r : eng2.ClassifyTokens(ip_toks)) {
+            if (r.data_type == "IP_ADDRESS") off_clean = false;
+        }
+        if (!off_clean) {
+            std::cerr << "[FAIL] IP layer reported an address while switched off.\n";
+            return 31;
+        }
+        eng2.SetIpProtectionEnabled(true);
+        auto ip_regs = eng2.ClassifyTokens(ip_toks);
+        eng2.SetIpProtectionEnabled(false);
+        bool v4 = false, v6 = false, version_clean = true;
+        for (const auto& r : ip_regs) {
+            if (r.data_type != "IP_ADDRESS") continue;
+            if (r.text.find("203.0.113.9") != std::string::npos) v4 = true;
+            if (r.text.find("2001:db8::1") != std::string::npos) v6 = true;
+            if (r.text.find("1.2.3.4") != std::string::npos) version_clean = false;
+        }
+        if (!v4 || !v6 || !version_clean) {
+            std::cerr << "[FAIL] IP layer on: v4=" << v4 << " v6=" << v6 << " version_clean=" << version_clean << "\n";
+            return 32;
+        }
+        std::vector<PS_Region> masked = ip_regs;
+        InferenceEngine::ApplyCategoryPolicy(masked, PS_CAT_ALL);
+        bool masked_safe = true;
+        for (const auto& r : masked) {
+            if (r.data_type == "IP_ADDRESS" && r.action != "SAFE") masked_safe = false;
+        }
+        masked = ip_regs;
+        InferenceEngine::ApplyCategoryPolicy(masked, PS_CAT_ALL | PS_CAT_IP);
+        bool redacted = false;
+        for (const auto& r : masked) {
+            if (r.data_type == "IP_ADDRESS" && r.action == "REDACT") redacted = true;
+        }
+        if (!masked_safe || !redacted) {
+            std::cerr << "[FAIL] IP layer policy: masked_safe=" << masked_safe << " redacted=" << redacted << "\n";
+            return 33;
         }
     }
 
@@ -8455,6 +8527,7 @@ static bool BgTestBegin(HWND hwnd) {
     }
     g_auto_deepscan = true;
     g_cat_mask = PS_CAT_ALL;
+    g_app->engine.SetIpProtectionEnabled(false);
     BgTestCaptureCurrentImage(hwnd);
     g_bg_test.t0 = std::chrono::steady_clock::now();
     SetTimer(hwnd, kBgTestTimerId, 300, nullptr);
@@ -8873,10 +8946,15 @@ int RunRenderStudioProof(const std::wstring& out_dir) {
 
 int wmain(int argc, wchar_t** argv) {
     bool cli_enable_diag_pipe = false;
+    bool cli_enable_ip_address = false;
     bool cli_open_guard_tab = false;
     for (int i = 1; i < argc; ++i) {
         if (wcscmp(argv[i], L"--enable-diag-pipe") == 0) {
             cli_enable_diag_pipe = true;
+            continue;
+        }
+        if (wcscmp(argv[i], L"--enable-ip-address") == 0) {
+            cli_enable_ip_address = true;
             continue;
         }
         if (wcscmp(argv[i], L"--guard-tab") == 0) {
@@ -9083,6 +9161,8 @@ int wmain(int argc, wchar_t** argv) {
         wa.left + (wa_w - win_w) / 2, wa.top + (wa_h - win_h) / 2, win_w, win_h,
         nullptr, nullptr, wc.hInstance, nullptr
     );
+    // Run switch for the opt-in IP layer - deliberately not written back to the config file.
+    if (cli_enable_ip_address) g_cat_mask |= PS_CAT_IP;
     ApplyActivePolicy();
     if (cli_open_guard_tab) {
         g_guard_ui.SetGuardTabActive(true);

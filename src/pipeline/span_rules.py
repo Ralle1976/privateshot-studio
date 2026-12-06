@@ -17,6 +17,7 @@ from src.pipeline.pii_patterns import (
     STREET_SUFFIXES,
     de_street_span,
     ip_address_kind,
+    ip_candidate,
     is_phone_number,
     join_spaced_iban,
     normalize_iban_chunk,
@@ -86,7 +87,7 @@ def claim_high_confidence_spans(ctx) -> set[int]:
             cw = clean[i]
 
             # IPv4/IPv6 literals (online identifiers under GDPR Art. 4(1)).
-            if ip_address_kind(cw):
+            if ip_address_kind(cw) or ip_address_kind(ip_candidate(tokens[i].text)):
                 _force(meta, [i], "IP_ADDRESS", "IP address literal")
                 reserved.add(i)
                 pos += 1

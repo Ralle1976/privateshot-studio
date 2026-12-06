@@ -55,6 +55,10 @@ enum PS_Category : unsigned {
     PS_CAT_ADDRESS = 16,  // STREET_ADDRESS, DATE_OF_BIRTH
     PS_CAT_CUSTOM = 32,   // CUSTOM_PATTERN_REGEX (learned identifiers & shapes)
     PS_CAT_ALL = 63,
+    // Opt-in layer: an IPv4/IPv6 literal is an online identifier (GDPR Art. 4(1)).
+    // It is deliberately NOT part of PS_CAT_ALL - the same shape is a software version
+    // in a build log, so the layer stays off until the user switches it on.
+    PS_CAT_IP = 64,
     PS_PROFILE_NAMES_AND_SECRETS = PS_CAT_NAMES | PS_CAT_FINANCE,
     PS_PROFILE_INTERNAL = PS_CAT_NAMES | PS_CAT_FINANCE | PS_CAT_CUSTOM,
     PS_PROFILE_NAMES_ONLY = PS_CAT_NAMES
@@ -248,6 +252,11 @@ public:
     static unsigned CategoryOfType(const std::string& data_type);
     // Applies the layer mask to engine verdicts; user decisions are never touched. Returns the number of changes.
     static int ApplyCategoryPolicy(std::vector<PS_Region>& regions, unsigned enabled_mask);
+
+    // Opt-in IP protection layer: when enabled, IPv4/IPv6 literals are reported as "IP_ADDRESS".
+    // Off by default, so a plain scan never invents an online identifier out of a version number.
+    void SetIpProtectionEnabled(bool enabled);
+    bool IpProtectionEnabled() const;
 
     // Captures primary desktop directly into RAM BGRA buffer via Win32 GDI BitBlt
     bool CaptureDesktopToRAM(std::vector<uint8_t>& out_bgra, int& out_w, int& out_h);

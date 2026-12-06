@@ -94,6 +94,18 @@ def clean_word(text: str) -> str:
     return text.strip(CLEAN_STRIP_CHARS)
 
 
+def ip_candidate(text: str) -> str:
+    """Trim OCR punctuation from a raw token, but keep a leading '::'.
+
+    `clean_word` strips ':' from both ends, which would destroy the IPv6 gap marker
+    ("::ffff:203.0.113.9" -> "ffff:203.0.113.9").
+    """
+    candidate = text.strip().strip(CLEAN_STRIP_CHARS.replace(":", "")).rstrip(":")
+    if candidate.startswith("::"):
+        return candidate
+    return candidate.lstrip(":")
+
+
 def ip_address_kind(text: str) -> Optional[str]:
     """Return "IPv4"/"IPv6" if `text` is exactly an IP literal (port allowed for IPv4)."""
     candidate = text.strip()

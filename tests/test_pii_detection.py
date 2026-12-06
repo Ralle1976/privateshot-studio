@@ -105,6 +105,21 @@ def test_invalid_ip_literals_are_not_ip_regions(clf, literal):
     assert not any(r.data_type == "IP_ADDRESS" for r in regions)
 
 
+@pytest.mark.parametrize("literal", [_j("::ffff:", "203.0.113.9"), _j("::ffff:", "192.0.2.5")])
+def test_ipv4_mapped_ipv6_is_redacted(clf, literal):
+    regions = classify_words(clf, [literal])
+    assert any(r.action == "REDACT" and r.data_type == "IP_ADDRESS" for r in regions), actions(clf, [literal])
+
+
+def test_ip_candidate_keeps_the_ipv6_gap_marker():
+    from src.pipeline.pii_patterns import ip_candidate
+
+    assert ip_candidate(_j("::ffff:", "203.0.113.9")) == _j("::ffff:", "203.0.113.9")
+    assert ip_candidate("  2001:db8::1, ") == "2001:db8::1"
+    assert ip_candidate(":203.0.113.9") == "203.0.113.9"
+    assert ip_candidate("203.0.113.9:") == "203.0.113.9"
+
+
 # --------------------------------------------------------------------------- IBAN
 
 def test_spaced_iban_is_redacted_as_one_complete_span(clf):

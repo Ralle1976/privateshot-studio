@@ -41,7 +41,7 @@ Unter [**Releases**](https://github.com/Ralle1976/privateshot-studio/releases/la
 | `G` | **Farbeimer (Fill)** | Flächenfüllung (Flood-Fill mit Toleranz `0..64`) oder deckende Farb-Box mit Pipettenfarbe |
 | `C` | **Zuschneiden (Crop)** | Non-destruktiver Bildausschnitt direkt vor dem Export |
 
-**Weitere wichtige Tasten:** `Strg+Shift+S` (Aufnahme), `Strg+Z` / `Strg+Y` (50 Schritte Undo/Redo), `F4` (6 Schutz-Ebenen), `F5` (Muster lernen), `F6` (Dark/Light & 5 Farbenblindheits-Profile), `F8` (Tasten, KI & Zero-PII Wissens-Hub), `F9` (Datei-Wächter für Bilder, PDFs, `.msg`, `.eml`), `F10` (Kopieren), `F11` (Schnell-PNG).
+**Weitere wichtige Tasten:** `Strg+Shift+S` (Aufnahme), `Strg+Z` / `Strg+Y` (50 Schritte Undo/Redo), `F4` (6 Schutz-Ebenen + opt-in IP-Ebene für IPv4/IPv6-Literale), `F5` (Muster lernen), `F6` (Dark/Light & 5 Farbenblindheits-Profile), `F8` (Tasten, KI & Zero-PII Wissens-Hub), `F9` (Datei-Wächter für Bilder, PDFs, `.msg`, `.eml`), `F10` (Kopieren), `F11` (Schnell-PNG).
 
 ---
 

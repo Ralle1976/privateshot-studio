@@ -13,6 +13,7 @@ This page maps the repository so new contributors can locate modules quickly wit
 | `monitor_geometry.h/.cpp` | Multi-monitor virtual desktop math, negative origins, per-monitor DPI scaling | `--test-v2-workflow` |
 | `quick_export.h/.cpp`, `v2_ui.h/.cpp` | Export naming templates (`%Y %m %d %H %M %S %n`), `CF_DIB` + `PNG` clipboard hand-off, PNG encoding, toast state | `--test-v2-workflow` |
 | `name_list.h/.cpp` | Pure comma/`und` name-list splitter extracted from `ClassifyTokens` | `--self-test` |
+| `ip_detect.h/.cpp` | Pure IPv4/IPv6 literal recognizer for the opt-in IP protection layer (no `ws2_32`, no `inet_pton`); version shapes and loopback addresses stay out | `--self-test` |
 | `privateshot_inference.h/.cpp` | `Windows.Media.Ocr`, embedded DistilBERT NER INT8, 40-feature layout MLP, 24D Bounded EMA-RMSProp System-1 adapter, Zero-PII Knowledge Pack parser/validator, optional external `d1-2B-ONNX` runner | `--inspect-resources`, `--test-knowledge-pack`, `bench_eval.exe` |
 | `file_guard_engine.cpp`, `file_guard_ui.cpp` | Local folder watcher & RAM scanner for images, PDFs (flattened output, max 50 pages), `.msg`, and `.eml` | `--test-file-guard` |
 | `diag_pipe.h/.cpp` | Opt-in (`diag_pipe=0` default) local Named Pipe with `PIPE_REJECT_REMOTE_CLIENTS`, user-only SDDL DACL, DPAPI 256-bit token | `--test-diag-pipe` |
@@ -23,6 +24,7 @@ This page maps the repository so new contributors can locate modules quickly wit
 | Path | Purpose |
 |---|---|
 | `build_native.py` | Compiles C++17 static lib, `PrivateShot.exe`, `PrivateShot-Setup.exe`, verifies `PE-IAT = 0` network DLLs, runs native self-tests |
+| `build_native_toolchain.py` | MSVC/Windows-SDK discovery, process runner, and SHA-256 Authenticode signing (imported and re-exported by `build_native.py`) |
 | `scripts/fetch_models.py` | Downloads & SHA-256-verifies pinned DistilBERT NER INT8 (AFL-3.0) before build |
 | `scripts/fetch_optional_lfm3.ps1` | Optional separate companion downloader for external `LiquidAI/d1-2B-ONNX` (SHA-256 verified, compiles `lfm_bpe.bin`) |
 | `scripts/harmonize_seed_knowledge.py` | Zero-PII validator & deterministic `v3 (16D) -> v4 (24D)` seed knowledge pack harmonizer |

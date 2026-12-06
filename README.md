@@ -72,6 +72,7 @@ Download the pre-built Windows 10/11 (x64) binaries from [**Releases**](https://
   - **38 px dynamic context bar & HSV/Hex/RGB Color Picker popover**: Shows only controls for the active tool, plus full 2D saturation/value picker, hue bar, studio presets, and recent pipette colors.
   - **Collapsible right sidebar**: DSGVO detection counters (`■ REDACT`, `▲ REVIEW`, `○ SAFE`), 1-click `Auto-Maske`/DeepScan/Learn (`F5`), and an interactive **Layers panel** (`Alle` / `Masken` / `Vektor` with visibility toggles and deletion).
 - **Multi-Monitor & Mixed-DPI Capture**: Per-monitor DPI-aware snip overlays with negative virtual desktop origin support and active-monitor selection.
+- **7 Protection Layers (`F4`)**: Six standard layers — person names, phone/fax, e-mail, finance/IBAN/tax-ID/API secrets, address/birth date, learned patterns — plus the **opt-in IP layer** for IPv4/IPv6 literals, which are online identifiers under GDPR Art. 4(1). The IP layer is **off by default**, so a build log full of `1.2.3.4` stays untouched; one click (or `--enable-ip-address`) switches it on and addresses are redacted as `IP_ADDRESS`.
 
 ---
 

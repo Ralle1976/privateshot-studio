@@ -25,6 +25,8 @@
 
 #include "name_list.h"
 #include "privateshot_inference.h"
+
+#include "ip_detect.h"
 #include "redaction_ops.h"
 #include "resource.h"
 
@@ -2351,6 +2353,8 @@ struct InferenceEngine::Impl {
     std::mutex heur_mu;
     // Serialises ClassifyTokens against learning/reset: the file-guard thread and the UI thread share one engine
     std::mutex state_mu;
+    // Opt-in IP protection layer (off by default). Atomic so a toggle never races a running scan.
+    std::atomic<bool> ip_protection_enabled{false};
     // Keyed name fingerprints (hash scheme 2): HMAC-SHA-256 under a random per-installation key that is stored only
     // DPAPI-wrapped for this Windows user. Without the key a copied heuristics file cannot be tested against a name list.
     mutable std::vector<uint8_t> hash_key;
@@ -4120,6 +4124,24 @@ std::vector<PS_Region> InferenceEngine::ClassifyTokensInternal(
                     break;
                 }
             }
+        }
+    }
+
+    // ===================================================================================================
+    // Opt-in IP protection layer (GDPR Art. 4(1)). An IPv4/IPv6 literal is an online identifier, but the
+    // very same shape is a software version in a build log - so the layer is off by default and only runs
+    // when the user switched it on. It runs before the number scanners: a token that already carries a
+    // forced type is never claimed by them, so an address can not end up being reported as a phone number.
+    // ===================================================================================================
+    if (impl_->ip_protection_enabled.load()) {
+        for (size_t i = 0; i < n; ++i) {
+            if (!meta[i].forced_type.empty()) continue;
+            std::string kind = IpLiteralKind(clean_words[i]);
+            // The token cleaner trims ':', which would destroy the leading "::" of an IPv6 literal.
+            if (kind.empty()) kind = IpLiteralKind(IpLiteralCandidate(tokens[i].text));
+            if (kind.empty()) continue;
+            meta[i].forced_type = "IP_ADDRESS";
+            meta[i].reason = (kind == "IPv6") ? "IP-Adresse (IPv6-Literal)" : "IP-Adresse (IPv4-Literal)";
         }
     }
 
@@ -10069,7 +10091,16 @@ unsigned InferenceEngine::CategoryOfType(const std::string& t) {
     if (t == "IBAN_ACCOUNT" || t == "CREDIT_CARD" || t == "SSN_TAX_ID" || t == "API_KEY_SECRET") return PS_CAT_FINANCE;
     if (t == "STREET_ADDRESS" || t == "DATE_OF_BIRTH") return PS_CAT_ADDRESS;
     if (t == "CUSTOM_PATTERN_REGEX") return PS_CAT_CUSTOM;
+    if (t == "IP_ADDRESS") return PS_CAT_IP;
     return 0;
+}
+
+void InferenceEngine::SetIpProtectionEnabled(bool enabled) {
+    impl_->ip_protection_enabled.store(enabled);
+}
+
+bool InferenceEngine::IpProtectionEnabled() const {
+    return impl_->ip_protection_enabled.load();
 }
 
 int InferenceEngine::ApplyCategoryPolicy(std::vector<PS_Region>& regions, unsigned enabled_mask) {
