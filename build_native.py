@@ -109,6 +109,17 @@ def build_all(root: Path) -> dict:
         env,
         root,
     )
+    # Name inside a file name: the rule and the pixel geometry, pure functions in their own file
+    run_tool(
+        [
+            cl, "/nologo", "/c", "/O2", "/EHsc", "/std:c++17", "/D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS", "/MT", "/W3", "/utf-8",
+            f"/I{native_dir}",
+            f"/Fo{build_dir / 'name_in_filename.obj'}",
+            str(native_dir / "name_in_filename.cpp"),
+        ],
+        env,
+        root,
+    )
     # IP literal recogniser (opt-in protection layer): pure string logic, no network DLLs
     run_tool(
         [
@@ -137,6 +148,7 @@ def build_all(root: Path) -> dict:
             f"/OUT:{build_dir / 'privateshot_inference.lib'}",
             str(build_dir / "privateshot_inference.obj"),
             str(build_dir / "name_list.obj"),
+            str(build_dir / "name_in_filename.obj"),
             str(build_dir / "ip_detect.obj"),
             str(build_dir / "export_policy.obj"),
         ],

@@ -46,6 +46,7 @@ from .daten import (
     gruppen,
     speichern,
     steuer_gruppen,
+    tinten_zeilen,
 )
 from .gdi import text_breite
 
@@ -161,20 +162,38 @@ def s18_cloud_share(erw: Erwartungen, ordner: Path, datei: str) -> None:
     erw.add(datei, NAME, YUSUF.name)
     b.box(720, 74, 1284, 420, outline=LINIE)
     b.text(740, 88, "Ordner", SEGOE14B)
+    # The file list: two of the names sit INSIDE a file name. For the OCR the whole
+    # file name is one word, so the item is registered with the pixel box of the name
+    # part - measured with the same engine that draws the scene.
     dateien = [
-        "Vertrieb_Q4_2026.xlsx",
-        "Bewerbung_" + ANNA.name.replace(" ", "_") + ".pdf",
-        "Protokoll_KW45.pdf",
-        "Kundenliste_Anja_Schroeder.csv",
+        ("Vertrieb_Q4_2026.xlsx", None),
+        ("Bewerbung_" + ANNA.name.replace(" ", "_") + ".pdf", ANNA.name.replace(" ", "_")),
+        ("Protokoll_KW45.pdf", None),
+        ("Kundenliste_Anja_Schroeder.csv", "Anja_Schroeder"),
     ]
     y = 126
-    for name in dateien:
+    for name, _teil in dateien:
         b.text(740, y, name, SEGOE14)
         y += 38
     b.text(740, y + 6, ANJA.name, SEGOE14, farbe=GRAU)
     erw.add(datei, NAME, ANJA.name)
     b.text(740, y + 34, "Letzte Änderung: 27.10.2026, 17:42 Uhr", SEGOE11, farbe=GRAU)
     speichern(b, ordner / datei)
+
+    # The ground truth of the names inside the file names. The horizontal range comes
+    # from the text engine that drew the sheet, the line from the ink in the sheet.
+    y = 126
+    for name, teil in dateien:
+        if teil:
+            praefix = name[: name.index(teil)]
+            x0 = 740 + text_breite(praefix, SEGOE14)
+            x1 = 740 + text_breite(praefix + teil, SEGOE14)
+            y0, y1 = tinten_zeilen(ordner / datei, 740, 740 + text_breite(name, SEGOE14), y, y + 20)
+            erw.add_teil(datei, NAME, teil, (x0, x1, y0, y1),
+                         "Der Name steht im Dateinamen - die Engine muss ihn als Sub-Token-Region schwärzen")
+            erw.add_bleibt_lesbar_teil(datei, praefix, (740, x0, y0, y1),
+                                        "Der Dateiname vor dem Namen muss lesbar bleiben")
+        y += 38
 
 
 def s19_messenger_zitat(erw: Erwartungen, ordner: Path, datei: str) -> None:

@@ -109,6 +109,32 @@ def deckt(region: dict, token: dict) -> bool:
     return region["x"] <= cx <= region["x"] + region["w"] and region["y"] <= cy <= region["y"] + region["h"]
 
 
+def deckt_teil(region: dict, box: list[int]) -> bool:
+    """Does the region cover this pixel box completely?"""
+    x0, x1, y0, y1 = box
+    return (region["x"] <= x0 and region["x"] + region["w"] >= x1
+            and region["y"] <= y0 and region["y"] + region["h"] >= y1)
+
+
+def traegt(token: dict, text: str) -> bool:
+    """Does this word carry the item?
+
+    A name inside a file name is one word for the OCR, so the item is a part of the
+    word and not the word itself.
+    """
+    ziel = norm(text)
+    gefunden = norm(token["text"])
+    return bool(ziel) and (gefunden == ziel or ziel in gefunden)
+
+
+def teil_tragende(tokens: list[dict], text: str, x0: int, x1: int) -> list[dict]:
+    """The words that carry a name inside a file name - and hold its pixel range."""
+    treffer = [t for t in tokens if traegt(t, text)]
+    if not treffer:
+        return []
+    return [t for t in treffer if t["x"] <= x1 and t["x"] + t["w"] >= x0] or treffer
+
+
 def _ink_mask(crop: np.ndarray) -> np.ndarray:
     """Pixels of a crop that carry glyph strokes rather than background."""
     if crop.size == 0:
@@ -164,14 +190,29 @@ def befunde(items: list[dict], tokens: list[dict], regionen: list[dict],
     ergebnis: list[dict] = []
     for eintrag in items:
         text = str(eintrag["text"])
-        normen = set(item_wort_normen(eintrag))
-        treffer = [t for t in tokens if norm(t["text"]) in normen]
-        if not treffer:
-            ergebnis.append({"text": text, "zustand": UNLESBAR})
-            continue
-        gedeckt = all(any(deckt(r, t) for r in redact) for t in treffer)
-        zweifel = all(any(deckt(r, t) for r in review) for t in treffer)
-        rest = sum(ueberlebende_ink(source, written, t) for t in treffer)
+        teil = eintrag.get("teil")
+        if teil:
+            box = [int(wert) for wert in teil]
+            treffer = teil_tragende(tokens, text, box[0], box[1])
+            if not treffer:
+                ergebnis.append({"text": text, "zustand": UNLESBAR})
+                continue
+            gedeckt = any(deckt_teil(r, box) for r in redact)
+            zweifel = any(deckt_teil(r, box) for r in review)
+            rest = sum(
+                ueberlebende_ink(source, written,
+                                 {"x": box[0], "y": box[2], "w": box[1] - box[0], "h": box[3] - box[2]})
+                for t in treffer
+            )
+        else:
+            normen = set(item_wort_normen(eintrag))
+            treffer = [t for t in tokens if norm(t["text"]) in normen]
+            if not treffer:
+                ergebnis.append({"text": text, "zustand": UNLESBAR})
+                continue
+            gedeckt = all(any(deckt(r, t) for r in redact) for t in treffer)
+            zweifel = all(any(deckt(r, t) for r in review) for t in treffer)
+            rest = sum(ueberlebende_ink(source, written, t) for t in treffer)
         if gedeckt and not rest:
             zustand = ENTFERNT
         elif not gedeckt and zweifel and not rest:
@@ -186,6 +227,13 @@ def fehlalarme(bleibt_lesbar: list[dict], tokens: list[dict], regionen: list[dic
     """Redactions that cover a string the corpus says has to stay readable."""
     treffer: list[str] = []
     for eintrag in bleibt_lesbar:
+        teil = eintrag.get("teil")
+        if teil:
+            box = [int(wert) for wert in teil]
+            for r in regionen:
+                if r.get("action") in ("REDACT", "REVIEW") and deckt_teil(r, box):
+                    treffer.append(f"{r.get('text')!r} deckt {eintrag['text']!r}")
+            continue
         ziel = norm(eintrag["text"])
         for t in tokens:
             gefunden = norm(t["text"])
@@ -217,7 +265,13 @@ def pruefe_szene(name: str, renden, exe: Path, arbeits: Path) -> dict:
 
     # A region that covers no ground-truth item is only reported: it may be
     # personal data the corpus does not describe.
-    positionen = [[t for t in tokens if norm(t["text"]) in set(item_wort_normen(e))] for e in items]
+    positionen = []
+    for eintrag in items:
+        teil = eintrag.get("teil")
+        if teil:
+            positionen.append(teil_tragende(tokens, str(eintrag["text"]), int(teil[0]), int(teil[1])))
+        else:
+            positionen.append([t for t in tokens if norm(t["text"]) in set(item_wort_normen(eintrag))])
     unzugeordnet = sorted({
         r.get("text") for r in regionen
         if r.get("action") in ("REDACT", "REVIEW")

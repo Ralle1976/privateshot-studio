@@ -3,9 +3,14 @@
 #include <atomic>
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace privateshot {
+
+// The engine's name shape for a plain word (not an OCR token). The file-name rule
+// asks for it, and its self-test proves the real rule - not a stand-in.
+bool IsNameShapeWord(const std::string& word);
 
 struct PS_Token {
     int id;
@@ -17,6 +22,10 @@ struct PS_Token {
     float confidence;
     int line_id;
     int block_id;
+    // The horizontal bars of the '_' separators inside the word box (absolute pixel
+    // edges). Only words that carry an underscore have them: they are the anchors
+    // for a name that sits inside a file name.
+    std::vector<std::pair<int, int>> sep_bars;
 
     int x2() const { return x + w; }
     int y2() const { return y + h; }
@@ -43,6 +52,10 @@ struct PS_Region {
     uint32_t fill_argb = 0;
     // Set while a protection layer is switched off: the engine's own verdict, restored when the layer comes back
     std::string policy_prev_action;
+    // The region covers a part of its word (a name inside a file name). Its edges are
+    // pixel anchors, not OCR estimates: the 4 px bleed and the ink growth would eat
+    // the separator and the file name around it.
+    bool sub_token = false;
 };
 
 // Protection layers. Detection always runs for every layer; a layer only decides whether its findings are
@@ -248,7 +261,9 @@ public:
     );
     static bool HasLocalD1ModelFiles();
 
-    // Layer of a data type (0 = always protected, e.g. manual boxes)
+
+
+// Layer of a data type (0 = always protected, e.g. manual boxes)
     static unsigned CategoryOfType(const std::string& data_type);
     // Applies the layer mask to engine verdicts; user decisions are never touched. Returns the number of changes.
     static int ApplyCategoryPolicy(std::vector<PS_Region>& regions, unsigned enabled_mask);

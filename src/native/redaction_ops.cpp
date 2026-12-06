@@ -434,7 +434,7 @@ std::vector<Box> BuildEffectBoxes(
         b.h = r.h;
         b.style = StyleFromRegion(r);
         b.fill_argb = r.fill_argb;
-        if (!IsManualBox(r)) {
+        if (!IsManualBox(r) && !r.sub_token) {
             // Keep the historical 4 px bleed around detected text so a tight
             // classifier box cannot leave a readable glyph edge behind.
             b.x -= kDetectedBleedPx;
@@ -443,6 +443,10 @@ std::vector<Box> BuildEffectBoxes(
             b.h += kDetectedBleedPx * 2;
             // ... and grow the box over the ink that is really there: the OCR rectangle
             // is an estimate made on an upscaled image and can stop short of the glyphs.
+            //
+            // A sub-token region (a name inside a file name) is the exception: its
+            // edges are pixel anchors - the separators in the picture - and the bleed
+            // would eat the separator and the file name around it.
             if (have_src) {
                 GrowBoxToInk(b, src, img_w, img_h);
             }

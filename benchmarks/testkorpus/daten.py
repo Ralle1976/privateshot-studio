@@ -163,10 +163,52 @@ class Erwartungen:
             eintrag["hinweis"] = hinweis
         self.bleibt_lesbar[datei].append(eintrag)
 
+    def add_teil(self, datei: str, typ: str, text: str, teil: tuple[int, int, int, int], hinweis: str = "") -> None:
+        """Register an item that is only a PART of a printed word.
+
+        A name inside a file name ('Anna-Lena_Fuchs' in 'Bewerbung_Anna-Lena_Fuchs.pdf')
+        is one word for the OCR, so the item cannot be found by reading a word. The pixel
+        box is measured with the same text engine that draws the scene, so the ground
+        truth does not depend on the detector that has to be measured.
+        """
+        eintrag = {"typ": typ, "text": text, "teil": [int(wert) for wert in teil]}
+        if hinweis:
+            eintrag["hinweis"] = hinweis
+        self.dateien[datei].append(eintrag)
+
+    def add_bleibt_lesbar_teil(self, datei: str, text: str, teil: tuple[int, int, int, int], hinweis: str = "") -> None:
+        """Register a part of a printed word that has to survive the redaction untouched."""
+        eintrag = {"text": text, "teil": [int(wert) for wert in teil]}
+        if hinweis:
+            eintrag["hinweis"] = hinweis
+        self.bleibt_lesbar[datei].append(eintrag)
+
+
+def tinten_zeilen(pfad: Path, x0: int, x1: int, y0: int, y1: int) -> tuple[int, int]:
+    """The rows that carry ink in a box of the rendered sheet.
+
+    An item that is only a part of a word needs its line as well: without it, a
+    redaction on another line with the same x range would look as if it covered the
+    item. The measurement is taken from the drawn sheet, not from a detector.
+    """
+    import numpy as np
+    from PIL import Image
+
+    im = np.asarray(Image.open(pfad).convert("RGB")).astype(np.int16)
+    oben, links = max(0, y0), max(0, x0)
+    box = im[oben:y1, links:x1]
+    if box.size == 0:
+        return (y0, y1)
+    hintergrund = np.median(box.reshape(-1, 3), axis=0)
+    tinten = np.abs(box - hintergrund).max(axis=2) > 40
+    zeilen = np.where(tinten.any(axis=1))[0]
+    if not len(zeilen):
+        return (y0, y1)
+    return (oben + int(zeilen[0]), oben + int(zeilen[-1]) + 1)
+
 
 class Blatt:
     """A screen: shapes go through PIL at once, text is collected and drawn by Windows when the sheet is saved."""
-
     def __init__(self, breite: int, hoehe: int, hintergrund=WEISS) -> None:
         self.im = Image.new("RGB", (breite, hoehe), hintergrund)
         self.d = ImageDraw.Draw(self.im)

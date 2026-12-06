@@ -92,10 +92,13 @@ def sanitize_output_path(output_path: os.PathLike | str) -> Path:
 
 def _clip_region(region: RedactionRegion, width: int, height: int, padding: int) -> Optional[tuple]:
     """Return (x1, y1, x2, y2) clipped to the image, or None if nothing is paintable."""
-    x1 = max(0, int(region.x) - padding)
-    y1 = max(0, int(region.y) - padding)
-    x2 = min(width, int(region.x) + int(region.w) + padding)
-    y2 = min(height, int(region.y) + int(region.h) + padding)
+    # A sub-token region (a name inside a file name) is bounded by pixel anchors: the
+    # padding around a detected region would eat the separator and the file name.
+    rand = 0 if region.sub_token else padding
+    x1 = max(0, int(region.x) - rand)
+    y1 = max(0, int(region.y) - rand)
+    x2 = min(width, int(region.x) + int(region.w) + rand)
+    y2 = min(height, int(region.y) + int(region.h) + rand)
     if x2 <= x1 or y2 <= y1:
         return None
     return x1, y1, x2, y2

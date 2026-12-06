@@ -163,6 +163,14 @@ def is_name_shape(tok: OCRToken) -> bool:
     return "." in cw and _compound_parts_plausible(cw)
 
 
+def is_name_shape_word(word: str) -> bool:
+    """The name shape of a plain word (not an OCR token).
+
+    The file-name rule asks for it: the parts of a file name are words, not tokens.
+    """
+    return is_name_shape(OCRToken(0, word, 0, 0, 0, 0, 1.0, 0, 0))
+
+
 def is_comma_name_candidate(tok: OCRToken) -> bool:
     cw = _clean_word(tok.text)
     if len(cw) < 2:

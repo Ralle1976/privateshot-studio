@@ -27,6 +27,7 @@
 #include "privateshot_inference.h"
 
 #include "ip_detect.h"
+#include "name_in_filename.h"
 #include "redaction_ops.h"
 #include "resource.h"
 
@@ -898,6 +899,29 @@ bool IsFlexibleNameToken(const PS_Token& t, int min_letters = 3) {
     std::string lw = NormalizeUtf8German(cw);
     if (UIStopwords().count(lw) || Honorifics().count(lw) || GreetingOrRole().count(lw) || HasNonNameAbstractSuffix(lw)) return false;
     return IsAllUpperNameLetters(cw);
+}
+
+// The name-shape test for a plain word (the file name parts are not OCR tokens).
+bool IsNameShapeText(const std::string& word) {
+    PS_Token stub{0, word, 0, 0, 0, 0, 1.0f, 0, 0};
+    return IsNameShape(stub);
+}
+
+} // namespace
+
+bool IsNameShapeWord(const std::string& word) { return IsNameShapeText(word); }
+
+namespace {
+
+// The separator bars of the '_' in a word: the anchors for a name inside a file name.
+// Only words that carry an underscore are measured - the ink analysis needs the box
+// of the word, and a word without a separator has no sub-word name to place.
+void AnnotateSeparatorBars(const std::vector<uint8_t>& bgra, int w, int h, std::vector<PS_Token>& tokens) {
+    for (PS_Token& tok : tokens) {
+        if (tok.text.find('_') == std::string::npos) continue;
+        if (tok.w <= 0 || tok.h <= 0) continue;
+        tok.sep_bars = FindSeparatorBars(bgra.data(), w, h, tok.x, tok.y, tok.w, tok.h);
+    }
 }
 
 // Initial token: 'J.' / 'J.-P.' / 'M.' (explicit period required; a bare OCR pipe 'I' / 'l' is never an initial)
@@ -7783,6 +7807,42 @@ std::vector<PS_Region> InferenceEngine::ClassifyTokensInternal(
         regions.push_back(r);
         }
     }
+
+    // A person name inside a file name: 'Bewerbung_Anna-Lena_Fuchs.pdf' is one word for
+    // the OCR, so the name inside it stayed readable. The region covers the name only,
+    // anchored at the separators in the picture. When the anchors cannot be proven the
+    // whole word is covered instead - too much is a cosmetic loss, a readable name is a
+    // data leak.
+    for (size_t i = 0; i < n; ++i) {
+        const PS_Token& tok = tokens[i];
+        if (tok.sep_bars.empty()) continue;
+        if (consumed.count(static_cast<int>(i))) continue;
+        FileNameName fname;
+        if (!DetectFileNameName(tok.text, &IsNameShapeText, fname)) continue;
+        int left = 0;
+        int right = 0;
+        const bool proven = FileNamePixelRange(tok.text, fname, tok.sep_bars, tok.x, tok.w, left, right);
+        PS_Region r;
+        r.id = reg_id++;
+        r.y = tok.y;
+        r.h = std::max(1, tok.h);
+        if (proven) {
+            r.x = left;
+            r.w = std::max(1, right - left);
+            r.sub_token = true;
+        } else {
+            r.x = tok.x;
+            r.w = std::max(1, tok.w);
+        }
+        r.text = tok.text.substr(static_cast<size_t>(fname.start), static_cast<size_t>(fname.end - fname.start));
+        r.data_type = "FULL_NAME";
+        r.confidence = 0.90f;
+        r.action = "REDACT";
+        r.reason = proven ? "Personenname im Dateinamen (Sub-Token-Region)"
+                          : "Personenname im Dateinamen (Wort gesichert geschwaerzt)";
+        r.token_ids = { static_cast<int>(i) };
+        regions.push_back(r);
+    }
     return regions;
 }
 
@@ -8810,6 +8870,7 @@ std::vector<PS_Token> InferenceEngine::ExtractTokensFromBGRA(const std::vector<u
     auto winrt_tokens = RunWindowsMediaOcr(bgra, w, h);
     if (!winrt_tokens.empty()) {
         AppendUnreadableInkTokens(bgra, w, h, winrt_tokens);
+        AnnotateSeparatorBars(bgra, w, h, winrt_tokens);
         return winrt_tokens;
     }
 
@@ -9181,6 +9242,7 @@ std::vector<PS_Token> InferenceEngine::ExtractTokensFromBGRA(const std::vector<u
     for (size_t i = 0; i < merged.size(); ++i) {
         merged[i].id = static_cast<int>(i);
     }
+    AnnotateSeparatorBars(bgra, w, h, merged);
     return merged;
 }
 

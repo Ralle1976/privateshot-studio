@@ -58,7 +58,8 @@ def test_all_scenes_render_with_inventory(tmp_path: Path):
     inventar = {
         "S16_IDE_Terminal_Build.png": 3,
         "S17_Banking_Webportal.png": 5,
-        "S18_Cloud_Freigabe_Dialog.png": 8,
+        # 8 items plus the two names that sit INSIDE a file name of the file list.
+        "S18_Cloud_Freigabe_Dialog.png": 10,
         "S19_Messenger_Zitat.png": 9,
         "S20_Dokument_Ansicht_Kommentare.png": 4,
         "C6_Kreditrechner.png": 0,

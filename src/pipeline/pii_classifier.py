@@ -32,6 +32,8 @@ from src.pipeline.model_manifest import (
     resolve_model_path,
     verify_model_digest,
 )
+from src.pipeline.name_heuristics import is_name_shape_word
+from src.pipeline.name_in_filename import detect_sub_token_name, sub_token_pixel_range
 from src.pipeline.ocr_engine import OCRToken
 from src.pipeline.pii_patterns import is_date_shape
 
@@ -72,6 +74,10 @@ class RedactionRegion:
     reason: str
     token_ids: List[int] = field(default_factory=list)
     user_overridden: bool = False
+    # The region covers a part of its word (a name inside a file name). Its edges are
+    # pixel anchors, not OCR estimates: the padding around a detected region would eat
+    # the separator and the file name around it.
+    sub_token: bool = False
 
 
 def _safe_confidence(value: float) -> float:
@@ -228,4 +234,50 @@ class GLiNERLayoutPIIClassifier:
                 )
             )
 
+        regions.extend(self._file_name_regions(tokens, consumed))
+        for position, region in enumerate(regions):
+            region.region_id = position
+        return regions
+
+    def _file_name_regions(
+        self, tokens: List[OCRToken], consumed: set[int]
+    ) -> List[RedactionRegion]:
+        """A person name inside a file name: 'Bewerbung_Anna-Lena_Fuchs.pdf'.
+
+        For the OCR the whole file name is one word, so the name inside it stayed
+        readable. The region covers the name only, anchored at the separators in the
+        picture. When the anchors cannot be proven, the whole word is covered instead:
+        too much is a cosmetic loss, a readable name is a data leak.
+        """
+        regions: List[RedactionRegion] = []
+        for index, tok in enumerate(tokens):
+            if index in consumed or not tok.sep_bars:
+                continue
+            name = detect_sub_token_name(tok.text, is_name_shape_word)
+            if name is None:
+                continue
+            span = sub_token_pixel_range(tok.text, name, tok.sep_bars, tok.x, tok.w)
+            if span is None:
+                x0, x1 = tok.x, tok.x + tok.w
+                sub = False
+            else:
+                x0, x1 = span
+                sub = True
+            regions.append(
+                RedactionRegion(
+                    region_id=-1,
+                    x=x0,
+                    y=tok.y,
+                    w=max(1, x1 - x0),
+                    h=max(1, tok.h),
+                    text=name.text,
+                    data_type="FULL_NAME",
+                    confidence=0.90,
+                    action="REDACT",
+                    reason=("Personenname im Dateinamen (Sub-Token-Region)" if sub
+                            else "Personenname im Dateinamen (Wort gesichert geschwaerzt)"),
+                    token_ids=[index],
+                    sub_token=sub,
+                )
+            )
         return regions

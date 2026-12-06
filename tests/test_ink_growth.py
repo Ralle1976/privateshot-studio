@@ -111,10 +111,23 @@ def test_the_growth_only_touches_detected_regions() -> None:
     """A manual box is the user's own drawing and must stay exactly as drawn."""
     source = (NATIVE / "redaction_ops.cpp").read_text(encoding="utf-8", errors="replace")
     body = source.split("std::vector<Box> BuildEffectBoxes(", 1)[1]
-    assert "if (!IsManualBox(r))" in body
+    assert "if (!IsManualBox(r) && !r.sub_token)" in body
     grow_at = body.index("GrowBoxToInk(b, src, img_w, img_h)")
-    manual_at = body.index("if (!IsManualBox(r))")
+    manual_at = body.index("if (!IsManualBox(r) && !r.sub_token)")
     assert manual_at < grow_at, "the growth must happen inside the detected-region branch"
+
+
+def test_a_sub_token_region_keeps_its_pixel_anchors() -> None:
+    """A name inside a file name is bounded by the separators in the picture.
+
+    The bleed and the growth would eat the separator and the file name around it,
+    so a sub-token region is burned exactly as it was found.
+    """
+    source = (NATIVE / "redaction_ops.cpp").read_text(encoding="utf-8", errors="replace")
+    body = source.split("std::vector<Box> BuildEffectBoxes(", 1)[1]
+    assert "r.sub_token" in body
+    header = (NATIVE / "privateshot_inference.h").read_text(encoding="utf-8", errors="replace")
+    assert "bool sub_token = false;" in header
 
 
 def test_the_growth_gap_is_smaller_than_a_word_gap() -> None:

@@ -13,7 +13,7 @@ Processes raw RGBA pixel buffers directly in memory without writing to disk:
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import List, Tuple
 
@@ -30,6 +30,7 @@ from src.pipeline.model_manifest import (
     resolve_model_path,
     verify_model_digest,
 )
+from src.pipeline.name_in_filename import find_separator_bars
 
 
 @dataclass
@@ -44,6 +45,10 @@ class OCRToken:
     line_id: int
     block_id: int
     container_id: int = 0
+    # The horizontal bars of the '_' separators inside the word box (absolute pixel
+    # edges). Only words that carry an underscore have them: they are the anchors for
+    # a name that sits inside a file name.
+    sep_bars: List[Tuple[int, int]] = field(default_factory=list)
 
     @property
     def x2(self) -> int:
@@ -323,4 +328,17 @@ class Stage1LayoutOCREngine:
                     container_id=bid,
                 )
             )
-        return _merge_split_numeric_tokens(tokens)
+        return _merge_split_numeric_tokens(_annotate_separator_bars(tokens, rgba))
+
+
+def _annotate_separator_bars(tokens: List[OCRToken], rgba: np.ndarray) -> List[OCRToken]:
+    """The separator bars of the '_' in a word: the anchors for a name in a file name.
+
+    Only words that carry an underscore are measured - the ink analysis needs the box
+    of the word, and a word without a separator has no sub-word name to place.
+    """
+    for tok in tokens:
+        if "_" not in tok.text or tok.w <= 0 or tok.h <= 0:
+            continue
+        tok.sep_bars = find_separator_bars(rgba, tok.x, tok.y, tok.w, tok.h)
+    return tokens
