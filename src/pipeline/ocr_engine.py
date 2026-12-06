@@ -1,8 +1,9 @@
 """Stage-1 Layout-Preserving OCR Engine (in-RAM, ONNX Runtime CPUExecutionProvider).
 
 Processes raw RGBA pixel buffers directly in memory without writing to disk:
-1. 4-neighbor tile-median polarity-invariant foreground extraction (handles light,
-   dark, and colored UI panels with zero panel-border artifacts).
+1. Polarity-invariant ink energy (4-neighbor tile-median background, luminance with a
+   sub-pixel fringe discount; handles light, dark, and colored UI panels with zero
+   panel-border artifacts).
 2. UI border/divider suppression so box borders never merge text lines.
 3. Spatial line, column-segment, word, and character segmentation with layout
    block_id and line_id grouping.
@@ -21,6 +22,7 @@ import onnxruntime as ort
 
 from src.models.features import OCR_GLYPH_CHARS, _extract_glyph_feature
 from src.pipeline.glyph_repair import repair_bar_and_caps_i, split_wide_glyph_run
+from src.pipeline.ink_energy import compute_text_energy
 from src.pipeline.memory_guard import SecurePixelBuffer
 from src.pipeline.model_manifest import (
     ModelManifestError,
@@ -98,32 +100,6 @@ def _find_1d_runs(active: np.ndarray, min_gap: int = 1, min_len: int = 1) -> Lis
             merged.append([int(s), int(e)])
 
     return [(s, e) for s, e in merged if (e - s) >= min_len]
-
-
-def _compute_polarity_invariant_diff(gray: np.ndarray, tile: int = 16) -> np.ndarray:
-    """4-neighbor min-tile-median foreground energy map without boundary halos."""
-    h, w = gray.shape
-    pad_h = (tile - (h % tile)) % tile
-    pad_w = (tile - (w % tile)) % tile
-    padded = np.pad(gray, ((0, pad_h), (0, pad_w)), mode="edge")
-    ph, pw = padded.shape
-    gh, gw = ph // tile, pw // tile
-    blocks = (
-        padded.reshape(gh, tile, gw, tile)
-        .transpose(0, 2, 1, 3)
-        .reshape(gh, gw, tile * tile)
-    )
-    med = np.median(blocks, axis=2)
-    bgs = [
-        med,
-        np.roll(med, -1, axis=0),
-        np.roll(med, 1, axis=0),
-        np.roll(med, -1, axis=1),
-        np.roll(med, 1, axis=1),
-    ]
-    gb = padded.reshape(gh, tile, gw, tile)
-    min_d = np.min([np.abs(gb - b[:, None, :, None]) for b in bgs], axis=0).reshape(ph, pw)
-    return np.clip(min_d[:h, :w] / 145.0, 0.0, 1.0)
 
 
 def _is_numeric_or_code_frag(text: str) -> bool:
@@ -215,18 +191,9 @@ class Stage1LayoutOCREngine:
     ) -> List[OCRToken]:
         """Extract layout-grouped OCR tokens directly from RAM pixel buffer."""
         rgba = sec_buf.as_numpy()
-        rgb = rgba[:, :, :3].astype(np.float32)
-        # Per-channel foreground energy: sub-pixel text rendering (ClearType on
-        # Windows) colours glyph edges per channel, so a luminance mix can wash out
-        # an edge that is strong in one channel and split thin strokes in two. For
-        # grayscale input the channels are equal and the max degenerates to the
-        # single-channel result.
-        diff = sec_buf.register_scratch(
-            np.max(
-                [_compute_polarity_invariant_diff(rgb[:, :, c], tile=16) for c in range(3)],
-                axis=0,
-            )
-        )
+        # Luminance with the sub-pixel (ClearType) fringe discount; grayscale text of any
+        # colour keeps the plain luminance energy.
+        diff = sec_buf.register_scratch(compute_text_energy(rgba[:, :, :3].astype(np.float32)))
 
         fg_mask = _strip_border_lines(diff > 0.34)
         row_has_ink = fg_mask.sum(axis=1) >= 2
