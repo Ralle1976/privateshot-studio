@@ -45,11 +45,13 @@ Download the pre-built Windows 10/11 (x64) binaries from [**Releases**](https://
    - **Stage 1**: All DSGVO `REDACT` regions burn irreversibly into the target buffer (`VerifyBurnedBox` pixel-level proof).
    - **Stage 2**: Visible vector annotations and flood-fill layers composite on top of the already-redacted image (annotations can never expose redacted pixels).
    - **Stage 3**: Optional non-destructive crop is applied before encoding.
-4. **No plaintext names on disk & Zero-PII Knowledge Rollout (`v3 16D -> v4 24D`)**:
+   - **One shared export gate for all four paths** (`src/native/export_policy.*`): A yellow `▲ REVIEW` box is an *open doubt* — its pixels stay readable until someone decides, so **every** export path asks first: *Yes* redacts the open doubts, *No* exports them visible (and the success message then says exactly that instead of claiming "geschwärzt"), *Cancel* aborts. Without open doubts the export is unchanged and no dialog appears.
+4. **Clipboard export stays out of the Windows clipboard history**: `F10` sets `CanIncludeInClipboardHistory = 0` and `ExcludeClipboardContentFromMonitorProcessing = 1`, so a redacted screenshot is not silently kept by the clipboard history or a cloud clipboard sync.
+5. **No plaintext names on disk & Zero-PII Knowledge Rollout (`v3 16D -> v4 24D`)**:
    - **Layer A (machine-bound)**: Keyed 64-bit `HMAC-SHA-256` fingerprints wrapped with Windows DPAPI in `privateshot_heuristics.json` never leave the PC.
    - **Layer B (portable, Zero-PII)**: `models/privateshot_seed_knowledge.json` (embedded via PE `RCDATA`) transfers only calibrated 24D weights, thresholds, and anonymized `#shape:` / character-class `\d` rules. Older `schema_version 3` (`16D`) local profiles auto-migrate losslessly into `schema_version 4` (`24D`), preserving local weights via confidence blending while initializing dimensions `16..23` from the embedded seed.
    - Manageable directly via **1-click Export / Merge in the `F8` Knowledge Hub dialog**, via CLI (`--export-knowledge-pack`, `--merge-knowledge-pack`, `--validate-knowledge-pack`), or across team packs via `scripts/harmonize_seed_knowledge.py`.
-5. **Hardened local IPC & File Guard (`F9`)**:
+6. **Hardened local IPC & File Guard (`F9`)**:
    - File Guard watches local folders for images, PDFs (up to 50 pages, flattened image-PDF export with no text layer), Outlook `.msg`, and `.eml` files, writing a redacted copy (`<name>_geschwaerzt.*`) by default without touching the original.
    - Optional local diagnostic Named Pipe is disabled by default (`diag_pipe=0`) and enforces `PIPE_REJECT_REMOTE_CLIENTS`, user-only SDDL DACL, and a DPAPI-protected 256-bit session token.
 
@@ -138,6 +140,7 @@ python scripts/check_public_hygiene.py --history
 .\build\PrivateShot.exe --self-test .\build\selftest_out.png
 .\build\PrivateShot.exe --test-v2-workflow
 .\build\PrivateShot.exe --test-v3-annotations
+.\build\PrivateShot.exe --test-export-policy
 .\build\PrivateShot.exe --test-knowledge-pack
 .\build\PrivateShot.exe --validate-knowledge-pack .\models\privateshot_seed_knowledge.json
 .\build\PrivateShot.exe --test-file-guard

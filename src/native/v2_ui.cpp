@@ -71,6 +71,18 @@ bool SetClipboardGlobal(UINT format, const void* data, size_t bytes) {
     return true;
 }
 
+// Keeps the copied screenshot out of the Windows clipboard history and out of the
+// monitor-processing pass, so a redacted image is not silently kept by the system
+// (clipboard history, cloud clipboard sync) beyond this app's control.
+void ExcludeClipboardContentFromHistory() {
+    DWORD zero = 0;
+    DWORD one = 1;
+    const UINT no_history = RegisterClipboardFormatW(L"CanIncludeInClipboardHistory");
+    if (no_history != 0) SetClipboardGlobal(no_history, &zero, sizeof(zero));
+    const UINT no_monitoring = RegisterClipboardFormatW(L"ExcludeClipboardContentFromMonitorProcessing");
+    if (no_monitoring != 0) SetClipboardGlobal(no_monitoring, &one, sizeof(one));
+}
+
 } // namespace
 
 void ShowToast(ToastState& toast, std::wstring text, bool success, int duration_ms) {
@@ -131,6 +143,7 @@ bool CopyBgraToClipboard(HWND owner, const std::vector<uint8_t>& bgra, int w, in
         const UINT png_format = RegisterClipboardFormatW(L"PNG");
         if (png_format != 0) png_ok = SetClipboardGlobal(png_format, png.data(), png.size());
     }
+    ExcludeClipboardContentFromHistory();
     CloseClipboard();
     if (!dib_ok) {
         out_err = png_ok ? L"PNG kopiert, DIB-Format abgelehnt" : L"Kopieren in die Zwischenablage fehlgeschlagen";

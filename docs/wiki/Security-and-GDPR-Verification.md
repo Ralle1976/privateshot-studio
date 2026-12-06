@@ -57,5 +57,5 @@ In the UI the layer is the seventh entry of the protection-layer menu (`F4` → 
 ## 6. Honest Scope & Residual Risks
 
 - OCR detects **printed text only** — faces, signatures, handwriting, and stamps require manual masking (`M`).
-- Always review yellow `▲ REVIEW` boxes before exporting or copying sensitive screenshots.
+- Always review yellow `▲ REVIEW` boxes before exporting or copying sensitive screenshots. Every export path (clipboard `F10`, quick-save `F11`, save dialog, File Guard commit) asks about the open doubts first, and the success message states plainly when they stay visible.
 - File Guard (`F9`) inspects images, PDFs (max 50 pages, flattened image-PDF export), `.msg`, and `.eml` — not `.docx`/`.xlsx`/`.pptx` or file metadata (EXIF/PDF properties).

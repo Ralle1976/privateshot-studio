@@ -38,6 +38,7 @@
 #pragma comment(lib, "advapi32.lib")
 
 #include "file_guard.h"
+#include "export_policy.h"
 
 #include <algorithm>
 #include <array>
@@ -4029,13 +4030,23 @@ bool FileGuardController::RedactAndReplaceFinding(
     const std::wstring stem = StemFromPath(snap.file_path);
 
     auto resolve_page_regions = [&](int p_idx, const std::vector<uint8_t>& bgra, int w, int h) -> std::vector<PS_Region> {
+        // Nobody decided the yellow boxes on this page: in a file that goes out they are redacted
+        // rather than left readable. The rule has to hold for every page, not only for the ones
+        // that are classified right now - the cached pages of the scan carry the same yellow boxes.
+        auto finalize = [&](std::vector<PS_Region> regs) -> std::vector<PS_Region> {
+            if (redact_review_regions) {
+                v2::PromoteOpenDoubtsToRedact(regs);
+            }
+            return regs;
+        };
         if (edited_regions && p_idx == edited_page_index) {
+            // The page the user decided on in the editor keeps their decision.
             return *edited_regions;
         }
         if (p_idx >= 0 && static_cast<size_t>(p_idx) < snap.pages.size()) {
             const auto& cached = snap.pages[static_cast<size_t>(p_idx)];
             if (cached.width == w && cached.height == h) {
-                return cached.regions;
+                return finalize(cached.regions);
             }
         }
         std::vector<PS_Token> toks;
@@ -4047,17 +4058,8 @@ bool FileGuardController::RedactAndReplaceFinding(
         }
         for (auto& tk : toks) SecureZeroString(tk.text);
         InferenceEngine::ApplyCategoryPolicy(regs, cat_mask);
-        if (redact_review_regions) {
-            // Nobody decided the yellow boxes: in a file that goes out they are redacted rather than left readable
-            for (auto& r : regs) {
-                if (r.action == "REVIEW") {
-                    r.action = "REDACT";
-                    r.user_overridden = true;
-                }
-            }
-        }
         for (auto& r : regs) SecureZeroString(r.text);
-        return regs;
+        return finalize(regs);
     };
 
     if (snap.kind == GuardFileKind::IMAGE) {
