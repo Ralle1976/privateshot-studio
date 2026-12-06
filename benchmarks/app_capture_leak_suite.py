@@ -65,6 +65,13 @@ from PIL import Image
 from testkorpus import apps_leak
 from testkorpus.daten import Erwartungen
 
+
+def stelle_utf8_konsole() -> None:
+    """Windows consoles default to a legacy codepage; the corpus prints names like Wiesniewski."""
+    for strom in (sys.stdout, sys.stderr):
+        if hasattr(strom, "reconfigure"):
+            strom.reconfigure(encoding="utf-8", errors="replace")
+
 from src.pipeline.memory_guard import SecurePixelBuffer
 from src.pipeline.ocr_engine import OCRToken, Stage1LayoutOCREngine
 from src.pipeline.pii_classifier import RedactionRegion
@@ -190,6 +197,7 @@ def pruefe_szene(name: str, funktion, modelle: Path, arbeits: Path,
 
 
 def main() -> int:
+    stelle_utf8_konsole()
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--models-dir", type=Path, default=ROOT / "models")
     parser.add_argument("--ausgabe", type=Path, default=ROOT / "build" / "app_capture_leak")

@@ -53,6 +53,14 @@ from src.pipeline.name_heuristics import UI_STOPWORDS
 from src.pipeline.pii_patterns import fold_german
 from src.pipeline.ui_vocabulary import NAME_PARTICLES
 
+
+def stelle_utf8_konsole() -> None:
+    """Windows consoles default to a legacy codepage; the corpus prints names like Wiesniewski."""
+    for strom in (sys.stdout, sys.stderr):
+        if hasattr(strom, "reconfigure"):
+            strom.reconfigure(encoding="utf-8", errors="replace")
+
+
 ROOT = Path(__file__).resolve().parents[1]
 MIN_WORT = 3
 INK_DELTA = 40
@@ -250,6 +258,7 @@ def pruefe_kontrolle(exe: Path, arbeits: Path) -> dict:
 
 
 def main() -> int:
+    stelle_utf8_konsole()
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--exe", type=Path, default=ROOT / "build" / "PrivateShot.exe")
     parser.add_argument("--ausgabe", type=Path, default=ROOT / "build" / "native_cleartype")
