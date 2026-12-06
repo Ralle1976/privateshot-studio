@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from . import bilder_formulare as formular, bilder_tabellen as tabelle_bilder, kontrollen
+from . import apps_leak, bilder_formulare as formular, bilder_tabellen as tabelle_bilder, kontrollen
 from .daten import Erwartungen
 
 ORDNER = {1: "01_Screenshots", 4: "04_Ohne_Personendaten"}
@@ -23,10 +23,16 @@ BILDER = [
     (1, "S13_HR_Liste_englisch.png", tabelle_bilder.s13_englisch),
     (1, "S14_Lernen_Chat_klein_A.png", formular.s14_lernchat),
     (1, "S15_Lernen_Chat_klein_B_verschoben.png", lambda e, o, d: formular.s14_lernchat(e, o, d, 6, 4)),
+    (1, "S16_IDE_Terminal_Build.png", apps_leak.s16_ide_terminal),
+    (1, "S17_Banking_Webportal.png", apps_leak.s17_banking_portal),
+    (1, "S18_Cloud_Freigabe_Dialog.png", apps_leak.s18_cloud_share),
+    (1, "S19_Messenger_Zitat.png", apps_leak.s19_messenger_zitat),
+    (1, "S20_Dokument_Ansicht_Kommentare.png", apps_leak.s20_dokument_viewer),
     (4, "C1_Dashboard_Umsatz.png", kontrollen.c1_dashboard),
     (4, "C2_Artikelliste.png", kontrollen.c2_artikelliste),
     (4, "C4_SAP_Transaktion.png", kontrollen.c4_sap),
     (4, "C5_Logdatei_Zeilen.png", kontrollen.c5_log),
+    (4, "C6_Kreditrechner.png", apps_leak.c6_kreditrechner),
 ]
 
 

@@ -7,7 +7,7 @@ All notable changes and development milestones for **PrivateShot** are documente
 
 ---
 
-## [Unreleased] — Opt-in IP-Schutz-Ebene (7. Ebene), CI-Hygiene-Baseline & Build-Split
+## [Unreleased] — Opt-in IP-Schutz-Ebene (7. Ebene), CI-Hygiene-Baseline, Build-Split & App-Capture-Leak-Gate
 
 ### Opt-in IP-Schutz-Ebene (`src/native/ip_detect.*`, `privateshot_inference.*`, `main_win32.cpp`)
 - **Strikte IPv4-/IPv6-Erkennung ohne Netzwerk-DLLs**: Neues reines String-Modul `IpLiteralKind()` (Dezimal-Oktett-Regel 1–3 Ziffern ohne führende Null, Port 1–65535, IPv6 mit `::`-Expansion, Zone-ID und IPv4-mapped-Tail). `PrivateShot.exe` linkt weiterhin **0 Netzwerk-DLLs** — `inet_pton`/`ws2_32` bleiben außen vor.
@@ -22,6 +22,12 @@ All notable changes and development milestones for **PrivateShot** are documente
 
 ### Build & Werkzeuge
 - **`build_native.py` aufgeteilt**: MSVC-/SDK-Suche, Prozess-Runner und SHA-256-Code-Signierung liegen jetzt in `build_native_toolchain.py`; `build_native.py` re-exportiert die Namen weiter (`find_toolchain`, `run_tool`, …), bestehende Imports bleiben gültig.
+
+### Testkorpus: echte App-Szenen & Cross-Platform-Leak-Gate (`benchmarks/testkorpus/apps_leak.py`, `benchmarks/app_capture_leak_suite.py`)
+- **Fünf neue real gerenderte Programmfenster (`S16`–`S20`) + Fehlalarm-Kontrolle `C6`**: Dunkles IDE-Terminal mit Build-Log (Name, Mailbox, API-Schlüssel; Versions- und Dokumentations-IPs als bewusste Negativkontrolle für die opt-in IP-Ebene), Banking-Webportal mit Kontoinhabern, IBANs und Karte sowie reinen Betrags-Umsätzen, Cloud-Freigabe-Dialog mit Empfängerliste und personennamen Dateien, Messenger mit Zitat-Block (Telefonnummer im Zitat, Adresse mitten im Satz) und Dokument-Ansicht mit Kommentar-Spalte (Geburtsdatum, gruppierte Steuer-ID, Mailbox). Alle Daten 100 % erfunden aus dem gemeinsamen Inventar (`testkorpus/daten.py`).
+- **Plattformunabhängiges Rendering**: `testkorpus/gdi.py` behält auf Windows den exakten GDI/ClearType-Pfad und fällt sonst auf metrisch ähnliche Open-TrueType-Schriften (DejaVu/Liberation/Carlito) zurück — Struktur-Checks und die Leak-Suite laufen damit auf jedem System, Windows-Korpusbilder bleiben unverändert.
+- **Leak-Gate über den echten Companion-Schreibpfad**: `benchmarks/app_capture_leak_suite.py` liest jede Szene vor der Schwärzung mit dem Python-ONNX-Frontend (Positivkontrolle — nichts lesbar ⇒ `VOID`, nicht „sauber“), schwärzt über `RedactionPipeline.commit_and_save_redacted_png` (Blackout-Burn + verifizierte RAM-Nullung) und verlangt auf der geschriebenen Datei doppelten Nachweis: jede gebrannte Box uniform schwarz und das Zweit-OCR-Rücklesen findet kein zuvor lesbares Wort wieder.
+- **Nachweis**: 5 Regressionstests in `tests/test_app_capture_leak_suite.py`; Suite-Lauf 5/5 Szenen `PASS` (0 lesbare Reste, Pixel-Gate 0 Fehler, RAM-Nullung verifiziert); Mutationstest ohne Schwärzung fällt wie gefordert auf `FAIL`.
 
 ---
 

@@ -29,6 +29,8 @@ This page maps the repository so new contributors can locate modules quickly wit
 | `scripts/fetch_optional_lfm3.ps1` | Optional separate companion downloader for external `LiquidAI/d1-2B-ONNX` (SHA-256 verified, compiles `lfm_bpe.bin`) |
 | `scripts/harmonize_seed_knowledge.py` | Zero-PII validator & deterministic `v3 (16D) -> v4 (24D)` seed knowledge pack harmonizer |
 | `scripts/check_public_hygiene.py` | Zero-leak CI gate scanning working tree + full `git log --all -p` for secrets, absolute paths, private IPs, or AI markers |
+| `benchmarks/testkorpus/apps_leak.py` + `benchmarks/app_capture_leak_suite.py` | Real-app capture scenes for the leak corpus (terminal build log, banking portal, cloud share, messenger quote, document viewer, plus the `C6` false-alarm control), all 100% invented data; renders anywhere (GDI/ClearType on Windows, metric-similar open-font stand-ins elsewhere) and gates every scene through positive-control OCR read, the real Python companion write path, pixel-destruction and second-OCR read-back checks |
+| `tests/` | 200+ offline `pytest` unit, security, native-CLI, and hardening tests |
 | `tests/` | 200+ offline `pytest` unit, security, native-CLI, and hardening tests |
 
 ## 2. Hard Invariants (Never Violate in PRs)
