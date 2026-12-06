@@ -7686,7 +7686,7 @@ bool InferenceEngine::ApplyRedactionsAndZero(
 
     // One burn path for save, clipboard and quick-save: the same effect boxes and
     // the same irreversible pixel operations are used everywhere.
-    const std::vector<v2::Box> boxes = v2::BuildEffectBoxes(regions, w, h);
+    const std::vector<v2::Box> boxes = v2::BuildEffectBoxes(regions, w, h, raw_bgra);
     std::vector<uint8_t> redacted;
     if (!v2::RenderRedactedCopy(raw_bgra, w, h, boxes, redacted)) {
         out_zero_verified = SecureZeroAndVerify(raw_bgra);

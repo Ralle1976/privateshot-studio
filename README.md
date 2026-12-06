@@ -42,14 +42,16 @@ Download the pre-built Windows 10/11 (x64) binaries from [**Releases**](https://
 1. **Zero network DLLs in `PrivateShot.exe`**: The PE Import Address Table (IAT) links no network libraries (`ws2_32.dll`, `wininet.dll`, `winhttp.dll`, `mswsock.dll` are absent, verified by `--inspect-resources`, `pytest`, and a strict Windows Firewall outbound block test in CI). ONNX Runtime is locked to `CPUExecutionProvider` with `DisableTelemetryEvents`.
 2. **RAM-only screenshot processing**: No unredacted screenshot is written to `%TEMP%` or the clipboard. After saving or wiping, `SecureZeroAndVerify()` overwrites raw BGRA buffers with `RtlSecureZeroMemory` and verifies every byte equals `0x00`.
 3. **Unbreakable 3-Stage Export Order (`Burn -> Annotate -> Crop`)**: Every export path (PNG save, clipboard `F10` / `Ctrl+Shift+C`, quick-save `F11` / `Ctrl+Shift+D`, File Guard commit) runs through one shared pipeline (`src/native/annotation_ops.cpp` + `src/native/redaction_ops.cpp`):
-   - **Stage 1**: All DSGVO `REDACT` regions burn irreversibly into the target buffer (`VerifyBurnedBox` pixel-level proof).
+   - **Stage 1**: All DSGVO `REDACT` regions burn irreversibly into the target buffer (`VerifyBurnedBox` pixel-level proof). A detected burn box grows over the ink it really has to cover, because the word rectangle the OCR reports is an estimate made on an upscaled image and can stop short of the glyphs — a trailing comma after a surname was the measured case.
    - **Stage 2**: Visible vector annotations and flood-fill layers composite on top of the already-redacted image (annotations can never expose redacted pixels).
    - **Stage 3**: Optional non-destructive crop is applied before encoding.
-4. **No plaintext names on disk & Zero-PII Knowledge Rollout (`v3 16D -> v4 24D`)**:
+   - **One shared export gate for all four paths** (`src/native/export_policy.*`): A yellow `▲ REVIEW` box is an *open doubt* — its pixels stay readable until someone decides, so **every** export path asks first: *Yes* redacts the open doubts, *No* exports them visible (and the success message then says exactly that instead of claiming "geschwärzt"), *Cancel* aborts. Without open doubts the export is unchanged and no dialog appears.
+4. **Clipboard export stays out of the Windows clipboard history**: `F10` sets `CanIncludeInClipboardHistory = 0` and `ExcludeClipboardContentFromMonitorProcessing = 1`, so a redacted screenshot is not silently kept by the clipboard history or a cloud clipboard sync.
+5. **No plaintext names on disk & Zero-PII Knowledge Rollout (`v3 16D -> v4 24D`)**:
    - **Layer A (machine-bound)**: Keyed 64-bit `HMAC-SHA-256` fingerprints wrapped with Windows DPAPI in `privateshot_heuristics.json` never leave the PC.
    - **Layer B (portable, Zero-PII)**: `models/privateshot_seed_knowledge.json` (embedded via PE `RCDATA`) transfers only calibrated 24D weights, thresholds, and anonymized `#shape:` / character-class `\d` rules. Older `schema_version 3` (`16D`) local profiles auto-migrate losslessly into `schema_version 4` (`24D`), preserving local weights via confidence blending while initializing dimensions `16..23` from the embedded seed.
    - Manageable directly via **1-click Export / Merge in the `F8` Knowledge Hub dialog**, via CLI (`--export-knowledge-pack`, `--merge-knowledge-pack`, `--validate-knowledge-pack`), or across team packs via `scripts/harmonize_seed_knowledge.py`.
-5. **Hardened local IPC & File Guard (`F9`)**:
+6. **Hardened local IPC & File Guard (`F9`)**:
    - File Guard watches local folders for images, PDFs (up to 50 pages, flattened image-PDF export with no text layer), Outlook `.msg`, and `.eml` files, writing a redacted copy (`<name>_geschwaerzt.*`) by default without touching the original.
    - Optional local diagnostic Named Pipe is disabled by default (`diag_pipe=0`) and enforces `PIPE_REJECT_REMOTE_CLIENTS`, user-only SDDL DACL, and a DPAPI-protected 256-bit session token.
 
@@ -78,7 +80,7 @@ Download the pre-built Windows 10/11 (x64) binaries from [**Releases**](https://
 
 ## Optional External LLM DeepScan (`LiquidAI/d1-2B-ONNX`) — Not Required
 
-PrivateShot works **100 % standalone without any external LLM**. Its built-in offline stack (`Windows.Media.Ocr` + embedded `DistilBERT NER INT8` + Layout MLP + 24D System-1 + embedded contrastive fallback) already achieves `96.8 %` cold-start recall on the heldout synthetic benchmark (`BENCHMARK_REPORT.md`).
+PrivateShot works **100 % standalone without any external LLM**. Its built-in offline stack (`Windows.Media.Ocr` + embedded `DistilBERT NER INT8` + Layout MLP + 24D System-1 + embedded contrastive fallback) is trained and measured by the reproducible offline script `benchmarks/train_seed_knowledge.py`, which reaches `96.8 %` cold-start recall on its held-out synthetic split (`30/31`, precision `100 %`, `0` false positives). The independent comparison benchmark described in `BENCHMARK_REPORT.md` is currently not runnable and is therefore not cited as a figure here.
 
 If you want an **optional** multimodal second-pass scan for hard prose/email body names:
 - **Official upstream model:** [`LiquidAI/d1-2B-ONNX`](https://huggingface.co/LiquidAI/d1-2B-ONNX) (~1.95 GB total).
@@ -129,6 +131,10 @@ python -m pytest tests/ -v
 python -m ruff check .
 python -m mypy
 python scripts/check_public_hygiene.py --history
+
+# 6. Release gate: GO/NO-GO over every publishing precondition
+#    (includes the check that the newest public tag carries the privacy fixes)
+python scripts/release_readiness.py
 ```
 
 ### Direct Binary Self-Tests, Knowledge Harmonization & Packaging
@@ -138,6 +144,8 @@ python scripts/check_public_hygiene.py --history
 .\build\PrivateShot.exe --self-test .\build\selftest_out.png
 .\build\PrivateShot.exe --test-v2-workflow
 .\build\PrivateShot.exe --test-v3-annotations
+.\build\PrivateShot.exe --test-export-policy
+.\build\PrivateShot.exe --test-ink-growth
 .\build\PrivateShot.exe --test-knowledge-pack
 .\build\PrivateShot.exe --validate-knowledge-pack .\models\privateshot_seed_knowledge.json
 .\build\PrivateShot.exe --test-file-guard
@@ -151,6 +159,21 @@ python scripts/harmonize_seed_knowledge.py --base models/privateshot_seed_knowle
 # Build zero-footprint portable folder + ZIP
 python package_portable.py
 ```
+
+### Public Showcase Screenshots
+
+The four screenshots in [`docs/screenshots/`](docs/screenshots/) are rendered by the
+shipped binary itself, so they can drift away from the product. The gate compares
+them byte for byte with what the current build renders:
+
+```powershell
+python scripts/check_showcase_freshness.py            # check
+python scripts/check_showcase_freshness.py --update    # re-render after a UI change
+```
+
+The byte comparison is a local gate on purpose: the renderer draws text with
+ClearType, so another Windows build rasterises the glyphs differently. CI only
+proves that the renderer still produces all four PNGs in the documented size.
 
 ---
 

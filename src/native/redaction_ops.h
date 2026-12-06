@@ -45,8 +45,15 @@ uint32_t SampleSmartFillBorderArgb(const std::vector<uint8_t>& bgra, int img_w, 
 bool ClipBox(const Box& box, int img_w, int img_h, Box& out);
 
 // One effect box per REDACT region. Detected regions keep the historical 4 px
-// bleed; manual boxes are used exactly as drawn.
-std::vector<Box> BuildEffectBoxes(const std::vector<PS_Region>& regions, int img_w, int img_h);
+// bleed and are then grown over the ink they really cover (the OCR rectangle is an
+// estimate and can stop short of the glyphs); manual boxes are used exactly as drawn.
+// `src` is the source BGRA buffer the burn reads from.
+std::vector<Box> BuildEffectBoxes(
+    const std::vector<PS_Region>& regions,
+    int img_w,
+    int img_h,
+    const std::vector<uint8_t>& src
+);
 
 // Applies one effect in place. Every pixel of the clipped box is overwritten;
 // pixels outside the box are not touched. Out-of-bounds boxes are clamped.

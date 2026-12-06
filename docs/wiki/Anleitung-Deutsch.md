@@ -33,6 +33,12 @@ Diese Seite richtet sich an deutschsprachige Anwenderinnen, IT-Administratoren u
    - `G` **Farbeimer** (Flood-Fill mit Toleranz oder Farb-Box), `C` **Zuschneiden**
 4. **Exportieren (`F10` Kopieren / `F11` Schnell-PNG / `Speichern`):**
    - Zuerst brennen alle Datenschutz-Masken unumkehrbar in die Pixel ein (`Burn`), erst danach kommen Annotationen (`Annotate`) und Zuschnitt (`Crop`) — anschließend wird der Roh-RAM mit `0x00` überschrieben.
+   - **Offene Prüfkästen werden vor jedem Export erfragt.** Gelbe Kisten (`▲ REVIEW`) bleiben lesbar, bis sich jemand entscheidet — deshalb fragt **jeder** Exportweg (Kopieren, Schnell-PNG, Speichern, Datei-Wächter) vorher nach:
+     - `Ja` = Zweifelsfälle vorsorglich schwärzen (empfohlen),
+     - `Nein` = so exportieren, die gelben Kisten bleiben sichtbar — die Erfolgsmeldung weist dann ausdrücklich darauf hin,
+     - `Abbrechen` = zurück zum Bild.
+   - Ohne offene Prüfkästen erscheint kein Dialog; der Ablauf bleibt unverändert.
+   - `F10` legt das Bild zusätzlich **nicht** in der Windows-Zwischenablagen-Historie und **nicht** in einer Cloud-Zwischenablage ab.
 
 ---
 

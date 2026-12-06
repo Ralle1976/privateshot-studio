@@ -19,11 +19,14 @@
 #include "monitor_geometry.h"
 #include "quick_export.h"
 #include "redaction_ops.h"
+#include "export_policy.h"
 #include "annotation_ops.h"
 #include "studio_ui.h"
 #include "dialogs_ui.h"
 #include "v2_ui.h"
 #include "v2_selftest.h"
+#include "export_policy_selftest.h"
+#include "ink_growth_selftest.h"
 #include "resource.h"
 
 #include <algorithm>
@@ -4051,12 +4054,21 @@ void OpenMoreMenu(HWND hwnd) {
 }
 
 // Open (yellow) boxes leave the image readable unless the user decides otherwise, so every export asks first.
-// Returns IDYES when they shall be redacted, IDNO to export as they are, IDCANCEL when the user wants to go back.
-int AskAboutOpenDoubts(HWND hwnd, const wchar_t* export_verb) {
-    if (!g_app) return IDNO;
-    int open_doubts = 0;
-    for (const auto& r : g_app->regions) if (r.action == "REVIEW") ++open_doubts;
-    if (open_doubts == 0) return IDNO;
+// The one gate for all export paths (clipboard F10, quick save F11, save dialog, file guard commit):
+// open doubts are resolved before a single pixel is written, so no export path can leak a readable
+// name while the UI reports "geschw\u00E4rzt".
+enum class ExportDoubts {
+    None,     // nothing was undecided
+    Resolved, // the user chose to redact the open doubts
+    Kept,     // the user chose to keep the open doubts visible
+};
+
+// Returns false when the export must not continue (the user pressed Abbrechen).
+bool ResolveExportDoubts(HWND hwnd, const wchar_t* export_verb, ExportDoubts& out_state) {
+    out_state = ExportDoubts::None;
+    if (!g_app) return true;
+    const int open_doubts = v2::CountOpenDoubts(g_app->regions);
+    if (open_doubts == 0) return true;
 
     wchar_t ask[640];
     if (g_app->lfm_scanning) {
@@ -4072,15 +4084,29 @@ int AskAboutOpenDoubts(HWND hwnd, const wchar_t* export_verb) {
             L"Nein\t= so %s, Zweifelsf\u00E4lle bleiben sichtbar (evtl. personenbezogene Daten!)\n"
             L"Abbrechen\t= zur\u00FCck", open_doubts, export_verb, export_verb);
     }
-    int ans = MessageBoxW(hwnd, ask, L"PrivateShot \u2014 Offene Zweifelsf\u00E4lle",
-                          MB_YESNOCANCEL | MB_ICONQUESTION | MB_DEFBUTTON1);
+    const int ans = MessageBoxW(hwnd, ask, L"PrivateShot \u2014 Offene Zweifelsf\u00E4lle",
+                                 MB_YESNOCANCEL | MB_ICONQUESTION | MB_DEFBUTTON1);
+    if (ans == IDCANCEL) return false;
     if (ans == IDYES) {
-        for (auto& r : g_app->regions) {
-            if (r.action == "REVIEW") { r.action = "REDACT"; r.user_overridden = true; }
+        // Promote after the dialog closed: the background deep scan may have found further doubts
+        // while the message box was up, and those have to be redacted as well.
+        if (v2::PromoteOpenDoubtsToRedact(g_app->regions) > 0) {
+            g_app->has_uncommitted_learning = true;
         }
-        g_app->has_uncommitted_learning = true;
+        out_state = ExportDoubts::Resolved;
+    } else {
+        out_state = ExportDoubts::Kept;
     }
-    return ans;
+    return true;
+}
+
+// Keeps the success message honest: with open doubts left visible the export is not
+// "geschw\u00E4rzt", and the message must not claim otherwise.
+std::wstring ExportPrivacyClaim(ExportDoubts doubts) {
+    if (doubts == ExportDoubts::Kept) {
+        return L"Zweifelsf\u00E4lle bleiben sichtbar";
+    }
+    return L"DSGVO-geschw\u00E4rzt";
 }
 
 // =========================================================================
@@ -4421,6 +4447,12 @@ void HandleStudioContextCmd(HWND hwnd, int cmd) {
 }
 
 void CopyRedactedToClipboard(HWND hwnd) {
+    if (!g_app) return;
+    ExportDoubts doubts = ExportDoubts::None;
+    if (!ResolveExportDoubts(hwnd, L"kopieren", doubts)) {
+        ShowAppToast(L"Kopieren abgebrochen \u2014 Zweifelsf\u00E4lle sind noch offen", false);
+        return;
+    }
     std::vector<uint8_t> burned;
     if (!RenderCurrentBurned(burned)) {
         ShowAppToast(L"Kein Bild zum Kopieren vorhanden", false);
@@ -4430,7 +4462,8 @@ void CopyRedactedToClipboard(HWND hwnd) {
     const bool ok = v2::CopyBgraToClipboard(hwnd, burned, g_last_export_w, g_last_export_h, err);
     InferenceEngine::SecureZeroAndVerify(burned);
     if (ok) {
-        ShowAppToast(L"\u2713 In Zwischenablage kopiert \u2014 DSGVO-geschw\u00E4rzt (F10)", true);
+        ShowAppToast(L"\u2713 In Zwischenablage kopiert \u2014 " + ExportPrivacyClaim(doubts) + L" (F10)",
+                     doubts != ExportDoubts::Kept);
     } else {
         ShowAppToast(L"Kopieren fehlgeschlagen: " + err, false, 4200);
     }
@@ -4440,6 +4473,11 @@ void QuickSaveAction(HWND hwnd) {
     if (!g_app) return;
     if (g_app->raw_zeroed || g_app->raw_bgra.empty() || g_app->img_w <= 0 || g_app->img_h <= 0) {
         ShowAppToast(L"Kein Bild zum Speichern vorhanden", false);
+        return;
+    }
+    ExportDoubts doubts = ExportDoubts::None;
+    if (!ResolveExportDoubts(hwnd, L"speichern", doubts)) {
+        ShowAppToast(L"Schnellspeichern abgebrochen \u2014 Zweifelsf\u00E4lle sind noch offen", false);
         return;
     }
     std::vector<uint8_t> burned;
@@ -4478,7 +4516,8 @@ void QuickSaveAction(HWND hwnd) {
         g_app->has_uncommitted_learning = false;
     }
     g_app->last_saved_path = path;
-    ShowAppToast(L"\u2713 Gespeichert: " + FileNameOnly(path) + L" (F11)", true);
+    ShowAppToast(L"\u2713 Gespeichert: " + FileNameOnly(path) + L" \u2014 " + ExportPrivacyClaim(doubts) + L" (F11)",
+                 doubts != ExportDoubts::Kept);
 }
 
 void AutoMaskSensitiveZones(HWND hwnd) {
@@ -4723,7 +4762,8 @@ void TriggerAction(HWND hwnd, int id) {
         return;
     }
     if (id == ID_BTN_GUARD_COMMIT_REPLACE && has_img && g_app->guard_edit_uid != 0) {
-        if (AskAboutOpenDoubts(hwnd, L"ersetzen") == IDCANCEL) return;
+        ExportDoubts guard_doubts = ExportDoubts::None;
+        if (!ResolveExportDoubts(hwnd, L"ersetzen", guard_doubts)) return;
         if (HasPendingUserLearningEdits()) {
             int nrx = 0;
             bool upd = false;
@@ -4768,6 +4808,9 @@ void TriggerAction(HWND hwnd, int id) {
             }
             msg += L"\u2022 Rohbild im RAM genullt (RtlSecureZeroMemory): ";
             msg += (g_app->raw_zeroed ? L"BEST\u00C4TIGT (0x00)" : L"Pr\u00FCfung");
+            if (guard_doubts == ExportDoubts::Kept) {
+                msg += L"\n\n\u26A0 Offene Zweifelsf\u00E4lle (gelb) bleiben in der Datei sichtbar (evtl. personenbezogene Daten!).";
+            }
             MessageBoxW(hwnd, msg.c_str(), title, MB_OK | MB_ICONINFORMATION);
         }
         return;
@@ -4823,7 +4866,8 @@ void TriggerAction(HWND hwnd, int id) {
         g_app->show_safe = !g_app->show_safe;
         InvalidateRect(hwnd, nullptr, FALSE);
     } else if (id == ID_BTN_SAVE && has_img) {
-        if (AskAboutOpenDoubts(hwnd, L"speichern") == IDCANCEL) return;
+        ExportDoubts save_doubts = ExportDoubts::None;
+        if (!ResolveExportDoubts(hwnd, L"speichern", save_doubts)) return;
         wchar_t file_buf[MAX_PATH] = L"redacted_screenshot.png";
         wchar_t init_dir[MAX_PATH] = {0};
         wchar_t up_buf[MAX_PATH] = {0};
@@ -4899,9 +4943,15 @@ void TriggerAction(HWND hwnd, int id) {
                                  L" Code-Regex, Durchlauf #" + std::to_wstring(after_save.s1_commit_count) +
                                  L", 0 Klartext-Namen).\nBeim n\u00E4chsten Scan erkennt System-1 diese Muster sofort automatisch.";
                 }
-                std::wstring msg = L"Geschw\u00E4rzte PNG-Datei gespeichert unter:\n\n" + g_app->last_saved_path +
+                std::wstring doubt_note;
+                std::wstring lead = L"Geschw\u00E4rzte PNG-Datei gespeichert unter:\n\n";
+                if (save_doubts == ExportDoubts::Kept) {
+                    lead = L"PNG-Datei gespeichert unter (offene Zweifelsf\u00E4lle bleiben sichtbar):\n\n";
+                    doubt_note = L"\n\n\u26A0 Die gelben Zweifelsf\u00E4lle bleiben im Bild lesbar (evtl. personenbezogene Daten!).";
+                }
+                std::wstring msg = lead + g_app->last_saved_path +
                                    L"\n\nRohbild im RAM genullt (RtlSecureZeroMemory): " + (zv ? L"BEST\u00C4TIGT (0x00)" : L"Pr\u00FCfung") +
-                                   learn_note;
+                                   doubt_note + learn_note;
                 MessageBoxW(hwnd, msg.c_str(), L"PrivateShot \u2014 Gespeichert & RAM genullt", MB_OK | MB_ICONINFORMATION);
             } else {
                 MessageBoxW(hwnd, L"Speichern der PNG-Datei fehlgeschlagen.", L"PrivateShot Fehler", MB_OK | MB_ICONERROR);
@@ -9110,6 +9160,22 @@ int wmain(int argc, wchar_t** argv) {
             std::fflush(nullptr);
             TerminateProcess(GetCurrentProcess(), static_cast<UINT>(v3_rc));
             return v3_rc;
+        }
+        if (wcscmp(argv[i], L"--test-export-policy") == 0) {
+            int policy_rc = privateshot::v2::RunExportPolicySelfTest();
+            std::cout.flush();
+            std::cerr.flush();
+            std::fflush(nullptr);
+            TerminateProcess(GetCurrentProcess(), static_cast<UINT>(policy_rc));
+            return policy_rc;
+        }
+        if (wcscmp(argv[i], L"--test-ink-growth") == 0) {
+            int ink_rc = privateshot::v2::RunInkGrowthSelfTest();
+            std::cout.flush();
+            std::cerr.flush();
+            std::fflush(nullptr);
+            TerminateProcess(GetCurrentProcess(), static_cast<UINT>(ink_rc));
+            return ink_rc;
         }
         if (wcscmp(argv[i], L"--test-file-guard") == 0) {
             ULONG_PTR gdip_tok = 0;

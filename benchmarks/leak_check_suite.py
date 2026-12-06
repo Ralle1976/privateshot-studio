@@ -1,0 +1,260 @@
+"""Second-OCR and pixel-destruction leak check on the files the app actually writes.
+
+The 30-pattern torture suite proves recall: it checks whether the engine *finds* the
+PII. It never proved that the PII is *gone* from the exported file:
+
+- `eval_and_redact()` painted the black boxes with PIL, not through the app's own
+  write path, so it verified a picture of the redaction, not the redaction.
+- The leak re-read then used the same `Windows.Media.Ocr` that performed the
+  detection, so a word the detector had mis-segmented could not be found by the
+  verifier either - the check was blind to exactly the failure it claimed to catch.
+
+This suite closes both gaps.
+
+**The hard gate is a pixel-destruction assertion**, not an OCR result. For every
+name the engine classified as `REDACT`, the glyph strokes that were visible in the
+source image must be gone from the file the app wrote. This is deterministic: it
+cannot be satisfied by a weak OCR re-read, and it fails the moment the burn path
+leaves a readable fragment behind. Names the engine classified as `REVIEW` are
+*not* burned by design (the app asks the user to decide) and are excluded from the
+gate; names the engine never found are a recall gap and are reported separately.
+
+**The cross-engine OCR re-read is a reported number, not the gate.** The written
+file is re-read with the Python ONNX front-end (see `second_ocr.py`). Where that
+front-end cannot read a name even in the *pre*-redaction image, its verdict is void
+rather than clean: the suite says so instead of claiming a pass it cannot support.
+
+Usage:  python benchmarks/leak_check_suite.py [--exe <PrivateShot.exe>]
+"""
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import numpy as np  # noqa: E402
+from PIL import Image  # noqa: E402
+
+from presentation_30_torture_suite import TortureScene, build_all_30_scenes  # noqa: E402
+from second_ocr import MIN_WORD_LEN, SecondOcr, normalize  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[1]
+OUT = ROOT / "build" / "leak_check"
+DEFAULT_EXE = ROOT / "build" / "PrivateShot.exe"
+
+# Pixels that differ from their neighbourhood by more than this are glyph strokes
+# rather than background or anti-aliasing noise.
+INK_DELTA = 40
+
+
+def _ink_mask(crop: np.ndarray) -> np.ndarray:
+    """Pixels of a crop that carry glyph strokes rather than background."""
+    if crop.size == 0:
+        return np.zeros((0, 0), dtype=bool)
+    gray = crop.astype(np.float32).mean(axis=2)
+    return np.abs(gray - np.median(gray)) > INK_DELTA
+
+
+def _surviving_ink(source: np.ndarray, written: np.ndarray) -> int:
+    """How many glyph strokes of the source are still visible in the written file."""
+    strokes = _ink_mask(source)
+    if not strokes.any():
+        return 0
+    if written.size == 0:
+        return int(strokes.sum())
+    written_gray = written.astype(np.float32).mean(axis=2)
+    # A burned box is uniform, so its median is the fill colour: any stroke pixel
+    # that still differs from that median carries readable detail.
+    residual = strokes & (np.abs(written_gray - np.median(written_gray)) > INK_DELTA)
+    return int(residual.sum())
+
+
+def _redact_with_app(exe: Path, raw_png: Path, json_out: Path, redacted_png: Path) -> dict:
+    """Let the shipped engine detect and burn, writing the PNG through the app's path."""
+    env = os.environ.copy()
+    env["PRIVATESHOT_HEURISTICS_PATH"] = str(OUT / "leak_heuristics.json")
+    proc = subprocess.run(
+        [str(exe), "--dev-diag", str(raw_png), str(json_out), "--redact-png", str(redacted_png)],
+        capture_output=True,
+        text=True,
+        cwd=str(exe.parent),
+        env=env,
+    )
+    if proc.returncode != 0:
+        raise SystemExit(f"--dev-diag failed ({proc.returncode}): {proc.stderr[-600:]}")
+    return json.loads(json_out.read_text(encoding="utf-8"))
+
+
+def _boxes_by_action(result: dict, action: str) -> list[dict]:
+    return [r for r in result.get("stage1_regions", []) if r.get("action") == action]
+
+
+def _hits(boxes: list[dict], x0: int, y0: int, x1: int, y1: int) -> bool:
+    """Whether a word box was claimed by the engine (word centre inside a box)."""
+    cx, cy = (x0 + x1) // 2, (y0 + y1) // 2
+    return any(
+        r["x"] <= cx <= r["x"] + r["w"] and r["y"] <= cy <= r["y"] + r["h"]
+        for r in boxes
+    )
+
+
+def _check_scene(scene: TortureScene, ocr: SecondOcr, exe: Path) -> dict:
+    raw_png = OUT / f"{scene.code}_raw.png"
+    redacted_png = OUT / f"{scene.code}_app_redacted.png"
+    json_out = OUT / f"{scene.code}_dev_diag.json"
+    scene.img.save(raw_png)
+
+    result = _redact_with_app(exe, raw_png, json_out, redacted_png)
+    source = np.asarray(Image.open(raw_png).convert("RGB"))
+    written = np.asarray(Image.open(redacted_png).convert("RGB"))
+
+    redact_boxes = _boxes_by_action(result, "REDACT")
+    review_boxes = _boxes_by_action(result, "REVIEW")
+
+    burned_leaks: list[tuple[str, int]] = []
+    undetected: list[str] = []
+    for word in scene.words:
+        if word[5] != "name":
+            continue
+        x0, y0, x1, y1 = (int(v) for v in word[:4])
+        label = word[4]
+        if _hits(review_boxes, x0, y0, x1, y1):
+            continue
+        if not _hits(redact_boxes, x0, y0, x1, y1):
+            undetected.append(label)
+            continue
+        surviving = _surviving_ink(
+            source[max(0, y0) : y1, max(0, x0) : x1],
+            written[max(0, y0) : y1, max(0, x0) : x1],
+        )
+        if surviving:
+            burned_leaks.append((label, surviving))
+
+    expected = {
+        normalize(w[4]) for w in scene.words if w[5] == "name" and len(normalize(w[4])) >= MIN_WORD_LEN
+    }
+    readable_before = ocr.readable_names(raw_png, expected)
+    ocr_leaks = ocr.survivors(redacted_png, readable_before)
+
+    return {
+        "burned_leaks": burned_leaks,
+        "ocr_leaks": ocr_leaks,
+        "ocr_control_ok": bool(readable_before),
+        "undetected": undetected,
+    }
+
+
+def _ink_control_ok(scene: TortureScene) -> bool:
+    """Negative control: the ink detector must find strokes in the untouched source.
+
+    Without this, a gate measuring "0 surviving ink" could also be a gate that never
+    sees ink at all - for example if the threshold or the crop were wrong. Comparing
+    the source against itself must produce surviving strokes. Scenes without a single
+    name word (the pure false-alarm traps) carry nothing to check.
+    """
+    source = np.asarray(Image.open(OUT / f"{scene.code}_raw.png").convert("RGB"))
+    checked = 0
+    for word in scene.words:
+        if word[5] != "name":
+            continue
+        x0, y0, x1, y1 = (int(v) for v in word[:4])
+        crop = source[max(0, y0) : y1, max(0, x0) : x1]
+        checked += 1
+        if _surviving_ink(crop, crop):
+            return True
+    return checked == 0
+
+
+def _control_scene() -> TortureScene:
+    """A clean, legible scene that both OCR front-ends can read.
+
+    The 30 torture patterns are deliberately hostile - 10 px type, JPEG artefacts,
+    blur - and the second front-end cannot read names in most of them. That makes its
+    verdict there void rather than clean. This scene carries large, plain text so the
+    cross-engine re-read is exercised end to end: the second front-end must read the
+    names before the redaction and must not read them afterwards.
+    """
+    scene = TortureScene("X00_CrossEngineControl", 900, 220, bg=(255, 255, 255), family="segoe", fsize=34)
+    scene.put(40, 40, "Max Mustermann", "name", row_id="ctl1")
+    scene.put(40, 110, "Sabine Kraemer", "name", row_id="ctl2")
+    return scene
+
+
+def main() -> int:
+    try:
+        sys.stdout.reconfigure(encoding="utf-8")
+    except Exception:
+        pass
+
+    exe = Path(sys.argv[sys.argv.index("--exe") + 1]) if "--exe" in sys.argv else DEFAULT_EXE
+    if not exe.is_file():
+        raise SystemExit(f"{exe} not found - build it with `python build_native.py` first.")
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    (OUT / "leak_heuristics.json").unlink(missing_ok=True)
+
+    ocr = SecondOcr(ROOT / "models", intra_op_threads=8)
+    scenes = [_control_scene(), *build_all_30_scenes()]
+
+    burned_leaks: list[tuple[str, str, int]] = []
+    ocr_leaks: list[tuple[str, str]] = []
+    undetected: list[tuple[str, str]] = []
+    control_failed: list[str] = []
+    scenes_with_control = 0
+
+    print(f"{'# Scene':<40} {'ink left':>9} {'2nd-OCR':>9}")
+    print("-" * 62)
+    for scene in scenes:
+        outcome = _check_scene(scene, ocr, exe)
+        for label, strokes in outcome["burned_leaks"]:
+            burned_leaks.append((scene.code, label, strokes))
+        for label in outcome["ocr_leaks"]:
+            ocr_leaks.append((scene.code, label))
+        for label in outcome["undetected"]:
+            undetected.append((scene.code, label))
+        if outcome["ocr_control_ok"]:
+            scenes_with_control += 1
+        if not _ink_control_ok(scene):
+            control_failed.append(scene.code)
+        ocr_cell = "void" if not outcome["ocr_control_ok"] else str(len(outcome["ocr_leaks"]))
+        strokes_left = sum(s for _, s in outcome["burned_leaks"])
+        print(f"{scene.code:<40} {strokes_left:>9} {ocr_cell:>9}")
+
+    print("-" * 62)
+    print(f"scenes with a usable second-OCR control: {scenes_with_control}/{len(scenes)}")
+
+    if undetected:
+        print(f"\nDetector recall gaps (the app never claimed these - not leaks): {len(undetected)}")
+        for code, label in undetected[:20]:
+            print(f"   [MISS] {code}: {label}")
+    if control_failed:
+        print(
+            f"\n[FAIL] the ink detector found no strokes in the untouched source of "
+            f"{len(control_failed)} scene(s) - the pixel gate could not have detected a leak there."
+        )
+    if burned_leaks:
+        print("\n[FAIL] glyph strokes survived inside a region the engine marked REDACT:")
+        for code, label, strokes in burned_leaks:
+            print(f"   {code}: {label!r} ({strokes} px)")
+    if ocr_leaks:
+        print("\n[FAIL] the second OCR front-end still reads these names from the written file:")
+        for code, label in ocr_leaks:
+            print(f"   {code}: {label!r}")
+    if scenes_with_control < len(scenes):
+        print(
+            f"\n[NOTE] {len(scenes) - scenes_with_control} scene(s) had no name the second front-end could read "
+            "in the pre-redaction image. Its verdict there is void, not clean - the pixel gate above still applies."
+        )
+
+    ok = not burned_leaks and not ocr_leaks and not control_failed
+    print("\n[PASS] every name the engine marked REDACT is destroyed in the file the app wrote" if ok else "\n[FAIL]")
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

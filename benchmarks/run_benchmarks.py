@@ -14,6 +14,15 @@ integrated GPU) and evaluates:
 Outputs:
   - benchmarks/benchmark_results.json
   - BENCHMARK_REPORT.md
+
+NOT RUNNABLE AS SHIPPED. The comparison needs the 50-screenshot dataset
+(`benchmarks/dataset_50/`, produced by `benchmarks/generate_dataset_50.py`), several
+multi-GB model checkpoints and `torch` - none of which are part of this repository or
+its CI environment. The script therefore stops here instead of failing later with an
+ImportError, and it never overwrites `BENCHMARK_REPORT.md`: that report is the
+project's hand-curated, honestly-scoped validation document and must not be replaced
+by a differently-formatted run. `BENCHMARK_REPORT.md` section 2 records why the
+comparison is not currently available as a figure.
 """
 
 from __future__ import annotations
@@ -24,6 +33,13 @@ import sys
 import time
 from pathlib import Path
 from typing import List
+
+raise SystemExit(
+    "run_benchmarks.py ist nicht lauffähig: benchmarks/dataset_50/ fehlt, die Modell-Checkpoints "
+    "(mehrere GB) und torch sind nicht Teil des Repositories oder der CI-Umgebung. "
+    "Der Vergleich ist in BENCHMARK_REPORT.md (Abschnitt 2) als nicht verfügbar dokumentiert; "
+    "BENCHMARK_REPORT.md wird von diesem Skript nicht überschrieben."
+)
 
 import numpy as np
 import psutil

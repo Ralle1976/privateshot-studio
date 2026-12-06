@@ -2,6 +2,7 @@
 
 - [Home](Home.md)
 - [Architecture & Code Map](Architecture-and-Code-Map.md)
+- [Release Gate & Checklist](../RELEASE-CHECKLIST.md)
 - [Security & GDPR Verification](Security-and-GDPR-Verification.md)
 - [Optional LFM-3 & Knowledge Hub](Optional-LFM3-and-Knowledge-Hub.md)
 - [Anleitung (Deutsch)](Anleitung-Deutsch.md)
