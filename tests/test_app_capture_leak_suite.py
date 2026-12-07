@@ -194,3 +194,21 @@ def test_detector_axis_reports_a_surviving_item_as_leak(engine, tmp_path: Path, 
     bericht = _detektor_achse("S16_IDE_Terminal_Build.png", tmp_path, engine)
     assert bericht["status"] == "FAIL", bericht
     assert any(b["zustand"] == LECK for b in bericht["befunde"]), bericht
+
+
+def test_detector_axis_makes_no_leak_claim_without_a_readable_survivor(engine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Surviving ink that the front-end cannot read is not a leak claim.
+
+    The detector's region covers the anchored key and the burn removes the
+    readable ink; the ink gate is forced to still report surviving pixels.
+    ENTFERNT is unreachable (ink survived), but the re-read carries no norm of
+    the item - so the axis states no claim (UNLESBAR) and the scene stays
+    UNVOLLSTAENDIG, never a fake PASS and never a fake leak.
+    """
+    import app_capture_detector_axis as achse
+
+    monkeypatch.setattr(achse, "ueberlebende_ink", lambda *args, **kwargs: 5)
+    bericht = _detektor_achse("S16_IDE_Terminal_Build.png", tmp_path, engine)
+    schluessel = next(b for b in bericht["befunde"] if b["text"] == SCHLUESSEL[1])
+    assert schluessel["zustand"] == UNLESBAR, bericht
+    assert bericht["status"] == "UNVOLLSTAENDIG", bericht

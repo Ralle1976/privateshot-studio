@@ -25,9 +25,10 @@ classifier (`GLiNERLayoutPIIClassifier`) produces the regions, those regions are
 and the file is re-read. Every ground-truth item then gets one state:
 
   ENTFERNT - a REDACT region covers it and it is gone from the written file
-  LECK     - no REDACT region covers it, or its pixels survive the burn (a real leak)
+  LECK     - something readable of the item survives the burn (a real leak)
   ZWEIFEL  - only a REVIEW region covers it (the app asks the user before exporting)
-  UNLESBAR - the front-end could not read the item at all, so the suite makes no claim
+  UNLESBAR - the front-end reads nothing over the item, or nothing readable of the
+             item survives the burn, so the suite makes no claim (never clean)
 
 A redaction that covers no ground-truth item is a false alarm and is reported as one. The
 control scene `C6` (a loan calculator without any personal data) must produce no redaction
@@ -277,7 +278,8 @@ def main() -> int:
                 print(f"      {b['zustand']:<9} {b['text']!r}"
                       + (f"  Rest: {b['rest']}" if b.get("rest") else "")
                       + (f"  Anker: {b['anker']}" if b.get("anker") else "")
-                      + (f"  Lese: {b['gelesen']}" if b.get("gelesen") else ""))
+                      + (f"  Lese: {b['gelesen']}" if b.get("gelesen") else "")
+                      + (f"  Lesbar-Rest: {b['rest_lesbar']}" if b.get("rest_lesbar") else ""))
         for treffer in befund["fehlalarme"]:
             print(f"      FEHLALARM {treffer!r}")
         for treffer in befund["unzugeordnet"]:

@@ -7,9 +7,10 @@ classifier over the same scene, burns the classifier's own regions through the r
 write path and states, for every ground-truth item, what happened to it:
 
   ENTFERNT - a REDACT region covers it and it is gone from the written file
-  LECK     - no REDACT region covers it, or its pixels survive the burn (a real leak)
+  LECK     - something readable of the item survives the burn (a real leak)
   ZWEIFEL  - only a REVIEW region covers it (the app asks the user before exporting)
-  UNLESBAR - the front-end could not read the item at all, so the suite makes no claim
+  UNLESBAR - the front-end reads nothing over the item, or nothing readable of the
+             item survives the burn, so the suite makes no claim (never clean)
 
 A redaction that covers a string the corpus says has to stay readable is a false
 alarm. A redaction that covers no ground-truth item is only reported: it may be
@@ -78,6 +79,18 @@ def item_wort_normen(eintrag: dict) -> List[str]:
         if gefaltet in UI_STOPWORDS or gefaltet in NAME_PARTICLES:
             continue
         normen.append(norm(wort))
+    return normen
+
+
+def item_normen_set(eintrag: dict) -> set:
+    """The survivor norms of an item: the whole item plus each long word.
+
+    Same rule as the write axis (item_normen in app_capture_leak_suite), so the
+    readable-survivor test is identical on both axes.
+    """
+    text = str(eintrag["text"])
+    normen = {norm(text)} | {norm(wort) for wort in text.split() if len(wort) >= MIN_WORT}
+    normen.discard("")
     return normen
 
 
@@ -196,13 +209,27 @@ def detektor_achse(
             gedeckt = any(ueberlappen(r, box) for r in redact)
             zweifel = any(ueberlappen(r, box) for r in review)
             rest = ueberlebende_ink(quelle, geschrieben, kasten)
+            # The readable-survivor test, same as the write axis: a token over
+            # the box that re-reads as one of the item's norms. Pixels left
+            # behind are not a leak claim by themselves - a leak needs
+            # something readable of the item left behind.
+            normen = item_normen_set(eintrag)
+            lesbar = sorted({t.text for t in tokens_nach
+                             if t.x <= box[1] and t.x + t.w >= box[0]
+                             and t.y <= box[3] and t.y + t.h >= box[2]
+                             and norm(t.text) in normen})
             if gedeckt and not rest:
                 zustand = ENTFERNT
+            elif lesbar:
+                zustand = LECK
             elif not gedeckt and zweifel and not rest:
                 zustand = ZWEIFEL
             else:
-                zustand = LECK
+                zustand = UNLESBAR
             eintrag_befund = {"text": text, "zustand": zustand, "rest": rest}
+            if zustand == LECK:
+                # The leak evidence: what the re-read still carries of the item.
+                eintrag_befund["rest_lesbar"] = lesbar
             if zustand != ENTFERNT and token_liste:
                 # A leak needs its explanation: what did the front-end actually
                 # read over this box (the anchor for a rescued key, the raw
