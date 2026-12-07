@@ -193,7 +193,12 @@ def detektor_achse(
                 zustand = ZWEIFEL
             else:
                 zustand = LECK
-            befunde.append({"text": text, "zustand": zustand, "rest": rest})
+            eintrag_befund = {"text": text, "zustand": zustand, "rest": rest}
+            if eintrag.get("praefix_anker") and zustand != ENTFERNT:
+                # A leak needs its explanation: what did the front-end actually
+                # read for the word it demonstrably saw?
+                eintrag_befund["anker"] = [t.text for t in token_liste]
+            befunde.append(eintrag_befund)
             continue
         if not token_liste:
             befunde.append({"text": text, "zustand": UNLESBAR})
