@@ -9,7 +9,9 @@ All notable changes and development milestones for **PrivateShot** are documente
 
 ## [Unreleased]
 
-_Der `v3.1.0`-Tag und die Veroeffentlichung bleiben Owner-Schritte (siehe `docs/RELEASE-CHECKLIST.md`); die Release-Notes stehen in der Sektion unten._
+## [3.1.0] - 2026-12-07 — Credentials ohne OCR, Sub-Token-Namen im Dateinamen, Export-Gate, Tinte-Wachstum, IP-Schutz-Ebene & Windows-ClearType-Gates
+
+> **Release-Notes-Pflicht:** Der veröffentlichte Tag `v3.0.0` zeigt auf den Initial-Release-Commit und trägt **nicht** die drei Datenschutz-Fixes (Export-Zweifelsfall-Gate, Tinte-Wachstum, opt-in IP-Schutz-Ebene). Sein Download-Link bleibt unsicher — der Release-Text dieser Version muss ihn nennen (siehe Abschnitt „Der veröffentlichte Tag trägt die Datenschutz-Fixes nicht“ weiter unten).
 
 ### Der Release-Gate faehrt die Leak-Suite selbst (`scripts/release_checks.py`, `scripts/release_readiness.py`)
 
@@ -146,11 +148,6 @@ _Der `v3.1.0`-Tag und die Veroeffentlichung bleiben Owner-Schritte (siehe `docs/
 - **Verifizierte Drift:** nach Wave 5 nutzten drei Korpus-Gates `text_compare.vergleichsnorm`, die beiden Schwester-Benchmarks trugen aber je eine **eigene, ungefaltete** Kopie (`second_ocr.normalize` plus zwei Inlines in der Torture-Suite) — genau die Drift, die in Wave 5 den Diakritika-Fehler ausgelöst hatte. `P15` trägt `Yılmaz, Ayşe`; ein Frontend, das `Yılmaz` als `Yilmaz` liest, konnte dort nie als Leck gemeldet werden.
 - **Jetzt:** alle fünf Gates benutzen die eine Norm. `tests/test_gate_diakritika.py` prüft das für die Schwester-Benchmarks mit — inklusive des Gegenbeweises, dass die Torture-Suite einen transliterierten Namen jetzt als Leck meldet und keinen erfindet.
 - **Gemessener Vorher/Nachher-Lauf (`benchmarks/leak_check_suite.py`, ausgelieferte `build/PrivateShot.exe`):** **kein Unterschied** — vorher wie nachher `1/31` Szenen mit brauchbarer Zweit-OCR-Kontrolle, Exit 0. Die 30 `void`-Szenen sind **keine** Norm-Folge, sondern ein Erkennungslimit: das Python-ONNX-Frontend liest auf diesen 1920-px-Szenen praktisch nichts (`P01` → `['l-', '`-d', 'l/', '-']`, `P04` → `['Zdo"khh#']`, `P15` → `['l', '.', '.', '.', ',.|', '-']`). Der Norm-Sync ist trotzdem richtig — er entfernt eine echte Drift und ist am Test bewiesen — aber er hebt die Abdeckung **dieses** Gates nicht.
-
-## [3.1.0] - 2026-12-07 — Credentials ohne OCR, Sub-Token-Namen im Dateinamen, Export-Gate, Tinte-Wachstum, IP-Schutz-Ebene & Windows-ClearType-Gates
-
-
-> **Release-Notes-Pflicht:** Der veröffentlichte Tag `v3.0.0` zeigt auf den Initial-Release-Commit und trägt **nicht** die drei Datenschutz-Fixes (Export-Zweifelsfall-Gate, Tinte-Wachstum, opt-in IP-Schutz-Ebene). Sein Download-Link bleibt unsicher — der Release-Text dieser Version muss ihn nennen (siehe Abschnitt „Der veröffentlichte Tag trägt die Datenschutz-Fixes nicht“ weiter unten).
 
 ### Das Datenschutz-Gate sieht Diakritika-Namen jetzt — und prüft jedes Wort einer Person (`src/pipeline/text_compare.py`, `benchmarks/app_capture_leak_suite.py`, `benchmarks/app_capture_detector_axis.py`, `benchmarks/app_capture_native_benchmark.py`)
 - **Verifizierte Lücke:** das Korpus-Gate verglich den **gelesenen** Text mit der **Ground Truth**, ohne die Diakritika zu falten. Das ONNX-Frontend liest `Yılmaz` als `Yilmaz` (punktloses i → i), die native Engine `Windows.Media.Ocr` ebenfalls — der Nachname passte also auf **keiner** Seite. Folge: der Nachname wurde nie gesucht, nie geschwärzt und nie geprüft, und das Gate meldete **PASS**. Gemessen auf `S17`: die Szene galt als voll abgedeckt, während die Nachname-Feldfläche in der **Beweisfdatei** des Gates noch 185 von 450 Pixeln Tinte trug (`Yilmaz` im Re-Read: `['Y', '|maz']`). Ein Leck, das die CI-Dauerwache nicht sehen konnte.
