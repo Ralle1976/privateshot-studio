@@ -87,6 +87,8 @@ zu viel ist ein kosmetischer Verlust, ein lesbarer Key ist ein Leck.
 
 1. **Diakritika-Haelfte** (z. B. `Kenan Yilmaz` in `S17`): bekanntes
    Referenz-Erkennungslimit (`UNVOLLSTAENDIG`, Exit 0) - unveraendert.
+   **Nachtrag Job `job-mxcs9uom-9975ab`:** diese Diagnose war falsch - siehe
+   den Nachtrag unten. Das Frontend liest den Namen, das Gate war blind.
 2. **Datei-Groessen-Warnungen** (Code-Guard >300 Zeilen): benannte
    spaetere Anlaesse - `apps_leak.py` (Szene-Erzeugung splitten),
    `app_capture_detector_axis.py`, `app_capture_leak_suite.py`,
@@ -99,3 +101,100 @@ zu viel ist ein kosmetischer Verlust, ein lesbarer Key ist ein Leck.
    die Referenzpfad-Gates melden das ehrlich als `UNVOLLSTAENDIG`/Exit 0;
    die entscheidende Messung ist die ausgelieferte Engine im
    windows-latest-CI (gruenein).
+
+---
+
+## Nachtrag: Job `job-mxcs9uom-9975ab` (Wave 5, PR-Readiness)
+
+Die Diakritika-Haelfte aus dem Abschnitt oben war **kein Erkennungslimit,
+sondern ein Fehler im Gate selbst**. Das Frontend las den Namen die ganze
+Zeit - es war das Gate, das ihn nie ansah.
+
+### Der Befund (gemessen, nicht behauptet)
+
+Das Korpus-Gate verglich den **gelesenen** Text mit der **Ground Truth**,
+ohne die Diakritika zu falten:
+
+- Das ONNX-Frontend liest `Yılmaz` als `Yilmaz` (punktloses i → i).
+- Die native Engine `Windows.Media.Ocr` liest es **genauso** (Regionstext
+  `Kenan Yilmaz` im nativen Diagnose-Lauf) - die Luecke war in **beiden**
+  Gates, nicht nur im Referenzpfad.
+- Also passte der Nachname auf keiner Seite. Er wurde nie gesucht, nie
+  geschwaerzt, nie geprueft - und das Gate meldete **PASS**.
+
+Der Beweis lag in der **Beweisfdatei** des Gates selbst
+(`redacted_S17_Banking_Webportal.png`): im Nachnamen-Feld standen noch
+**185 von 450** Pixeln Tinte, der Re-Read lieferte `['Y', '|maz']`.
+
+Der Mutantenbefund: verkuerzt man die Region des Detektors auf den Vornamen
+(`Kenan`), meldete das Gate **PASS** - der Nachname blieb im Bild und das
+Gate sah es nicht.
+
+### Die Aenderung
+
+- `src/pipeline/text_compare.py` (neu): eine gemeinsame Vergleichsform fuer
+  alle drei Korpus-Gates. Jedes lateinische Diakritika auf seinen
+  Grundbuchstaben. Bewusst **nicht** die deutsche Transliteration (`ä`→`ae`)
+  der Wortlisten - das Gate muss erkennen, was der Erkenner geschrieben hat.
+- **Jedes Wort zaehlt einzeln:** ein Item, dessen Nachname das Frontend
+  nicht gelesen hat, wird nicht mehr als entfernt zertifiziert, sondern
+  `UNLESBAR` (kein Anspruch, Szene `UNVOLLSTAENDIG`, Exit 0).
+- **Verschmolzene und zerschnittene Gruppen** tragen das Item, ohne seine
+  Woerter zu vermischen: `8765 4321` → `87654321` (verschmolzen) und
+  `1111` → vier einzelne `1` (im nativen Lauf zerschnitten) zaehlen; ein
+  Token, der ein Wort **mit einem Label** traegt (`Guthabenkar1e55554444`),
+  traegt nichts.
+- Alle drei Gates (`app_capture_leak_suite`, `app_capture_detector_axis`,
+  `app_capture_native_benchmark`) benutzen jetzt **eine** Norm - vorher
+  hatten sie drei eigene Kopien, und die Drift war die Ursache.
+
+### Gemessen
+
+| Gate | Ergebnis |
+|---|---|
+| pytest (volle Suite) | **431 passed / 1 skipped** (vorher 420/1, +12 neue Tests) |
+| ruff | sauber |
+| mypy | sauber (33 Dateien) |
+| `check_public_hygiene.py` | PASS (0 findings, Working Tree + volle History) |
+| Referenz-Gate (Linux-ONNX) | **0 Lecks, 0 Fehlalarme, Exit 0**; `S17` `Kenan Yılmaz` = **ENTFERNT** |
+| natives ClearType-Gate (ausgelieferte Engine) | **S17-S20 PASS**, `C6` PASS mit 0 Regionen, Exit 0 |
+| Mutationsdrill (Region auf den Vornamen verkuerzt) | vorher **PASS** → jetzt **LECK → FAIL** mit `rest_lesbar: ['Y', '|maz']` |
+
+Geaenderte Dateien: `src/pipeline/text_compare.py` (neu),
+`benchmarks/app_capture_leak_suite.py`,
+`benchmarks/app_capture_detector_axis.py`,
+`benchmarks/app_capture_native_benchmark.py`,
+`tests/test_gate_diakritika.py` (neu),
+`tests/test_app_capture_leak_suite.py` (eine Erwartung, die das alte
+Verhalten festschrieb - siehe unten), `CHANGELOG.md`, `ROADMAP.md`.
+
+### Konkrete Restluecken fuer Wave 6
+
+1. **ONNX-Front-End-Erkennung (Kartenlabel):** das ONNX-Frontend verschmilzt
+   in `S17` das Label `Guthabenkarte` mit den ersten beiden Zifferngruppen
+   der Kartennummer (`Guthabenkar1e55554444`); der Referenzdetektor schwaerzt
+   damit nur `3333 1111`. Die native Engine liest die Gruppen getrennt und
+   schwaerzt die **ganze** Nummer - die ausgelieferte Engine ist also nicht
+   betroffen. Das Gate meldet es jetzt ehrlich (`UNLESBAR`, `Lese: ['3333',
+   '1111']`) statt es zu zertifizieren.
+2. **Gleiche Luecke in den Schwester-Benchmarks:** `benchmarks/second_ocr.py`
+   und `benchmarks/presentation_30_torture_suite.py` haben je eine eigene
+   `norm`-Kopie ohne Falte (`KD-802` traegt `Yılmaz, Ayşe`). Diese Welle hat
+   sie bewusst nicht angefasst - die Torture-Suite hat eigene Semantik und
+   eigene 30 Szenen, eine Umstellung dort kann einen dokumentierten PASS
+   aus einem anderen Grund rot machen. **Konkreter Auftrag fuer Wave 6:**
+   beide auf `src/pipeline/text_compare.py` umstellen und den Vorher/Nachher-
+   Lauf messen.
+3. **Datei-Groessen-Warnungen** (benannte Anlaesse aus der vorigen Welle):
+   `app_capture_leak_suite.py` (333 Zeilen), `app_capture_detector_axis.py`
+   (371), `app_capture_native_benchmark.py` (430), `apps_leak.py` (337),
+   `pii_classifier.py` (345). Diese Welle hat sie **vergroessert** (die
+   Gate-Logik braucht die Abdeckungsregel), ein unfokussiertes Splitten
+   gehoert nicht in den Fix.
+4. **Der Merge-Teil der Abdeckungsregel braucht eine eigene Probe:** die
+   verschmolzene IBAN-Gruppe (`87654321`) und die zerschnittene Kartennummer
+   (`1111` → vier `1`) sind gemessen, aber nur in den Korpus-Szenen - ein
+   synthetischer Test, der die Regel ohne OCR absichert, fehlt noch.
+5. **Kein Deploy, kein Tag:** die rote Linie gilt unveraendert - kein
+   Auto-Prod-Deploy, kein Auto-Public-Publish, kein Push nach `main`. Der
+   `v3.1.0`-Tag bleibt ein Owner-Schritt (`docs/RELEASE-CHECKLIST.md`).

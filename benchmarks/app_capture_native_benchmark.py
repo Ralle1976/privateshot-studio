@@ -36,7 +36,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import re
 import subprocess
 import sys
 from pathlib import Path
@@ -51,6 +50,11 @@ from testkorpus.daten import Erwartungen
 
 from src.pipeline.name_heuristics import UI_STOPWORDS
 from src.pipeline.pii_patterns import fold_german
+from src.pipeline.text_compare import (
+    traeger_der_woerter,
+    unerfasste_woerter,
+    vergleichsnorm,
+)
 from src.pipeline.ui_vocabulary import NAME_PARTICLES
 
 
@@ -80,9 +84,10 @@ SZENEN = {
 KONTROLLE = "C6_Kreditrechner.png"
 
 
-def norm(s: str) -> str:
-    """Reduce a word or item to its comparable characters (same rules as the native gate)."""
-    return re.sub(r"\W+", "", str(s)).lower()
+# The gate compares what the front-end read with what the corpus wrote, and the two
+# write a diacritic name differently ("Yılmaz" / "Yilmaz"). One shared fold, so no
+# gate can certify a name as removed whose surname it never saw.
+norm = vergleichsnorm
 
 
 def item_wort_normen(eintrag: dict) -> list[str]:
@@ -232,9 +237,26 @@ def befunde(items: list[dict], tokens: list[dict], regionen: list[dict],
             )
         else:
             normen = set(item_wort_normen(eintrag))
-            treffer = [t for t in tokens if norm(t["text"]) in normen]
+            # A token that is a MERGE of the item's words carries them all: the
+            # recogniser merged two groups ("8765 4321" was read as "87654321").
+            trager = {
+                form
+                for formen in traeger_der_woerter(normen, [norm(t["text"]) for t in tokens]).values()
+                for form in formen
+            }
+            treffer = [t for t in tokens if norm(t["text"]) in trager]
             if not treffer:
                 ergebnis.append({"text": text, "zustand": UNLESBAR})
+                continue
+            gelesen = [norm(t["text"]) for t in tokens]
+            fehlend = unerfasste_woerter(item_wort_normen(eintrag), gelesen)
+            if fehlend:
+                # A word of the item the front-end did not read: the item is only
+                # partly removed, and an item the gate cannot prove is never
+                # counted as clean.
+                ergebnis.append({"text": text, "zustand": UNLESBAR,
+                                 "gelesen": [t["text"] for t in treffer],
+                                 "nicht_gelesen": fehlend})
                 continue
             gedeckt = all(any(deckt(r, t) for r in redact) for t in treffer)
             zweifel = all(any(deckt(r, t) for r in review) for t in treffer)

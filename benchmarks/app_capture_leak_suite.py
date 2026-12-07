@@ -45,7 +45,6 @@ scenes and the redacted_*.png evidence files in the chosen output directory.
 from __future__ import annotations
 
 import argparse
-import re
 import sys
 from pathlib import Path
 
@@ -71,6 +70,11 @@ from src.pipeline.memory_guard import SecurePixelBuffer
 from src.pipeline.ocr_engine import OCRToken, Stage1LayoutOCREngine
 from src.pipeline.pii_classifier import RedactionRegion
 from src.pipeline.redactor import RedactionPipeline
+from src.pipeline.text_compare import (
+    traeger_der_woerter,
+    unerfasste_woerter,
+    vergleichsnorm,
+)
 
 
 def stelle_utf8_konsole() -> None:
@@ -92,9 +96,10 @@ SZENEN = {
 # Control screen without any personal data: every redaction here is a false alarm.
 KONTROLLE = "C6_Kreditrechner.png"
 
-def norm(s: str) -> str:
-    """Reduce a word or item to its comparable characters (same rules as the native gate)."""
-    return re.sub(r"\W+", "", str(s)).lower()
+# The gate compares what the front-end read with what the corpus wrote, and the two
+# write a diacritic name differently ("Yılmaz" / "Yilmaz"). One shared fold, so no
+# gate can certify a name as removed whose surname it never saw.
+norm = vergleichsnorm
 
 
 def item_normen(eintrag: dict) -> set[str]:
@@ -169,7 +174,7 @@ def pruefe_szene(name: str, funktion, modelle: Path, arbeits: Path,
     gelesen_normen: set[str] = set()
     anker_items: list[dict] = []
     ungedeckt: list[str] = []
-    gelesen_tokens = {norm(t.text) for t in tokens_vor}
+    gelesen_tokens = [norm(t.text) for t in tokens_vor]
     for eintrag in items:
         anker = eintrag.get("praefix_anker")
         if anker:
@@ -178,12 +183,28 @@ def pruefe_szene(name: str, funktion, modelle: Path, arbeits: Path,
             else:
                 ungedeckt.append(str(eintrag["text"]))
             continue
-        normen = item_normen(eintrag)
-        if normen & gelesen_tokens:
-            gelesen_normen |= normen
-        else:
+        # Every word of the item is accounted for on its own. A name whose
+        # surname the front-end did not read must not be certified as removed:
+        # the burn would cover the first name only, and the surname would stay
+        # readable in the written file - the gate would say PASS over it.
+        wort_normen = [norm(wort) for wort in str(eintrag["text"]).split() if len(wort) >= MIN_WORT]
+        if not wort_normen:
+            wort_normen = [norm(str(eintrag["text"]))]
+        wort_set = set(wort_normen)
+        # A token that is a MERGE of the item's words carries them all
+        # ("8765 4321" was read as "87654321") - it has to be burned with them.
+        trager = {
+            form
+            for formen in traeger_der_woerter(wort_set, list(gelesen_tokens)).values()
+            for form in formen
+        }
+        fehlend = unerfasste_woerter(wort_normen, list(gelesen_tokens))
+        if not trager:
             ungedeckt.append(str(eintrag["text"]))
-
+            continue
+        gelesen_normen |= trager
+        if fehlend:
+            ungedeckt.append(str(eintrag["text"]))
     if not gelesen_normen and not anker_items:
         return {"szene": name, "status": "VOID", "erwartet": len(items),
                 "gelesen_vor": 0, "regionen": 0, "leaks": [], "ungedeckt": ungedeckt}
@@ -241,7 +262,7 @@ def main() -> int:
         extras = "" if not bericht.get("leaks") else f" LEAKS: {bericht['leaks']}"
         extras += "" if not bericht.get("pixel_gate_fehler") else f" PIXEL-GATE: {bericht['pixel_gate_fehler']}"
         extras += "" if not bericht.get("ungedeckt") else \
-            f" OHNE GATE-ANSPRUCH (Frontend liest nicht): {bericht['ungedeckt']}"
+            f" OHNE GATE-ANSPRUCH (Frontend liest das Item nicht als Ganzes): {bericht['ungedeckt']}"
         print(f"[{bericht['status']}] {name}: erwartet={bericht['erwartet']} "
               f"lesbar_vor={bericht['gelesen_vor']} regionen={bericht['regionen']}{extras}")
 

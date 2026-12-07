@@ -19,7 +19,6 @@ personal data the corpus does not describe.
 
 from __future__ import annotations
 
-import re
 import sys
 from pathlib import Path
 from typing import List
@@ -39,6 +38,11 @@ from src.pipeline.ocr_engine import OCRToken, Stage1LayoutOCREngine
 from src.pipeline.pii_classifier import GLiNERLayoutPIIClassifier, RedactionRegion
 from src.pipeline.pii_patterns import fold_german
 from src.pipeline.redactor import RedactionPipeline
+from src.pipeline.text_compare import (
+    traeger_der_woerter,
+    unerfasste_woerter,
+    vergleichsnorm,
+)
 from src.pipeline.ui_vocabulary import NAME_PARTICLES
 
 MIN_WORT = 3
@@ -51,9 +55,10 @@ UNLESBAR = "UNLESBAR"
 _CLASSIFIER: dict[Path, GLiNERLayoutPIIClassifier] = {}
 
 
-def norm(s: str) -> str:
-    """Reduce a word or item to its comparable characters (same rules as the native gate)."""
-    return re.sub(r"\W+", "", str(s)).lower()
+# The gate compares what the front-end read with what the corpus wrote, and the two
+# write a diacritic name differently ("Yılmaz" / "Yilmaz"). One shared fold, so no
+# gate can certify a name as removed whose surname it never saw.
+norm = vergleichsnorm
 
 
 def classifier_fuer(modelle: Path) -> GLiNERLayoutPIIClassifier:
@@ -132,7 +137,24 @@ def lokalisieren(tokens: List[OCRToken], eintrag: dict) -> List[OCRToken]:
         return [t for t in tokens if t.x <= x1 and t.x + t.w >= x0
                 and t.y <= y1 and t.y + t.h >= y0]
     normen = set(item_wort_normen(eintrag))
-    return [t for t in tokens if norm(t.text) in normen]
+    # A token that is a MERGE of the item's words carries them all: the
+    # recogniser read "8765 4321" as one token "87654321".
+    trager = {
+        form
+        for formen in traeger_der_woerter(normen, [norm(t.text) for t in tokens]).values()
+        for form in formen
+    }
+    return [t for t in tokens if norm(t.text) in trager]
+
+
+def nicht_erfasste_woerter(eintrag: dict, tokens: List[OCRToken]) -> List[str]:
+    """The significant words of the item that the reading does not account for.
+
+    A name whose surname the front-end did not read is only partly removed -
+    and an item the gate cannot prove is never counted as clean.
+    """
+    gelesen = [norm(t.text) for t in tokens]
+    return unerfasste_woerter(item_wort_normen(eintrag), gelesen)
 
 
 def traeger(tokens: List[OCRToken], text: str) -> List[OCRToken]:
@@ -241,6 +263,16 @@ def detektor_achse(
         if not token_liste:
             befunde.append({"text": text, "zustand": UNLESBAR})
             continue
+        fehlend = nicht_erfasste_woerter(eintrag, tokens_vor)
+        if fehlend:
+            # The front-end did not read every word of the item. The detector may
+            # well have covered the name - but the gate cannot prove it, and a
+            # word it never saw is a word that may still be readable in the
+            # written file. An item it cannot prove is never counted as clean.
+            befunde.append({"text": text, "zustand": UNLESBAR,
+                            "gelesen": [t.text for t in token_liste],
+                            "nicht_gelesen": fehlend})
+            continue
         gedeckt = all(any(deckt(r, t) for r in redact) for t in token_liste)
         zweifel = all(any(deckt(r, t) for r in review) for t in token_liste)
         # Compare against the ground truth, not against the pre-burn reading: a
@@ -254,7 +286,19 @@ def detektor_achse(
             zustand = ZWEIFEL
         else:
             zustand = LECK
-        befunde.append({"text": text, "zustand": zustand, "rest": rest})
+        eintrag_befund = {"text": text, "zustand": zustand, "rest": rest}
+        if zustand == LECK:
+            # The leak evidence: what is still readable over the item's own
+            # boxes. The norm match alone is not enough - a survivor that the
+            # re-read garbles ("Y" + "|maz" instead of "Yilmaz") would be a leak
+            # without evidence.
+            boxen = [(t.x, t.x + t.w, t.y, t.y + t.h) for t in token_liste]
+            eintrag_befund["rest_lesbar"] = sorted({
+                t.text for t in tokens_nach
+                if any(t.x <= x1 and t.x + t.w >= x0 and t.y <= y1 and t.y + t.h >= y0
+                       for x0, x1, y0, y1 in boxen)
+            })
+        befunde.append(eintrag_befund)
 
     # A false alarm is a redaction that covers a string the corpus says has to
     # stay readable. A redaction that covers no ground-truth item is only

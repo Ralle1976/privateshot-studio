@@ -102,7 +102,11 @@ def test_gate_marks_partially_read_scenes_as_partial(engine, tmp_path: Path, mon
                            MODELS, tmp_path, engine)
     assert bericht["status"] == "PARTIAL", bericht
     assert bericht["gelesen_vor"] == 1
-    assert len(bericht["ungedeckt"]) == 2, "Mailbox und Artefakt-Schluessel bleiben ungelesen"
+    # The name is read only by its first word: the surname "von Bergmann" stays
+    # uncovered - the gate may not certify a name as removed whose second word
+    # it never saw. Mailbox and Artefakt-Schluessel remain unread as well.
+    assert len(bericht["ungedeckt"]) == 3, "Name, Mailbox und Artefakt-Schluessel bleiben ungelesen"
+    assert "Maximilian von Bergmann" in bericht["ungedeckt"]
     assert bericht["ram_genullt"] is True
 
 
