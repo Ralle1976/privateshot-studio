@@ -126,6 +126,15 @@ def test_wordpiece_whitespace_is_skipped() -> None:
 # --- row construction -------------------------------------------------------
 
 
+def test_load_vocab_keeps_the_first_id_of_a_duplicate(tmp_path: Path) -> None:
+    """The native fills an unordered_map with emplace - a token that appears
+    twice keeps its FIRST id. The shipped vocabulary has no duplicates, so this
+    only pins the rule the mirror has to follow."""
+    path = tmp_path / "vocab.txt"
+    path.write_text("a\nb\na\n", encoding="utf-8")
+    assert load_vocab(path) == {"a": 0, "b": 1}
+
+
 def test_load_vocab_line_indexed_skipping_blank_lines() -> None:
     """Line-indexed like the native loader: blank lines keep the index numbering,
     only the newline characters themselves are stripped."""
@@ -228,6 +237,31 @@ def test_fuzzy_match_no_match() -> None:
     assert fuzzy_treffer("mannheim", {"bergmann"}) is None
     assert fuzzy_treffer("berg", set()) is None
     assert fuzzy_treffer("", {"bergmann"}) is None
+
+
+def test_fuzzy_match_catches_one_glyph_variant() -> None:
+    """A name the front-end read differently after the burn is the same name.
+
+    The docstring of the gate promises this shape ('a survivor variant the
+    front-end garbled differently after the burn'), and the substring rules were
+    blind to it: a substituted, dropped or doubled glyph shares no prefix,
+    suffix or substring with the name.
+    """
+    assert fuzzy_treffer("tqmasz", {"tomasz"}) == "tomasz"   # one glyph misread
+    assert fuzzy_treffer("tormasz", {"tomasz"}) == "tomasz"   # one glyph inserted
+    assert fuzzy_treffer("tomas", {"tomasz"}) == "tomasz"     # one glyph dropped
+    assert fuzzy_treffer("tomasz", {"tomasz"}) == "tomasz"
+
+
+def test_fuzzy_match_keeps_two_glyphs_apart() -> None:
+    """One glyph off is a garble of the same name; two are not."""
+    assert fuzzy_treffer("tornasz", {"tomasz"}) is None
+    assert fuzzy_treffer("tqzatz", {"tomasz"}) is None
+
+
+def test_fuzzy_match_variant_rule_needs_the_length_floor() -> None:
+    """Below the floor there is too little signal - also for the variant rule."""
+    assert fuzzy_treffer("tom", {"tomasz"}) is None
 
 
 # --- gate logic -------------------------------------------------------------

@@ -18,7 +18,10 @@ that gap on the app-capture corpus (S16..S21 plus control C6):
     GETEILT-UNLESBAR    item neither reading accounts for - the true shared blind
                         spot. Detector and verifier are blind there; a fallback-only
                         pipeline ships such an item verbatim and no OCR re-read can
-                        flag it as a survivor.
+                        flag it as a survivor. Needs both readers: without
+                        `--exe` there is no native reading, so this column is not
+                        measurable and the suite says so instead of printing the
+                        fallback's own blind spot under this name.
     NUR-NATIV-UNLESBAR  item the native reading misses but the fallback reading covers.
 - Pass II: the multilingual NER (`mbert_pass.py`) classifies the words the fallback
   reading produced, per line, against the items it could account for. A person tag
@@ -103,6 +106,39 @@ def native_diagnose(exe: Path, png: Path, json_out: Path) -> dict:
     return json.loads(json_out.read_text(encoding="utf-8"))
 
 
+def geteilte_blindstelle(py_unlesbar: list[str], native_unlesbar: list[str] | None) -> list[str]:
+    """What BOTH readers miss - the shared blind spot.
+
+    Without a native reading there is no second reader, so the shared blind spot
+    is not measurable. The fallback's own blind spot is a different number (on
+    this corpus 12 of 34, not the 3 of 34 the two readers share); reporting it
+    under this name would claim a measurement that was never made.
+    """
+    if native_unlesbar is None:
+        return []
+    py_set = set(py_unlesbar)
+    return [t for t in native_unlesbar if t in py_set]
+
+
+def blindstellen_befund(exe: Path | None, py_total: int, geteilt_total: int, erwartet_total: int) -> str:
+    """The one line that says what was measured - and what was not."""
+    if exe is None:
+        return (
+            f"[Befund] {py_total} von {erwartet_total} Items sind fuer die Fallback-Lesung "
+            "unlesbar. Die GETEILTE Blindstelle ist ohne Engine-Binary nicht messbar "
+            "(--exe fehlt): sie ist nur der Schnittpunkt zweier Lesungen."
+        )
+    if geteilt_total:
+        return (
+            f"[Befund] {geteilt_total} von {erwartet_total} Items in der geteilten Blindstelle - "
+            "weder Fallback- noch Native-Lesung sieht sie; kein OCR-Gate kann sie verifizieren."
+        )
+    return (
+        f"[Befund] 0 von {erwartet_total} Items in der geteilten Blindstelle - "
+        "die geteilten Gewichte fuehren auf diesem Korpus zu keiner gemeinsamen Leseluecke."
+    )
+
+
 def szene_blindstelle(name: str, funktion, arbeits: Path, engine, mbert: MbertPass,
                       exe: Path | None) -> dict:
     """Render one stem, read it with both readers, quantify the gap, run Pass II."""
@@ -125,15 +161,14 @@ def szene_blindstelle(name: str, funktion, arbeits: Path, engine, mbert: MbertPa
     bekannte = {norm(t.text) for t in tokens_py if norm(t.text) in gelesen_normen}
 
     native_unlesbar: list[str] | None = None
-    geteilt_unlesbar = list(py_unlesbar)
+    geteilt_unlesbar: list[str] = []
     nur_native_unlesbar: list[str] = []
     if exe:
         diag = native_diagnose(exe, png, arbeits / f"{Path(name).stem}_dev_diag.json")
         texte_native = [t["text"] for t in diag.get("tokens", [])]
         native_unlesbar = [str(e["text"]) for e in items if not item_match(e, texte_native)[1]]
-        py_set = set(py_unlesbar)
-        geteilt_unlesbar = [t for t in native_unlesbar if t in py_set]
-        nur_native_unlesbar = [t for t in native_unlesbar if t not in py_set]
+        geteilt_unlesbar = geteilte_blindstelle(py_unlesbar, native_unlesbar)
+        nur_native_unlesbar = [t for t in native_unlesbar if t not in set(py_unlesbar)]
 
     zeilen: dict[int, list[str]] = {}
     for t in tokens_py:
@@ -181,9 +216,10 @@ def main() -> int:
         berichte.append(bericht)
         py_liest = bericht["erwartet"] - len(bericht["py_unlesbar"])
         nativ_liest = "-" if bericht["native_unlesbar"] is None else bericht["erwartet"] - len(bericht["native_unlesbar"])
+        geteilt = "-" if bericht["native_unlesbar"] is None else str(len(bericht["geteilt_unlesbar"]))
         print(f"[{bericht['szene']}] erwartet={bericht['erwartet']} "
               f"py-lesung={py_liest} nativ={nativ_liest} "
-              f"geteilt_unlesbar={len(bericht['geteilt_unlesbar'])}")
+              f"geteilt_unlesbar={geteilt}")
         if bericht["py_unlesbar"]:
             print(f"   py-unlesbar: {bericht['py_unlesbar']}")
         if bericht["native_unlesbar"]:
@@ -199,14 +235,10 @@ def main() -> int:
             print(f"   pass2-fund {wort!r} (per={prob})")
 
     geteilt_total = sum(len(b["geteilt_unlesbar"]) for b in berichte)
+    py_total = sum(len(b["py_unlesbar"]) for b in berichte)
     erwartet_total = sum(b["erwartet"] for b in berichte)
     print()
-    if geteilt_total:
-        print(f"[Befund] {geteilt_total} von {erwartet_total} Items in der geteilten Blindstelle - "
-              "weder Fallback- noch Native-Lesung sieht sie; kein OCR-Gate kann sie verifizieren.")
-    else:
-        print(f"[Befund] 0 von {erwartet_total} Items in der geteilten Blindstelle - "
-              "die geteilten Gewichte fuehren auf diesem Korpus zu keiner gemeinsamen Leseluecke.")
+    print(blindstellen_befund(exe, py_total, geteilt_total, erwartet_total))
     return 0
 
 

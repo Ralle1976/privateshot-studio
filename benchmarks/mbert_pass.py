@@ -56,14 +56,52 @@ SCHWELLE_PER = 0.5
 MIN_TREFFER_LAENGE = 4
 
 
+def _ein_zeichen_abweichung(a: str, b: str) -> bool:
+    """Whether a and b differ by at most one insertion, deletion or substitution.
+
+    The exact match sees a survivor only when the front-end read it the same way
+    before and after the burn. A name the recogniser garbled differently after
+    the burn ('Tomasz' -> 'Tornasz') is the same name - one glyph off - and the
+    substring rules are blind to it.
+
+    The first glyph has to survive: a garbled name keeps its first letter (the
+    leftmost glyph is the best-read one), and the guard keeps an unrelated word
+    that happens to be one letter away from a name out of the verdict.
+    """
+    if not a or not b or a[0] != b[0]:
+        return False
+    if a == b:
+        return True
+    la, lb = len(a), len(b)
+    if abs(la - lb) > 1:
+        return False
+    if la == lb:
+        return sum(1 for x, y in zip(a, b) if x != y) == 1
+    kurz, lang = (a, b) if la < lb else (b, a)
+    i = j = 0
+    uebersprungen = 0
+    while i < len(kurz) and j < len(lang):
+        if kurz[i] == lang[j]:
+            i += 1
+            j += 1
+            continue
+        uebersprungen += 1
+        if uebersprungen > 1:
+            return False
+        j += 1
+    return True
+
+
 def fuzzy_treffer(form: str, bekannte: set[str]) -> str | None:
     """The readable-before name this word is a readable piece of, if any.
 
     A burned name survives as a *piece* of the word the front-end read before it
     was burned, so the comparison is prefix, suffix or contained substring - with
     a proportionality bound on inner fragments, so a name and a coincidence cannot
-    look alike. Returns the matched name, never a boolean: the leak report names
-    what survived.
+    look alike. A name the recogniser read differently after the burn ('Tomasz'
+    -> 'Tornasz') is the same name with one glyph off, so one insertion, deletion
+    or substitution counts as well. Returns the matched name, never a boolean:
+    the leak report names what survived.
     """
     if not form or not bekannte:
         return None
@@ -74,6 +112,9 @@ def fuzzy_treffer(form: str, bekannte: set[str]) -> str | None:
         if lang.startswith(kurz) or lang.endswith(kurz):
             return k
         if kurz in lang and len(lang) <= 2 * len(kurz) + 2:
+            return k
+    for k in bekannte:
+        if len(form) >= MIN_TREFFER_LAENGE and _ein_zeichen_abweichung(form, k):
             return k
     return None
 

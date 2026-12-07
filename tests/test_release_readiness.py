@@ -201,6 +201,22 @@ def test_leak_gate_passes_when_the_suite_is_clean(tmp_path, monkeypatch):
     assert check.status == rc.STATUS_PASS
 
 
+def test_leak_gate_fails_when_pass_ii_did_not_run(tmp_path, monkeypatch):
+    """The proof needs both readers.
+
+    Without the NER weights the leak suite checks less and still exits 0. A
+    release gate that certifies the weaker proof would be a false assurance
+    about the one thing the product promises.
+    """
+    (tmp_path / "build").mkdir()
+    (tmp_path / "build" / "PrivateShot.exe").write_bytes(b"")
+    monkeypatch.setattr(rc, "run_cmd", lambda cmd, root, timeout=0: (
+        0, "[NOTE] Pass II (NER) did not run - weights not fetched.\n[PASS] ...\n"))
+    check = rc.check_leak_gate(tmp_path, skip_slow=False)
+    assert check.status == rc.STATUS_FAIL
+    assert "Pass II" in check.detail
+
+
 def test_leak_gate_is_wired_into_the_checklist():
     """collect() must run the gate - a wired-out gate is checklist text again."""
     import inspect

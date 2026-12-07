@@ -80,7 +80,9 @@ vor dem Burn lesbaren Namen. Ohne die zweite Bedingung haette C6 FAILt.
 
 Der echte `app_capture_leak_suite`-Lauf auf diesem Knoten liefert den
 Wertnachweis des Features - **Pass II findet einen Export-Leak, den Exact-Match
-und Pixel-Gate unsichtbar liessen**:
+und Pixel-Gate unsichtbar liessen** (die Zahlen dieses Kapitels sind
+Lauf-Messungen des Knotens, keine Produktkonstanten - ein anderer Renderer
+liest dieselbe Szene anders; siehe Kapitel 7):
 
 - Die Fallback-Lesung liest den Namen `Tomasz Wisniewski` in S18 nur als
   Garble-Fragment `Toma=` (x=76, y=255) - vor dem Burn, und sie liest das
@@ -125,8 +127,8 @@ Verdicts, genau wie entworfen.
 
 1. **S18-Fragment-Leak (aus Kapitel 4):** der Detektor schlaegt ein
    Garble-Fragment (`Toma=`) nicht dem Item zu, das es traegt. Referenz und
-   Engine muessen dieselbe Entscheidungs-Basis bekommen; bis dahin ist der
-   S18-FAIL der ehrliche Suite-Stand.
+   Engine muessen dieselbe Entscheidungs-Basis bekommen. **Klassifikation aus
+   der Gegen-Abnahme: `architectural_ripple`** - siehe Kapitel 8.
 2. **File-Size-Governance:** `leak_check_suite.py` (305) und
    `app_capture_leak_suite.py` (314) sind ueber der 300-Zeilen-Warn. Beim
    naechsten Anlass: Pixel-Gate bzw. Detektor-Achse in eigene Module ziehen.
@@ -135,5 +137,70 @@ Verdicts, genau wie entworfen.
    noise uebersprungen), der Python-Spiegel aus OCR-Zeilen. Das ist der
    dokumentierte Kontext-Unterschied (`privateshot_inference.cpp`-Kommentar
    bei `ComputeDistilBertScores`), kein Bug; die Klassifikation einzelner
-   Woerter ist davon unberuehrt.
+   Woerter ist davon unberuehrt. **Die Formulierung "byte-paritaet" in
+   ROADMAP/CHANGELOG war zu weit gefasst und ist auf den Inferenz-Vertrag
+   praezisiert** (Labels, Token-Ids, WordPiece-Regeln) - der Zeilen-Kontext
+   ist die dokumentierte Differenz.
 4. **v3.1.0 Release-Tag bleibt `waiting_go`** (Owner-Schritt, unverändert).
+
+## 7. Gegen-Abnahme dieser Welle (Abnahme, Cross-Audit, Visual-Proof)
+
+Die Abnahme lief bewusst **nicht** als Eigenabnahme: zwei Modelle aus
+anderen Familien haben den Wave-8-Stand gegengelesen (SubQ `savant-1.4` fuer
+die Regelauslegung, Antigravity/Google fuer den Code-Audit), und jedes
+Finding wurde gegen den Code geprueft, bevor es als Befund weiterlief.
+
+**Befunde und Einordnung:**
+
+| # | Befund | Einordnung | Status |
+|---|---|---|---|
+| 1 | `app_capture_leak_suite.py` druckt `[FAIL]`, beendet aber mit Exit 0 - der Fehlerzaehler speiste sich nur aus der Detektor-Achse. CI wurde gruen ueber einem lesbaren Namen. | `local_patch` (kritisch) | behoben |
+| 2 | `shared_blindspot_suite.py` nannte die Fallback-Blindstelle die "geteilte Blindstelle" und behauptete eine Native-Lesung, die ohne Engine-Binary nie stattgefunden hatte. | `local_patch` | behoben |
+| 3 | Pass II versprach die "Ueberlebens-Variante mit anders gelesenen Glyphen" - die Fuzzy-Regel kannte nur Praefix/Suffix/Teilzeichenfolge, ein vertauschtes Glyph blieb unsichtbar. | `local_patch` | behoben |
+| 4 | Der Freigabe-Gate meldete PASS, wenn Pass II gar nicht gelaufen war. | `local_patch` | behoben |
+| 5 | Der Python-Vocab-Spiegel nahm bei doppelten Tokens die **letzte** Id, der native `emplace` die **erste**. | `local_patch` (latent) | behoben |
+| 6 | Der Detektor besitzt ein Garble-Fragment (`Toma=`) nicht dem Item zu, das es traegt. | **`architectural_ripple`** | Kapitel 8 |
+| 7 | Die Zahlen 3/34, `Toma=` per 0.972 und "S18-FAIL" sind Lauf-Messungen eines Knotens, keine Produktkonstanten. | `local_patch` (Doku) | behoben |
+
+**Visual-Proof / Kaeufer-Veto:** die Korpus-Szenen wurden gerendert und
+angesichtet (`benchmarks/app_capture_visual_proof.py`, `build/visual_proof/`).
+Die S18-Nachher-Aufnahme zeigt die **Referenz**-Engine, nicht das Produkt -
+sie schwaerzt dort, was der Linux-ONNX-Frontend ueberhaupt liest. Die
+Mailadressen, die darin lesbar bleiben, sind **kein Regel-Fehler**: native
+(`^[A-Za-z0-9._%+\-']+@...`) und Referenz (`[\w.!#$%&'’*+/=?^\`{|}~\-]{1,64}@...`)
+lassen den Bindestrich im Local-Part zu, `anna-lena.fuchs@...` ist also
+regelkonform. Der Renderer dieses Knotens liefert die Mailadressen
+unlesbar - das ist eine Lesegrenze, keine Regelgrenze, und genau die Art von
+Zahl, die pro Lauf berichtet und nicht als Schranke behauptet wird.
+
+## 8. Kapitel 6.1 als `architectural_ripple` mit Blast-Radius
+
+Die Fragment-Zurechnung ist nicht lokal nachruestbar, weil der Anker in der
+Referenz und in der Engine **anders herkunft** ist:
+
+- Die Referenz kennt die Regionen des Klassifikators (`pii_classifier`) und
+  kann ein bereits beanspruchtes Token als Anker nehmen.
+- Die native Engine setzt die Person-Regeln (5a-5b) **vor** den
+  Klassifikator-Regionen um; `span_assigned` kennt eine Mailadresse oder
+  einen Dateinamen nicht als "beansprucht". Eine Regel 5c an der jetzigen
+  Stelle im Pipeline-Abschnitt haette im gemessenen Fall **keinen Anker**.
+
+Blast-Radius (SubQ-4M): die Regel braucht eine Anker-Quelle, die es heute in
+beiden Engines nicht gibt. Drei moegliche Wege, mit Risiko:
+
+1. **Anker = jede beanspruchte Region** (Referenz-seitig moeglich, native
+   erst nach dem Klassifikator-Schritt): haengt an der Reihenfolge der
+   Pipeline-Abschnitte und damit an der Architektur, nicht an einer Regel.
+2. **Anker = eigene Person-Klassifikation**: deckt die gemessenen Faelle
+   nicht - der Anker ist eine Mailadresse bzw. ein Dateiname, keine Person.
+3. **Anker = Namens-Lexikon**: `Tomasz` steht in keinem Lexikon, das der
+   Anker mitbringt - `tomaten`/`Tomaten` waere ein Fehlalarm.
+
+Zusaetzliche Grenzen, die die Regel selbst betreffen (SubQ): der Kern des
+Fragments muss mindestens vier Buchstaben haben, der Anker muss im selben
+Druckbereich liegen, ein Fehlalarm schwaerzt Nutzertext, und die Regel darf
+den Anker **nicht** in den eigenen Span aufnehmen - sonst verdeckt der
+kurz-circuit spaetere Regeln und erzeugt erst recht ein Leck. Deshalb:
+`architectural_ripple`, zurueck in die Umsetzungsphase, mit der Referenz
+zuerst und der Engine danach (die Engine besitzt die Regeln).
+

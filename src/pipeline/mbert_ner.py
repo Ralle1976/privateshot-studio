@@ -88,12 +88,19 @@ def mbert_available(models_dir: Path) -> bool:
 
 
 def load_vocab(path: Path) -> dict[str, int]:
-    """The WordPiece vocabulary, line-indexed exactly like the native loader."""
+    """The WordPiece vocabulary, line-indexed exactly like the native loader.
+
+    The native fills an `unordered_map` with `emplace`, so a token that appears
+    twice keeps its FIRST id; a plain assignment would keep the last one. The
+    shipped vocabulary has no duplicates, so both agree today - the mirror
+    follows the native so that a vocabulary with duplicates cannot diverge
+    silently.
+    """
     vocab: dict[str, int] = {}
     with open(path, "r", encoding="utf-8") as handle:
         for idx, line in enumerate(handle):
             token = line.rstrip("\r\n")
-            if token:
+            if token and token not in vocab:
                 vocab[token] = idx
     return vocab
 
