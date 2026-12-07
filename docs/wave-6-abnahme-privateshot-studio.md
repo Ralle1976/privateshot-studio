@@ -239,3 +239,27 @@ dem die Engine gebaut wird.
    schliesst. Der dritte benannte Anlass (`pii_classifier.py`, 345 Zeilen,
    Kern der Erkennung) wurde bewusst **nicht** angefasst - ein Split im
    herzstueck des Klassifikators waere ein Risiko ohne Ertrag.
+
+## Nachtrag: PR-Readiness auf diesem Stand (2026-12-07)
+
+Der Branch `fleet/job-mxd1hn26-dcbd28` setzt auf dieser Abnahme auf. Vier ihrer
+Aussagen sind dadurch ueberholt oder erweitert; alles Weitere steht im Handover
+(`docs/wave-6-privateshot-studio.md`).
+
+- **Punkt 6 (kein weiterer Modul-Split) gilt fuer die Torture-Suite nicht mehr.**
+  `presentation_30_torture_suite.py` ist ein Eingang von 118 Zeilen vor dem Paket
+  `benchmarks/torture/` (groesstes Modul 209), verhaltensneutral gemessen: vor
+  und nach dem Split **93/93, 0 Fehlalarme, 0 Lecks**.
+- **Die Klebe-Regel der Karte gilt jetzt fuer jede Beschriftung**
+  (`src/native/label_glue.{h,cpp}`, Selbsttest 25), und ein Geheimwert hinter
+  seiner Beschriftung wird geschwaerzt (`src/native/label_value.{h,cpp}`,
+  Selbsttest 26).
+- **Die Bildseite `docs/wave-6-card-glue-proof/README.md` nennt ihre vier PNGs
+  jetzt richtig:** sie liegen nicht im Repository. Die Messung oben bleibt, wie
+  sie war.
+- **Die sechs Szenen dieser Gates sind gegen `6642ca8` unveraendert:** gleiche
+  Tokens, gleiche Regionen auf `S16`-`S20` und `C6`, im Token- wie im Bild-Pfad.
+
+Die Punkte 2 (Karte ohne jeden Trenner), 3 (30 `void`), 4 (vier
+`UNVOLLSTAENDIG`) und 5 (Amex am gerenderten Lauf) gelten weiter. Der
+Showcase-`DRIFT` ist auf diesem Knoten derselbe (viermal), `--render-only` PASS.
