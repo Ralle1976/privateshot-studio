@@ -276,7 +276,8 @@ def main() -> int:
             if b["zustand"] != ENTFERNT:
                 print(f"      {b['zustand']:<9} {b['text']!r}"
                       + (f"  Rest: {b['rest']}" if b.get("rest") else "")
-                      + (f"  Anker: {b['anker']}" if b.get("anker") else ""))
+                      + (f"  Anker: {b['anker']}" if b.get("anker") else "")
+                      + (f"  Lese: {b['gelesen']}" if b.get("gelesen") else ""))
         for treffer in befund["fehlalarme"]:
             print(f"      FEHLALARM {treffer!r}")
         for treffer in befund["unzugeordnet"]:

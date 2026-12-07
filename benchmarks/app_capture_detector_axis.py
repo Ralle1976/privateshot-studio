@@ -180,11 +180,12 @@ def detektor_achse(
         if teil:
             box = [int(w) for w in teil]
             kasten = {"x": box[0], "y": box[2], "w": box[1] - box[0], "h": box[3] - box[2]}
-            if eintrag.get("praefix_anker") and not token_liste:
-                # The anchor is the positive control: if the front-end never
-                # produced a prefix token, it did not demonstrably see the
-                # word - no claim (UNLESBAR), never counted as clean, never
-                # a leak. Same rule as the write axis and the native gate.
+            if not token_liste:
+                # The front-end produced no token over this measured box, so
+                # nothing detectable overlaps it and a surviving-ink count
+                # alone is not a leak - a leak needs something readable left
+                # behind. No claim (UNLESBAR), never counted as clean; this
+                # is the rule the write axis and the native gate follow.
                 befunde.append({"text": text, "zustand": UNLESBAR})
                 continue
             # Part-of-word items are claimed by area intersection, not by exact
@@ -201,10 +202,12 @@ def detektor_achse(
             else:
                 zustand = LECK
             eintrag_befund = {"text": text, "zustand": zustand, "rest": rest}
-            if eintrag.get("praefix_anker") and zustand != ENTFERNT:
+            if zustand != ENTFERNT and token_liste:
                 # A leak needs its explanation: what did the front-end actually
-                # read for the word it demonstrably saw?
-                eintrag_befund["anker"] = [t.text for t in token_liste]
+                # read over this box (the anchor for a rescued key, the raw
+                # tokens for any other measured item)?
+                feld = "anker" if eintrag.get("praefix_anker") else "gelesen"
+                eintrag_befund[feld] = [t.text for t in token_liste]
             befunde.append(eintrag_befund)
             continue
         if not token_liste:
