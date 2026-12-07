@@ -232,6 +232,7 @@ def main() -> int:
     args.ausgabe.mkdir(parents=True, exist_ok=True)
 
     berichte = []
+    schreib_fehler = 0
     for name in args.szenen:
         if name not in SZENEN:
             print(f"unbekannte Szene: {name} (verfuegbar: {', '.join(sorted(SZENEN))})")
@@ -245,12 +246,19 @@ def main() -> int:
             f" OHNE GATE-ANSPRUCH (Frontend liest das Item nicht als Ganzes): {bericht['ungedeckt']}"
         print(f"[{bericht['status']}] {name}: erwartet={bericht['erwartet']} "
               f"lesbar_vor={bericht['gelesen_vor']} regionen={bericht['regionen']}{extras}")
+        # A FAIL of the write axis is a leak in the written file - it has to reach
+        # the exit code. The counter used to be fed by the detector axis only, so a
+        # scene that failed here was printed as [FAIL] and still let the suite
+        # return 0: CI went green over a readable name in the exported picture.
+        if bericht["status"] == "FAIL":
+            schreib_fehler += 1
 
     teil = sum(1 for b in berichte if b["status"] == "PARTIAL")
     print(f"{sum(1 for b in berichte if b['status'] == 'PASS')} von {len(berichte)} Szenen voll abgedeckt"
           + (f", {teil} nur fuer die gelesenen Items bewiesen (siehe OHNE GATE-ANSPRUCH)" if teil else "")
           + ": 0 lesbare Reste nach dem Burn, RAM-Nullung verifiziert")
-    if not any(b.get("mbert_verfuegbar") for b in berichte):
+    pass2_ran = any(b.get("mbert_verfuegbar") for b in berichte)
+    if not pass2_ran:
         print("Pass II (NER) nicht gelaufen - Gewichte nicht geholt (`python scripts/fetch_models.py`).")
     pass2_funde = [(b["szene"], wort, prob) for b in berichte for wort, prob in b.get("mbert_funde", [])]
     if pass2_funde:
@@ -260,7 +268,7 @@ def main() -> int:
 
     # ---- Detector axis: what the program itself finds, not what the corpus says.
     print("\nDetektor-Achse (echter Klassifikator, eigene Regionen):")
-    fehler = 0
+    fehler = schreib_fehler
     unvollstaendig = 0
     for name in args.szenen:
         erw = Erwartungen()
@@ -311,7 +319,8 @@ def main() -> int:
         print(f"[UNVOLLSTAENDIG] {unvollstaendig} Szene(n) ohne vollstaendigen Nachweis "
               "- die nicht lesbaren Items bleiben unbelegt")
         return 0
-    print("[PASS] jedes erwartete Item wurde vom Detektor entfernt, kein Fehlalarm")
+    print("[PASS] jedes erwartete Item wurde vom Detektor entfernt, kein Fehlalarm"
+          + ("" if pass2_ran else " (ohne Pass II: die NER-Gegenpruefung lief nicht)"))
     return 0
 
 

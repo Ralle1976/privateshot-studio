@@ -162,6 +162,12 @@ def check_leak_gate(root: Path, skip_slow: bool) -> Check:
     if rc != 0:
         tail = "\n".join(out.splitlines()[-3:]) if out else "no output"
         return Check("Leak gate", STATUS_FAIL, tail.replace("\n", "; "))
+    if "Pass II (NER) did not run" in out:
+        # The proof needs both readers. Without the NER weights the suite checks
+        # less and still exits 0 - a release gate that certifies the weaker
+        # proof would be a false assurance.
+        return Check("Leak gate", STATUS_FAIL,
+                     "Pass II (the second model) did not run - fetch the NER weights")
     return Check("Leak gate", STATUS_PASS, f"leak suite clean over {exe.name}")
 
 
