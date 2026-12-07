@@ -167,3 +167,41 @@ def test_the_gate_runs_end_to_end_and_reports_a_verdict(flag):
         assert payload["version"]
         assert payload["go"] is (proc.returncode == 0)
         assert len(payload["checks"]) >= 8
+
+
+def test_leak_gate_skips_without_the_binary(tmp_path):
+    """No build/PrivateShot.exe: the gate reports SKIP, not a phantom failure."""
+    check = rc.check_leak_gate(tmp_path, skip_slow=False)
+    assert check.status == rc.STATUS_SKIP
+
+
+def test_leak_gate_skips_when_slow_checks_are_off(tmp_path):
+    (tmp_path / "build").mkdir()
+    (tmp_path / "build" / "PrivateShot.exe").write_bytes(b"")
+    check = rc.check_leak_gate(tmp_path, skip_slow=True)
+    assert check.status == rc.STATUS_SKIP
+
+
+def test_leak_gate_fails_when_the_suite_fails(tmp_path, monkeypatch):
+    """A non-zero suite exit makes the gate FAIL with the suite's tail."""
+    (tmp_path / "build").mkdir()
+    (tmp_path / "build" / "PrivateShot.exe").write_bytes(b"")
+    monkeypatch.setattr(rc, "run_cmd", lambda cmd, root, timeout=0: (
+        3, "scene P09 leak: 412 pixels\nsecond_ocr survivors: 2\n"))
+    check = rc.check_leak_gate(tmp_path, skip_slow=False)
+    assert check.status == rc.STATUS_FAIL
+    assert "P09" in check.detail
+
+
+def test_leak_gate_passes_when_the_suite_is_clean(tmp_path, monkeypatch):
+    (tmp_path / "build").mkdir()
+    (tmp_path / "build" / "PrivateShot.exe").write_bytes(b"")
+    monkeypatch.setattr(rc, "run_cmd", lambda cmd, root, timeout=0: (0, "ok"))
+    check = rc.check_leak_gate(tmp_path, skip_slow=False)
+    assert check.status == rc.STATUS_PASS
+
+
+def test_leak_gate_is_wired_into_the_checklist():
+    """collect() must run the gate - a wired-out gate is checklist text again."""
+    import inspect
+    assert "check_leak_gate(root, skip_slow)" in inspect.getsource(rc.collect)

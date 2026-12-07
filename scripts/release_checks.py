@@ -144,6 +144,27 @@ def check_native_gates(root: Path, skip_slow: bool) -> Check:
     return Check("Native gates", STATUS_PASS, f"{len(NATIVE_GATES)}/{len(NATIVE_GATES)} self-tests pass")
 
 
+def check_leak_gate(root: Path, skip_slow: bool) -> Check:
+    """The leak suite over the shipped binary: no ink left, no 2nd-OCR survivors.
+
+    The checklist carried this gate as text only; here it runs for real -
+    the same suite the benchmarks folder ships, against build/PrivateShot.exe.
+    """
+    exe = root / "build" / "PrivateShot.exe"
+    if not exe.is_file():
+        return Check("Leak gate", STATUS_SKIP, "build/PrivateShot.exe not present - build it first")
+    if skip_slow:
+        return Check("Leak gate", STATUS_SKIP, "skipped by --skip-slow")
+    rc, out = run_cmd(
+        [sys.executable, "benchmarks/leak_check_suite.py", "--exe", str(exe)],
+        root, timeout=900,
+    )
+    if rc != 0:
+        tail = "\n".join(out.splitlines()[-3:]) if out else "no output"
+        return Check("Leak gate", STATUS_FAIL, tail.replace("\n", "; "))
+    return Check("Leak gate", STATUS_PASS, f"leak suite clean over {exe.name}")
+
+
 def check_pe_offline(root: Path) -> Check:
     exe = root / "build" / "PrivateShot.exe"
     if not exe.is_file():
@@ -177,5 +198,6 @@ def collect(root: Path, skip_slow: bool = False) -> list[Check]:
         check_release_candidate(root),
         check_public_tags(root),
         check_native_gates(root, skip_slow),
+        check_leak_gate(root, skip_slow),
         check_pe_offline(root),
     ]
