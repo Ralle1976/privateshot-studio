@@ -152,8 +152,16 @@ def test_rendered_file_name_places_the_name_exactly(tmp_path: Path):
     name = detect_sub_token_name(text, is_name_shape_word)
     assert name is not None
     links, rechts = sub_token_pixel_range(text, name, bars, 10, breite)
-    assert links == erwartet_links, f"{links} != {erwartet_links}"
-    assert rechts >= erwartet_rechts, f"{rechts} < {erwartet_rechts}"
+    # The position is anchored to the MEASURED separator, not to a metric
+    # estimate - that is the exact claim. The metric comparison is a
+    # cross-check with a small tolerance: glyph hinting differs per platform
+    # (the wave-4 handover documents that nodes rasterise differently), so
+    # exact equality there is platform-fragile. The right edge runs to the
+    # word end: the second '_' belongs to the name itself ('Anna-Lena_Fuchs'),
+    # so no separator anchors the right side.
+    assert links == bars[0][1] + 1, f"{links} nicht hinter dem ersten Trenner {bars[0][1] + 1}"
+    assert abs(links - erwartet_links) <= 2, f"{links} vs Metrik {erwartet_links}"
+    assert rechts >= erwartet_rechts - 2, f"{rechts} vs Metrik {erwartet_rechts}"
 
 
 # --------------------------------------------------------------------------- the lost separator
