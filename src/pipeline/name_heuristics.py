@@ -19,7 +19,7 @@ from __future__ import annotations
 import re
 
 from src.pipeline.ocr_engine import OCRToken
-from src.pipeline.pii_patterns import RE_INITIAL, clean_word, fold_german
+from src.pipeline.pii_patterns import RE_INITIAL, clean_word, fold_german, is_de_street_name
 from src.pipeline.pii_patterns import RE_NAME_WORD as RE_TITLECASE
 from src.pipeline.ui_vocabulary import (
     GREETING_OR_ROLE_PREFIX,
@@ -81,6 +81,20 @@ def has_non_name_abstract_suffix(low: str) -> bool:
     return any(len(low) >= len(suf) + 2 and low.endswith(suf) for suf in NON_NAME_ABSTRACT_SUFFIXES)
 
 
+def is_street_or_place_word(low: str) -> bool:
+    """A street or city compound is geography, not a surname.
+
+    The measured S17 false alarms were table rows the recogniser read as
+    'Tankstelle Ringallee' / 'Beispielhandel Musterstadt' and the name rules
+    paired each second word as a surname. The native engine refuses the same
+    shapes: its street-word test uses the same ends-with semantics and its place
+    words are vetoed behind the NER gate. Street names are caught by the shared
+    DE street-suffix test; city names get the same treatment when they carry the
+    German city suffix with a stem in front ('Musterstadt', but not 'Stadt').
+    """
+    return (len(low) >= 8 and low.endswith("stadt")) or is_de_street_name(low)
+
+
 def _is_titlecase_word(cw: str) -> bool:
     """Unicode-aware TitleCase test: 'Müller', 'Weiß', 'Ødegård', 'Karl-Heinz'."""
     return bool(cw) and cw[0].isupper() and bool(RE_TITLECASE.match(cw))
@@ -99,6 +113,7 @@ def _blocked_low(low: str) -> bool:
         or low in HONORIFICS
         or low in GREETING_OR_ROLE_PREFIX
         or has_non_name_abstract_suffix(low)
+        or is_street_or_place_word(low)
     )
 
 

@@ -280,6 +280,44 @@ def is_de_street_name(word: str) -> bool:
     return any(low.endswith(suffix) and len(low) > len(suffix) + 2 for suffix in DE_STREET_SUFFIXES)
 
 
+def luhn_ok(ziffern: str) -> bool:
+    """Luhn checksum of a digit string (mirror of the native `LuhnOk`)."""
+    if not ziffern:
+        return False
+    summe = 0
+    verdoppeln = False
+    for ch in reversed(ziffern):
+        if not ch.isdigit():
+            return False
+        wert = int(ch)
+        if verdoppeln:
+            wert *= 2
+            if wert > 9:
+                wert -= 9
+        summe += wert
+        verdoppeln = not verdoppeln
+    return summe % 10 == 0
+
+
+def klebte_ziffern(text: str) -> Optional[Tuple[str, str]]:
+    """Split a word the recogniser glued onto a digit run: ('Guthabenkar1e', '55554444').
+
+    The label must carry at least three letters - a pure number is a number, not a
+    glue. The OCR garbles letters into digits ('Guthabenkarte' -> 'Guthabenkar1e'),
+    so the label part may contain digits itself.
+    """
+    ziffern = ""
+    rest = text
+    while rest and rest[-1].isdigit():
+        ziffern = rest[-1] + ziffern
+        rest = rest[:-1]
+    if len(ziffern) < 8 or len(rest) < 3:
+        return None
+    if sum(1 for ch in rest if ch.isalpha()) < 3:
+        return None
+    return rest, ziffern
+
+
 def de_street_span(words: Sequence[str], start: int) -> Optional[List[int]]:
     """German layout where the house number follows the street name."""
     if start + 1 >= len(words):

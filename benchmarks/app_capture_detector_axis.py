@@ -19,6 +19,7 @@ personal data the corpus does not describe.
 
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
 from typing import List
@@ -97,6 +98,34 @@ def item_normen_set(eintrag: dict) -> set:
     normen = {norm(text)} | {norm(wort) for wort in text.split() if len(wort) >= MIN_WORT}
     normen.discard("")
     return normen
+
+
+MIN_FRAGMENT_ZIFFERN = 6
+MIN_ITEM_ZIFFERN = 12
+
+
+def zahl_fragment_leck(tokens_nach: List[OCRToken], eintrag: dict) -> List[str]:
+    """Readable numeric fragments of a long numeric item.
+
+    The exact-norm survivor test needs the whole item re-read as its own word,
+    but the recogniser glues the card onto its label ('Guthabenkar1e' plus the
+    first eight digits) and that word shares no norm with the item, so a
+    half-covered card read as removed. When the item carries 12+ digits and a
+    survivor still carries a 6+ digit run of them, the fragment is the readable
+    rest: years and page numbers (4 digits) never match, and a phone item stays
+    under the 12-digit threshold.
+    """
+    ziffern = "".join(ch for ch in norm(eintrag["text"]) if ch.isdigit())
+    if len(ziffern) < MIN_ITEM_ZIFFERN:
+        return []
+    rest: List[str] = []
+    for t in tokens_nach:
+        for lauf in re.findall(r"\d+", t.text):
+            if any(lauf[i:i + MIN_FRAGMENT_ZIFFERN] in ziffern
+                   for i in range(len(lauf) - MIN_FRAGMENT_ZIFFERN + 1)):
+                rest.append(t.text)
+                break
+    return sorted(set(rest))
 
 
 def deckt(region: RedactionRegion, token: OCRToken) -> bool:
@@ -279,7 +308,8 @@ def detektor_achse(
         # re-read that comes out cleaner than the first one must still count as a
         # survivor.
         normen = set(item_wort_normen(eintrag))
-        rest = sorted({t.text for t in tokens_nach if norm(t.text) in normen})
+        rest = sorted({t.text for t in tokens_nach if norm(t.text) in normen}
+                      | set(zahl_fragment_leck(tokens_nach, eintrag)))
         if gedeckt and not rest:
             zustand = ENTFERNT
         elif not gedeckt and zweifel:

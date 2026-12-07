@@ -131,6 +131,18 @@ def build_all(root: Path) -> dict:
         env,
         root,
     )
+    # Credential label: a label that names a secret, so a word the OCR could not
+    # read behind it is still redacted (pure string logic, no network DLLs)
+    run_tool(
+        [
+            cl, "/nologo", "/c", "/O2", "/EHsc", "/std:c++17", "/D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS", "/MT", "/W3", "/utf-8",
+            f"/I{native_dir}",
+            f"/Fo{build_dir / 'credential_label.obj'}",
+            str(native_dir / "credential_label.cpp"),
+        ],
+        env,
+        root,
+    )
     # IP literal recogniser (opt-in protection layer): pure string logic, no network DLLs
     run_tool(
         [
@@ -161,6 +173,7 @@ def build_all(root: Path) -> dict:
             str(build_dir / "name_list.obj"),
             str(build_dir / "name_in_filename.obj"),
             str(build_dir / "key_rescue.obj"),
+            str(build_dir / "credential_label.obj"),
             str(build_dir / "ip_detect.obj"),
             str(build_dir / "export_policy.obj"),
         ],
