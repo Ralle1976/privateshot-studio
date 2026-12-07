@@ -34,7 +34,9 @@ std::string NormalizeStructuralDashes(const std::string& word);
 // Splits every glued label token in two. `clean` is the engine's word cleaner (it only trims
 // edges); `out_origin` gets the index of the source token for every returned token, in order.
 // Words with separator anchors stay as they are, and so do words `keep_whole` claims: a stored
-// structural regex has to keep matching the whole word it was learned on.
+// structural regex has to keep matching the whole word it was learned on. A printed word with
+// a second ':' or '=' is not cut either: the leading "::" of an IPv6 literal survives the
+// cleaner only in the printed text, and its cleaned word reads as a label with a value.
 std::vector<PS_Token> SplitGluedLabelTokens(
     const std::vector<PS_Token>& tokens,
     const std::function<std::string(const std::string&)>& clean,

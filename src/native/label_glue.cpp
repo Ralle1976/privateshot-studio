@@ -12,7 +12,8 @@
 //
 // Three shapes, in the order they are tried:
 //   ':' or '='  between a label of letters and the value, whatever the label says. Exactly
-//                one separator: a second one is a port, a URL or an IPv6 literal.
+//                one separator, counted on the word as printed: a second one is a port, a URL
+//                or an IPv6 literal.
 //   '.'         only behind a label from the vocabulary below: a dot is also a sentence end,
 //                a domain and a file name.
 //   nothing     a vocabulary label with a value right behind it. Without a separator the
@@ -272,6 +273,15 @@ __declspec(noinline) std::vector<PS_Token> SplitGluedLabelTokens(
         const size_t at = tok.text.find(word);
         if (at == std::string::npos) continue;
         if (keep_whole(word)) continue;
+        // The separators the cleaner trimmed belong to the word as printed: the leading "::"
+        // of an IPv6 literal leaves 'ffff:203.0.113.9', which reads as a label with a value.
+        // The printed word carries exactly one separator, and that one is the glue.
+        const size_t printed_sep = tok.text.find_first_of(":=");
+        if (printed_sep != std::string::npos &&
+            (printed_sep != at + static_cast<size_t>(off) - 1 ||
+             tok.text.find_first_of(":=", printed_sep + 1) != std::string::npos)) {
+            continue;
+        }
 
         const size_t split_at = at + static_cast<size_t>(off);
         const int total = std::max(1, Utf8Length(tok.text));
@@ -408,6 +418,27 @@ int RunLabelGlueSelfTest() {
 
     // The literal is split: a hex escape takes every hex digit that follows it.
     if (NormalizeStructuralDashes("a\xE2\x80\x93" "b\xE2\x80\x94" "c") != "a-b-c") return 44;
+
+    // The engine's cleaner trims ':' at the edges, so the leading "::" of an IPv6 literal
+    // disappears and 'ffff:203.0.113.9' is left - a label with a value, to the eye. The word
+    // as printed keeps its separators, and they are not the glue.
+    const auto trim = [](const std::string& s) {
+        static const std::string edges = " \t\r\n.,:;!?()[]{}\"'<>|/+*#~";
+        const size_t b = s.find_first_not_of(edges);
+        if (b == std::string::npos) return std::string();
+        return s.substr(b, s.find_last_not_of(edges) - b + 1);
+    };
+    std::vector<PS_Token> printed(3);
+    printed[0].text = "::ffff:203.0.113.9"; printed[0].x = 10; printed[0].y = 10; printed[0].w = 90; printed[0].h = 14;
+    printed[1].text = "(Tel:0176";         printed[1].x = 10; printed[1].y = 40; printed[1].w = 50; printed[1].h = 14;
+    printed[2].text = "Tel.0176";          printed[2].x = 10; printed[2].y = 70; printed[2].w = 50; printed[2].h = 14;
+    const auto never = [](const std::string&) { return false; };
+    std::vector<int> origin3;
+    const std::vector<PS_Token> kept = SplitGluedLabelTokens(printed, trim, never, origin3);
+    if (kept.size() != 5 || origin3 != std::vector<int>({0, 1, 1, 2, 2})) return 45;
+    if (kept[0].text != "::ffff:203.0.113.9") return 46;
+    // The bracket in front of the label stays with it, and a dot glue needs no separator.
+    if (kept[1].text != "(Tel:" || kept[2].text != "0176" || kept[3].text != "Tel." || kept[4].text != "0176") return 47;
     return 0;
 }
 
