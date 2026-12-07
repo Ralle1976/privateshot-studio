@@ -26,6 +26,7 @@ import onnxruntime as ort
 
 from src.models.features import CLASS_LABELS
 from src.pipeline.key_rescue import detect_garbled_secret_word
+from src.pipeline.knowledge_pack import KnowledgePackError, load_knowledge_pack_file
 from src.pipeline.label_glue import fold_glued_label_regions, split_glued_label_tokens
 from src.pipeline.label_value import SECRET, values_behind_label
 from src.pipeline.layout_graph import MAX_TOKENS, build_layout_graph
@@ -38,6 +39,7 @@ from src.pipeline.model_manifest import (
 from src.pipeline.name_heuristics import is_name_shape_word
 from src.pipeline.name_in_filename import detect_sub_token_name, split_parts, sub_token_pixel_range
 from src.pipeline.ocr_engine import OCRToken
+from src.pipeline.pack_rules import PackRules
 from src.pipeline.pii_patterns import clean_word, fold_german, is_date_shape
 
 STRUCTURED_TYPES = {
@@ -122,6 +124,16 @@ class GLiNERLayoutPIIClassifier:
         )
         del onnx_bytes
 
+        # The engine loads its seed pack at startup and keeps running without it
+        # when the pack refuses to load; a refused pack means empty rules here,
+        # never a crash (mirror of the native seed-load fail-open path).
+        try:
+            self.pack_rules = PackRules.from_pack(
+                load_knowledge_pack_file(self.models_dir)
+            )
+        except (OSError, KnowledgePackError):
+            self.pack_rules = PackRules()
+
     def _build_layout_graph(
         self, tokens: List[OCRToken], enable_ip_address: bool = False
     ) -> tuple[np.ndarray, np.ndarray, Dict[int, dict]]:
@@ -147,16 +159,25 @@ class GLiNERLayoutPIIClassifier:
         # split would grow past the token limit stays whole - a refused page
         # loses every redaction, a missed claim loses one.
         #
-        # Unlike the engine this reference runs no knowledge pack, so no
-        # structural regex keeps a word whole here; the split's keep_whole
-        # parameter exists for the day a pack loader lands. Default-config
-        # parity with the engine is exact - the parity suite proves it.
+        # Unlike before, this reference now loads the knowledge pack exactly like
+        # the engine (same parser, same Zero-PII gate): a word a pack rule fully
+        # matches stays whole across the split, and a clean word a rule fully
+        # matches is claimed as CUSTOM_PATTERN_REGEX below - default-config
+        # parity is exact, the parity suite proves it.
         raw_tokens = tokens
-        tokens, label_origin = split_glued_label_tokens(tokens, clean_word)
+        tokens, label_origin = split_glued_label_tokens(
+            tokens, clean_word, keep_whole=self.pack_rules.keep_whole
+        )
         if len(tokens) > MAX_TOKENS:
             tokens, label_origin = raw_tokens, list(range(len(raw_tokens)))
 
         tok_feats, nbr_feats, meta_map = self._build_layout_graph(tokens, enable_ip_address)
+
+        # The engine's forced-type pass runs before stage-2: a clean word a pack
+        # rule fully matches is claimed CUSTOM_PATTERN_REGEX with the engine's
+        # reason string, skipping already-forced, UI-stopword and >64-char words.
+        self.pack_rules.claim_matches(tokens, meta_map)
+
         logits, conf_scores = self.session.run(
             None,
             {"token_features": tok_feats, "neighbor_features": nbr_feats},

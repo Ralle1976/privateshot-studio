@@ -253,6 +253,18 @@ def _byte_to_char(word: str, off: int) -> int:
     return len(word.encode("utf-8")[:off].decode("utf-8"))
 
 
+def normalize_structural_dashes(word: str) -> str:
+    """Replace the en/em dashes with the ASCII hyphen (the native's `NormalizeStructuralDashes`).
+
+    A dash the recogniser reads as a Unicode dash must compare like the ASCII '-'
+    the structural regexes and the label search are written with.
+    """
+    out = word
+    for dash in ("\u2013", "\u2014"):
+        out = out.replace(dash, "-")
+    return out
+
+
 def split_glued_label_tokens(
     tokens: Sequence[OCRToken],
     clean: Callable[[str], str],
@@ -350,6 +362,7 @@ def fold_glued_label_regions(regions, tokens: Sequence[OCRToken], origin: Sequen
 
 __all__ = [
     "glued_label_value_start",
+    "normalize_structural_dashes",
     "split_glued_label_tokens",
     "fold_glued_label_regions",
 ]

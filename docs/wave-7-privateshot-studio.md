@@ -324,26 +324,75 @@ denselben Arbeitsbaum-Aenderungen (`.git` als Verzeichnis) meldet
 `PASS (0 Hinweise)`. Die Korrektur gehoert in
 `antigravity-fleet/hub/quality-guardian.cjs`, nicht in dieses Repository.
 
-## 7. Was Wave 8 aufnehmen muss
+## 7. Konsolidierung (dritte Etappe dieser Welle)
 
-1. **Die Zahl der brauchbaren Zweit-OCR-Kontrollen ist auf Windows gemessen:
-   18 von 31** (Linux: 22 von 31, Ersatzschriften). Die Zahl bleibt eine
-   Diagnose, keine Schwelle - sie haengt an der Token-Segmentierung des
-   Front-Ends.
-2. **Ein unabhaengiges Zweitmodell.** Der zweite Leser teilt die Glyphen-Gewichte
-   mit dem ersten; ein systematischer Ausfall bleibt fuer beide unsichtbar.
-3. **Der Klebe-Schnitt fuer die Referenz** (`src/native/label_glue.cpp`): die
-   verklebten Formen (`Passwort.geheim123`, `Kartennummer:5555 ...`) behauptet
-   die Referenz weiterhin nicht. Der Karten-Spiegel weicht ausserdem ab
-   (`pii_patterns.klebte_ziffern` verlangt drei Buchstaben und vier Ziffern, die
-   native Engine einen Buchstaben und eine Ziffer).
-4. **Der Release-Gate kennt das Leak-Gate nicht** (`scripts/release_checks.py`):
-   die Zusicherung "jeder als REDACT markierte Name ist in der geschriebenen
-   Datei nicht mehr lesbar" ist eine Zeile in einer Checkliste, kein
-   automatischer Check.
-5. **`build_bench.py --bench-only` linkt veraltete Objektdateien** (Restluecke
-   aus Wave 6, Punkt 5): jeder native Messlauf dieser Welle waere auf einem so
-   gebauten Knoten wertlos. **Auf diesem Knoten gibt es `cl.exe`**
-   (MSVC 14.44.35207), und die Messung in 6.4 erfolgte auf einem sauberen
-   Neuaufbau ohne alte Objektdateien. Die Luecke in `build_bench.py` selbst
-   besteht weiter - sie ist nur fuer diesen Lauf umgangen.
+Die drei Commits nach der Windows-Nachmessung haben drei der fuenf Restluecken
+aus der ersten Fassung dieses Abschnitts geschlossen; dieser Stand ist auf dem
+Konsolidierungsknoten (Linux) verifiziert:
+
+| Restluecke (erste Fassung) | Stand jetzt | Nachweis |
+|---|---|---|
+| Klebe-Schnitt fuer die Referenz (+ `klebte_ziffern` 1+1) | **geschlossen** | `src/pipeline/label_glue.py` spiegelt `label_glue.cpp` byte-getreu; `klebte_ziffern` folgt `SplitGluedDigitRun` (ein Buchstabe, eine Ziffer), `_ist_kartenblock` folgt `IsCardShape`; die Paritaets-Suite parst Tabelle und Selbsttests live aus den C++-Quellen (`tests/test_label_glue_parity.py`) |
+| Release-Gate kennt das Leak-Gate nicht | **geschlossen** | `check_leak_gate()` in `scripts/release_checks.py` faehrt `benchmarks/leak_check_suite.py` gegen `build/PrivateShot.exe` (`tests/test_release_readiness.py`) |
+| `build_bench.py --bench-only` linkt veraltete Objekte | **geschlossen** | stale-Behandlung fuer jedes Objekt + `resources.res`, Link-Zeile aus `ENGINE_MODULES` (`tests/test_build_bench_stale.py`) |
+| Das zerrissene "w" (6.1-6.2) | **geschlossen** | das Veto in `src/pipeline/glyph_repair.py`, Windows-Messung in 6.2 |
+| Knowledge-Pack-Loader der Referenz | **geschlossen** | `src/pipeline/knowledge_pack.py` spiegelt Parser, Zero-PII-Gate und Clamp, `pack_rules.py` die Merge-Stelle und beide Verbraucher; 51 Tests (`tests/test_knowledge_pack_loader.py`) |
+| Unabhaengiges Zweitmodell | **offen** - siehe 8.1 | - |
+
+**Verifizierung der Konsolidierung (Linux-Knoten, 2026-12-07):**
+
+| Tor | Ergebnis |
+|---|---|
+| `python -m pytest -q` | **559 passed, 54 skipped** (Skips = Windows-Messungen) |
+| `ruff check .` | PASS |
+| `python -m mypy src` | PASS (38 Dateien) |
+| `scripts/check_public_hygiene.py --history` | PASS, 0 Funde (Arbeitsbaum + Historie) |
+| `scripts/release_readiness.py --skip-slow` | 7 PASS; 1 FAIL ist umgebungsbedingt (`Showcase matches the binary`: kein `build/PrivateShot.exe` auf Linux); 3 SKIP dito; 1 WARN ist die dokumentierte `v3.0.0`-Offenlegungspflicht |
+| `benchmarks/second_ocr_coverage_suite.py` | PASS - 47 Zeichen, identisch bei 900/1200/1920 px, Name am rechten Rand gelesen |
+
+**Release-Notes vervollstaendigt:** die `[Unreleased]`-Sektion des
+`CHANGELOG.md` endete vor den fuenf letzten Commits dieser Welle. Die vier
+fehlenden Eintraege (Release-Gate, `--bench-only`, Klebe-Schnitt-Spiegel,
+"w"-Veto) sind nachgetragen, und die "ehrliche Grenze" des Label-Wert-Eintrags
+("die Referenz hat keinen solchen Schnitt") ist korrigiert - sie stimmt seit
+dem Klebe-Spiegel nicht mehr. Korrigierte Behauptungen statt nur neuer Texte. Dieselbe Richtung im
+selben Atemzug: die "dokumentierte Divergenz" (die Referenz laedt kein
+Knowledge-Pack) ist geschlossen - der `[Unreleased]`-Eintrag zum
+Pack-Loader in `CHANGELOG.md` belegt sie mit 51 Tests.
+
+## 8. Was Wave 8 aufnehmen muss
+
+1. **Ein unabhaengiges Zweitmodell fuer das Leak-Gate.** Der zweite Leser teilt
+   die Glyphen-Gewichte mit der ONNX-Rueckfallebene der Engine; ein
+   systematischer Lesefehler bleibt fuer beide unsichtbar. Die ehrlichen
+   Optionen, mit Massnahmen:
+   - *Windows-Primarleser ist bereits unabhaengig:* auf dem Windows-Knoten
+     liest die Engine mit `Windows.Media.Ocr`, der zweite Leser mit dem
+     ONNX-Front-End - unterschiedliche Gewichte, echte Unabhaengigkeit. Die
+     Luecke besteht nur in der Rueckfall-Konstellation (Engine-Fallback vs.
+     zweiter Leser, beide `ocr_patch_recognizer.onnx`). Wave 8 sollte das
+     **benennen und messen**, bevor es Gewichte beschafft: ein Lauf, der
+     denselben Szene-Stamm einmal mit Fallback-Lesung gegen den Zweitleser
+     faehrt, quantifiziert die geteilte Blindstelle.
+   - *Ein zweites Lesemodell mit anderen Gewichten existiert im Repo nicht.*
+     `LiquidAI/d1-2B-ONNX` ist lizenzbeschraenkt (LFM Open License, nicht
+     gebuendelt) und der DistilBERT-NER (`system1_multilingual_ner`) liest
+     Text, kein Bild - er kann die Lesung nicht unabhaengig wiederholen. Beide
+     sind keine Abkuerzung; wer sie trotzdem zieht, muss das formal als
+     eigene Entscheidung dokumentieren.
+2. **`v3.1.0` Release-Tag und Assets nach Owner-Go (`waiting_go`).** Alles
+   andere ist vorbereitet: Release-Notes im `CHANGELOG.md` vollstaendig
+   (einschliesslich der Pflicht-Offenlegung zum unsicheren `v3.0.0`-Tag),
+   `release_readiness.py` gruen bis auf die Windows-Binary-Tore (Showcase,
+   Native Gates, Leak Gate, PE offline), die auf dem Freigabe-Knoten mit
+   `build/PrivateShot.exe` zu fahren sind.
+3. **Windows-Nachmessung der Klebe-Szene:** `S21`-Klebeformen
+   (`Passwort.geheim123`) nativ und ueber die Referenz gegeneinander messen,
+   damit der neue Klebe-Spiegel denselben Windows-Beleg hat wie der
+   Label-Wert-Spiegel (6.4).
+4. **Quality-Guardian-Scanner-Bug (operativ, nicht dieses Repo):** im
+   Worktree meldet der Guardian zwei Funde *in* `.git`, weil
+   `walkRepoTextFiles` `.git` nur als Verzeichnis ueberspringt; als Datei
+   (Worktree-Zeiger) wird der Pfad mitgescannt. Korrektur gehoert nach
+   `antigravity-fleet/hub/quality-guardian.cjs` - ein echter Klon desselben
+   Stands meldet PASS (6.5).
