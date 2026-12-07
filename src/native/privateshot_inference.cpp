@@ -31,6 +31,7 @@
 #include "credential_label.h"
 #include "card_glue.h"
 #include "label_glue.h"
+#include "label_value.h"
 #include "name_in_filename.h"
 #include "redaction_ops.h"
 #include "resource.h"
@@ -7910,6 +7911,41 @@ std::vector<PS_Region> InferenceEngine::ClassifyTokensInternal(
         r.reason = "API-Schluessel mit entstelltem OCR-Text (Praefix-Anker)";
         r.token_ids = { static_cast<int>(i) };
         regions.push_back(r);
+    }
+
+    // A printed value behind the label that names it. Measured on the token path: 78 pairs
+    // of a secret label with a value that carries no structure of its own gave no region for
+    // 58 with the label apart and for 65 with it glued, and the word stayed readable in the
+    // redacted screenshot. The label is the proof. The word behind it belongs to nobody, and
+    // the interface words that follow such a label are listed in label_value.h. A login name
+    // behind its label is a question to the user, a secret is burned. Whole word box: too
+    // much is a cosmetic loss, a readable secret is a leak.
+    {
+        const auto claimed = [&consumed](int id) { return consumed.count(id) > 0; };
+        for (const LabelledValue& lv : ValuesBehindLabel(tokens, low_words, label_origin, claimed)) {
+            const PS_Token& tok = tokens[static_cast<size_t>(lv.value)];
+            PS_Region r;
+            r.id = reg_id++;
+            r.x = tok.x;
+            r.y = tok.y;
+            r.w = std::max(1, tok.w);
+            r.h = std::max(1, tok.h);
+            r.text = tok.text;
+            if (lv.kind == LabelValueKind::kSecret) {
+                r.data_type = "API_KEY_SECRET";
+                r.confidence = 0.90f;
+                r.action = "REDACT";
+                r.reason = "Geheimwert hinter einer Geheimnis-Beschriftung (der Wert traegt keine eigene Struktur)";
+            } else {
+                r.data_type = "AMBIGUOUS_NAME";
+                r.confidence = 0.60f;
+                r.action = "REVIEW";
+                r.reason = "Anmeldename hinter einer Anmelde-Beschriftung (Pruefung)";
+            }
+            r.token_ids = { lv.value };
+            regions.push_back(r);
+            consumed.insert(lv.value);
+        }
     }
 
     // The caller's tokens are the ones it will show and index: back into their space.

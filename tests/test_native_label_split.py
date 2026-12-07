@@ -75,7 +75,6 @@ NO_LABEL: dict[str, list[str]] = {
     "smiley": ["Smile:)"],
     "time": ["Treffen", "12:30", "-", "17:00", "Uhr"],
     "time_glued": ["Uhrzeit:12:30"],
-    "bearer": ["Authorization:", "Bearer", "abc"],
     "compound_kundendienst": ["Kundendienst", "24"],
     "compound_namespace": ["Namespace", "X"],
     "compound_telegramm": ["Telegramm2024"],

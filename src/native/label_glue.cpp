@@ -61,6 +61,9 @@ const struct { const char* folded; LabelKind kind; } kLabels[] = {
     {"secretkey", LabelKind::kSecret}, {"secret-key", LabelKind::kSecret},
     {"privatekey", LabelKind::kSecret}, {"private-key", LabelKind::kSecret},
     {"clientsecret", LabelKind::kSecret}, {"client-secret", LabelKind::kSecret},
+    {"secret", LabelKind::kSecret}, {"token", LabelKind::kSecret}, {"pwd", LabelKind::kSecret},
+    {"pin", LabelKind::kSecret}, {"cvv", LabelKind::kSecret}, {"cvc", LabelKind::kSecret},
+    {"zugangscode", LabelKind::kSecret}, {"sicherheitscode", LabelKind::kSecret},
 
     {"telefon", LabelKind::kValue}, {"telefonnummer", LabelKind::kValue}, {"telefonnr", LabelKind::kValue},
     {"tel", LabelKind::kValue}, {"fon", LabelKind::kValue}, {"fax", LabelKind::kValue},
