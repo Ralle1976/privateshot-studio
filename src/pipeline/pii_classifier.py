@@ -19,13 +19,14 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Dict, List
+from typing import Dict, List, Sequence
 
 import numpy as np
 import onnxruntime as ort
 
 from src.models.features import CLASS_LABELS
 from src.pipeline.key_rescue import detect_garbled_secret_word
+from src.pipeline.label_glue import fold_glued_label_regions, split_glued_label_tokens
 from src.pipeline.label_value import SECRET, values_behind_label
 from src.pipeline.layout_graph import MAX_TOKENS, build_layout_graph
 from src.pipeline.model_manifest import (
@@ -139,6 +140,17 @@ class GLiNERLayoutPIIClassifier:
         if len(tokens) > MAX_TOKENS:
             raise ValueError(f"Refusing to classify {len(tokens)} tokens (limit {MAX_TOKENS}).")
 
+        # The recogniser hands a label glued onto its value back as ONE word
+        # ('Telefon:0176', 'Passwort.geheim123'). Split those first, like the
+        # shipped engine does: every rule below sees a label and a value, and
+        # `label_origin` proves which words were one printed word. A page the
+        # split would grow past the token limit stays whole - a refused page
+        # loses every redaction, a missed claim loses one.
+        raw_tokens = tokens
+        tokens, label_origin = split_glued_label_tokens(tokens, clean_word)
+        if len(tokens) > MAX_TOKENS:
+            tokens, label_origin = raw_tokens, list(range(len(raw_tokens)))
+
         tok_feats, nbr_feats, meta_map = self._build_layout_graph(tokens, enable_ip_address)
         logits, conf_scores = self.session.run(
             None,
@@ -238,7 +250,11 @@ class GLiNERLayoutPIIClassifier:
 
         regions.extend(self._file_name_regions(tokens, consumed))
         regions.extend(self._key_rescue_regions(tokens, consumed))
-        regions.extend(self._label_value_regions(tokens, consumed))
+        regions.extend(self._label_value_regions(tokens, consumed, label_origin))
+        # The split invented halves of words; the caller passed whole words. Fold
+        # the regions back onto the caller's words before the ids are numbered -
+        # boxes and token ids the caller sees stay in its index space.
+        fold_glued_label_regions(regions, raw_tokens, label_origin)
         for position, region in enumerate(regions):
             region.region_id = position
         return regions
@@ -347,7 +363,7 @@ class GLiNERLayoutPIIClassifier:
         return regions
 
     def _label_value_regions(
-        self, tokens: List[OCRToken], consumed: set[int]
+        self, tokens: List[OCRToken], consumed: set[int], origin: Sequence[int]
     ) -> List[RedactionRegion]:
         """A value behind the label that names it: a secret, and a login name.
 
@@ -359,12 +375,13 @@ class GLiNERLayoutPIIClassifier:
         saw a class of secrets the product removes as nothing at all.
 
         The rule and its word lists are the native engine's
-        (`src/pipeline/label_value.py`).
+        (`src/pipeline/label_value.py`); `origin` proves which words the
+        label/value split cut out of one printed word.
         """
         regions: List[RedactionRegion] = []
         low = [fold_german(clean_word(token.text)) for token in tokens]
         for value, _label, kind in values_behind_label(
-            tokens, low, lambda index: index in consumed
+            tokens, low, lambda index: index in consumed, origin
         ):
             token = tokens[value]
             if kind == SECRET:

@@ -11,11 +11,14 @@ Python saw a class of secrets the product removes as nothing at all. The word
 lists come from the native source (`src/pipeline/label_vocabulary.py`,
 generated), the logic below is the native's.
 
-What the mirror does not have: the native splits a glued printed word
-('Passwort.geheim123', 'Kartennummer:5555 4444 3333 1111') into a label and a
-value first (`src/native/label_glue.h`); the reference has no such split, so a
-glued value is not claimed here. The mirror therefore claims a subset of what
-the native claims - it never claims more than the product does.
+A printed word the recogniser glued together ('Passwort.geheim123') arrives
+here already split: the label/value split of the shipped engine runs first
+(`src/pipeline/label_glue.py`) and hands over the `origin` of every word. Label
+and value out of one printed word prove their own boundary - they need no
+separator of their own, exactly like the native (`ValuesBehindLabel`). Words
+the split did not touch keep the separator rule: without it they are a heading
+and the text under it. The reference therefore claims a subset of what the
+native claims - it never claims more than the product does.
 """
 
 from __future__ import annotations
@@ -151,6 +154,7 @@ def values_behind_label(
     tokens: Sequence,
     low_clean: Sequence[str],
     claimed: Callable[[int], bool],
+    origin: Sequence[int] | None = None,
 ) -> List[Tuple[int, int, str]]:
     """The printed words that stand directly behind their label.
 
@@ -158,10 +162,17 @@ def values_behind_label(
     takes up to two more words of secret substance behind it; a login name is
     one word, and several plain words behind the label are a sentence, to every
     rule.
+
+    `origin` is the owner of every word the label/value split produced (identity
+    when None): two words it cut out of one printed word waive the separator
+    rule, like the native's glued rule does.
     """
     out: List[Tuple[int, int, str]] = []
     if len(low_clean) != len(tokens):
         return out
+    if origin is not None and len(origin) != len(tokens):
+        return out
+    own = origin if origin is not None else range(len(tokens))
 
     lines: Dict[int, List[int]] = {}
     for index, token in enumerate(tokens):
@@ -207,8 +218,10 @@ def values_behind_label(
             if not secret and not is_login_label(label_low):
                 continue
             # Two words need the separator: without it they are a heading and
-            # the text under it.
-            if not in_between and _last_printed(label.text) not in (":", "="):
+            # the text under it. Label and value the split cut out of one
+            # printed word prove their own boundary (the native's glued rule).
+            glued = own[row[back]] == own[index]
+            if not glued and not in_between and _last_printed(label.text) not in (":", "="):
                 continue
             gap = value.x - (label.x + label.w)
             if gap < -label.h or gap > max(24, 6 * label.h):

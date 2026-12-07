@@ -92,11 +92,12 @@ def _ist_kartenblock(ziffern: str, gruppen: List[int]) -> bool:
 
     A run that is not 4x4 proves nothing by shape and needs the checksum, and an
     EAN-13 article number is never a card - the same two guards the native engine
-    applies.
+    applies. One group of sixteen proves nothing either (`IsCardShape`,
+    card_glue.cpp needs two or more groups): the checksum decides.
     """
     if not ziffern.isdigit():
         return False
-    if len(ziffern) == 16 and gruppen and _vierer_bloecke(gruppen):
+    if len(ziffern) == 16 and len(gruppen) >= 2 and _vierer_bloecke(gruppen):
         return True
     if 13 <= len(ziffern) <= 19 and ziffern[0] != "0" and not ean13_ok(ziffern):
         return luhn_ok(ziffern)

@@ -315,24 +315,32 @@ def ean13_ok(ziffern: str) -> bool:
 def klebte_ziffern(text: str, min_digits: int = 8) -> Optional[Tuple[str, str]]:
     """Split a word the recogniser glued onto a digit run: ('Guthabenkar1e', '55554444').
 
-    The label must carry at least three letters - a pure number is a number, not a
-    glue. The OCR garbles letters into digits ('Guthabenkarte' -> 'Guthabenkar1e'),
-    so the label part may contain digits itself. Hyphens inside the run belong to it:
-    a card printed as '5555-4444' behind its label is the same glue, and the shipped
-    engine accepts the hyphen between card groups as well.
+    The label must carry at least one letter - ASCII or an umlaut, the same
+    requirement the shipped engine has (`SplitGluedDigitRun`, card_glue.cpp: one
+    digit and one letter are enough). A pure number is a number, not a glue: its
+    checksum decides over the whole run instead. The OCR garbles letters into
+    digits ('Guthabenkarte' -> 'Guthabenkar1e'), so the label part may contain
+    digits itself. Hyphens inside the run belong to it: a card printed as
+    '5555-4444' behind its label is the same glue, and the shipped engine accepts
+    the hyphen between card groups as well.
 
     A single card group glued to its label is four digits ('Kartennummer:5555' one
     pixel ahead of the card, measured on Windows.Media.Ocr); the card rule lowers
     `min_digits` for that case, because its verdict over the whole run decides.
+    The engine needs no minimum run length - `min_digits` is the reference's own
+    guard on top, so the reference stays a subset of what the engine splits.
     """
     ziffern = ""
     rest = text
     while rest and (rest[-1].isdigit() or rest[-1] == "-"):
         ziffern = rest[-1] + ziffern
         rest = rest[:-1]
-    if len(ziffern.replace("-", "")) < min_digits or len(rest) < 3:
+    lauf = ziffern.replace("-", "")
+    if not rest or not lauf:
         return None
-    if sum(1 for ch in rest if ch.isalpha()) < 3:
+    if len(lauf) < min_digits:
+        return None
+    if not any((ch.isascii() and ch.isalpha()) or ord(ch) >= 0xC0 for ch in rest):
         return None
     return rest, ziffern
 
