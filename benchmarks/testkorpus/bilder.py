@@ -30,6 +30,7 @@ BILDER = [
     (1, "S18_Cloud_Freigabe_Dialog.png", apps_leak.s18_cloud_share),
     (1, "S19_Messenger_Zitat.png", apps_leak.s19_messenger_zitat),
     (1, "S20_Dokument_Ansicht_Kommentare.png", apps_leak.s20_dokument_viewer),
+    (1, "S21_Zugangsdialog.png", apps_leak.s21_zugangsdialog),
     (4, "C1_Dashboard_Umsatz.png", kontrollen.c1_dashboard),
     (4, "C2_Artikelliste.png", kontrollen.c2_artikelliste),
     (4, "C4_SAP_Transaktion.png", kontrollen.c4_sap),

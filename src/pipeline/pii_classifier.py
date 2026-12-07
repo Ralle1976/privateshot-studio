@@ -26,6 +26,7 @@ import onnxruntime as ort
 
 from src.models.features import CLASS_LABELS
 from src.pipeline.key_rescue import detect_garbled_secret_word
+from src.pipeline.label_value import SECRET, values_behind_label
 from src.pipeline.layout_graph import MAX_TOKENS, build_layout_graph
 from src.pipeline.model_manifest import (
     ModelManifestError,
@@ -36,7 +37,7 @@ from src.pipeline.model_manifest import (
 from src.pipeline.name_heuristics import is_name_shape_word
 from src.pipeline.name_in_filename import detect_sub_token_name, split_parts, sub_token_pixel_range
 from src.pipeline.ocr_engine import OCRToken
-from src.pipeline.pii_patterns import is_date_shape
+from src.pipeline.pii_patterns import clean_word, fold_german, is_date_shape
 
 STRUCTURED_TYPES = {
     "EMAIL",
@@ -237,6 +238,7 @@ class GLiNERLayoutPIIClassifier:
 
         regions.extend(self._file_name_regions(tokens, consumed))
         regions.extend(self._key_rescue_regions(tokens, consumed))
+        regions.extend(self._label_value_regions(tokens, consumed))
         for position, region in enumerate(regions):
             region.region_id = position
         return regions
@@ -342,4 +344,52 @@ class GLiNERLayoutPIIClassifier:
                     token_ids=[index],
                 )
             )
+        return regions
+
+    def _label_value_regions(
+        self, tokens: List[OCRToken], consumed: set[int]
+    ) -> List[RedactionRegion]:
+        """A value behind the label that names it: a secret, and a login name.
+
+        The shipped engine redacts a value that carries no structure of its own
+        when a label in front of it names a secret ('Passwort: geheim123',
+        'password=hunter2', 'Authorization: Bearer eyJ...'), and asks the user
+        about a login name behind its label ('Benutzername: mmuster71'). The
+        reference had no such rule, so every gate that judges through Python
+        saw a class of secrets the product removes as nothing at all.
+
+        The rule and its word lists are the native engine's
+        (`src/pipeline/label_value.py`).
+        """
+        regions: List[RedactionRegion] = []
+        low = [fold_german(clean_word(token.text)) for token in tokens]
+        for value, _label, kind in values_behind_label(
+            tokens, low, lambda index: index in consumed
+        ):
+            token = tokens[value]
+            if kind == SECRET:
+                data_type, action, confidence = "API_KEY_SECRET", "REDACT", 0.90
+                reason = (
+                    "Geheimwert hinter einer Geheimnis-Beschriftung "
+                    "(der Wert traegt keine eigene Struktur)"
+                )
+            else:
+                data_type, action, confidence = "AMBIGUOUS_NAME", "REVIEW", 0.60
+                reason = "Anmeldename hinter einer Anmelde-Beschriftung (Pruefung)"
+            regions.append(
+                RedactionRegion(
+                    region_id=-1,
+                    x=token.x,
+                    y=token.y,
+                    w=max(1, token.w),
+                    h=max(1, token.h),
+                    text=token.text,
+                    data_type=data_type,
+                    confidence=confidence,
+                    action=action,
+                    reason=reason,
+                    token_ids=[value],
+                )
+            )
+            consumed.add(value)
         return regions

@@ -291,6 +291,16 @@ an denselben Szenen gegen die Basis gemessen (letzte Zeile).
    bis 48 px hoch, Block-, Wort- und Zeichenlaeufe) mit einem
    Glyphen-Klassifikator; das Bild wird nicht skaliert. Die Ursache ist nicht
    gemessen. Erst danach die 30 `void` als echte Kontrollen werten.
+
+   > **Korrektur aus Wave 7 (`docs/wave-7-privateshot-studio.md`):** die
+   > Ursache war gemessen und sie ist nicht die Aufloesung. `benchmarks/second_ocr.py`
+   > rief das Front-End mit `max_chars = 8` - acht Glyphen fuer das **ganze
+   > Bild**, nicht fuer ein Wort. Die `1920-px`-Hypothese ist widerlegt: mit dem
+   > Budget der ausgelieferten Engine (`4500`) liest das Front-End dieselbe
+   > Szene bei `900`, `1200` und `1920` px **identisch** (47 Zeichen,
+   > `benchmarks/second_ocr_coverage_suite.py`). Die Detektor-Achse war vom
+   > Cap nie betroffen (sie nutzte das Default-Budget) - ihr `UNVOLLSTAENDIG`
+   > kommt aus dem Erkennungslimit des Front-Ends, nicht aus dem Budget.
 2. **Kein Korpus fuer "Geheimwert hinter Label".** Weder das Leak-Gate noch die
    30 Muster haben eine Zeile wie `Passwort: geheim123`. Fuer `a95b355` ist die
    Trefferquote deshalb nur synthetisch belegt. Szenen nachziehen: getrennt,

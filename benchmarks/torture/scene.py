@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import os
 import re
+from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
@@ -12,10 +13,65 @@ FONTS = {
     "segoe": (os.path.join(os.environ.get("WINDIR", ""), "Fonts", "segoeui.ttf"), os.path.join(os.environ.get("WINDIR", ""), "Fonts", "segoeuib.ttf")),
     "tahoma": (os.path.join(os.environ.get("WINDIR", ""), "Fonts", "tahoma.ttf"), os.path.join(os.environ.get("WINDIR", ""), "Fonts", "tahomabd.ttf")),
     "arial": (os.path.join(os.environ.get("WINDIR", ""), "Fonts", "arial.ttf"), os.path.join(os.environ.get("WINDIR", ""), "Fonts", "arialbd.ttf")),
-    "calibri": (os.path.join(os.environ.get("WINDIR", ""), "Fonts", "calibri.ttf"), os.path.join(os.environ.get("WINDIR", ""), "Fonts", "calibrib.ttf")),
+    "calibri": (os.path.join(os.environ.get("WINDIR", ""), "Fonts", "calibrib.ttf"), os.path.join(os.environ.get("WINDIR", ""), "Fonts", "calibrib.ttf")),
     "consolas": (os.path.join(os.environ.get("WINDIR", ""), "Fonts", "consola.ttf"), os.path.join(os.environ.get("WINDIR", ""), "Fonts", "consolab.ttf")),
     "verdana": (os.path.join(os.environ.get("WINDIR", ""), "Fonts", "verdana.ttf"), os.path.join(os.environ.get("WINDIR", ""), "Fonts", "verdanab.ttf")),
 }
+
+
+def _font_fallbacks() -> dict[str, tuple[str, str]]:
+    """The Windows fonts, or metric-similar open stand-ins off Windows.
+
+    Without this the torture suite only exists on Windows: every other machine
+    died with `OSError: cannot open resource` on the first scene, and the
+    three gate tests that read these scenes failed with it. The corpus already
+    solved the same problem (`benchmarks/testkorpus/gdi.py`); the stand-ins are
+    the same ones, in the same order.
+    """
+    if os.name == "nt":
+        return FONTS
+    ordnung = [
+        Path(os.environ.get("WINDIR", "")) / "Fonts",
+        Path("/usr/share/fonts/truetype/dejavu"),
+        Path("/usr/share/fonts/truetype/liberation"),
+        Path("/usr/share/fonts/truetype/crosextra"),
+        Path("/usr/share/fonts"),
+    ]
+    # Windows family -> the files that may stand in for it, regular and bold.
+    dateien = {
+        "segoe": (["segoeui.ttf", "DejaVuSans.ttf", "LiberationSans-Regular.ttf"],
+                  ["segoeuib.ttf", "DejaVuSans-Bold.ttf", "LiberationSans-Bold.ttf"]),
+        "tahoma": (["tahoma.ttf", "DejaVuSans.ttf", "LiberationSans-Regular.ttf"],
+                   ["tahomabd.ttf", "DejaVuSans-Bold.ttf", "LiberationSans-Bold.ttf"]),
+        "arial": (["arial.ttf", "LiberationSans-Regular.ttf", "DejaVuSans.ttf"],
+                  ["arialbd.ttf", "LiberationSans-Bold.ttf", "DejaVuSans-Bold.ttf"]),
+        "calibri": (["calibri.ttf", "Carlito-Regular.ttf", "DejaVuSans.ttf", "LiberationSans-Regular.ttf"],
+                    ["calibrib.ttf", "Carlito-Bold.ttf", "DejaVuSans-Bold.ttf", "LiberationSans-Bold.ttf"]),
+        "consolas": (["consola.ttf", "LiberationMono-Regular.ttf", "DejaVuSansMono.ttf"],
+                     ["consolab.ttf", "LiberationMono-Bold.ttf", "DejaVuSansMono-Bold.ttf"]),
+        "verdana": (["verdana.ttf", "DejaVuSans.ttf", "LiberationSans-Regular.ttf"],
+                    ["verdanab.ttf", "DejaVuSans-Bold.ttf", "LiberationSans-Bold.ttf"]),
+    }
+
+    def _suche(kandidaten: list[str]) -> str:
+        for name in kandidaten:
+            for ordner in ordnung:
+                pfad = ordner / name
+                if pfad.is_file():
+                    return str(pfad)
+        raise RuntimeError(
+            f"Keine Schriftdatei für {kandidaten[0]} gefunden - "
+            "Paket fonts-dejavu-core installieren oder auf Windows ausführen."
+        )
+
+    return {
+        familie: (_suche(dateien[familie][0]), _suche(dateien[familie][1]))
+        for familie in dateien
+    }
+
+
+FONTS = _font_fallbacks()
+
 
 
 class TortureScene:

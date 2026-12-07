@@ -14,6 +14,7 @@ from .daten import (
     ADRESSE,
     ANJA,
     ANNA,
+    API_WERT,
     BIRTE,
     CLAUDIA,
     DUNKEL,
@@ -26,9 +27,11 @@ from .daten import (
     KARTEN,
     KATHARINA,
     KENAN,
+    KENNWORT,
     LINIE,
     MAX,
     NAME,
+    PASSWORT,
     PETRA,
     SCHLUESSEL,
     SCHLUESSEL_TYP,
@@ -36,6 +39,8 @@ from .daten import (
     SEGOE14,
     SEGOE14B,
     SEGOE16B,
+    SEGOE18,
+    SEGOE18B,
     STEUER_ID,
     TELEFON,
     TOMASZ,
@@ -306,6 +311,44 @@ def s20_dokument_viewer(erw: Erwartungen, ordner: Path, datei: str) -> None:
                 erw.add(datei, eintrag[0], eintrag[1])
             yy += 30
         y = yy + 34
+    speichern(b, ordner / datei)
+
+
+def s21_zugangsdialog(erw: Erwartungen, ordner: Path, datei: str) -> None:
+    """Configuration panel with a secret behind its label and interface lines.
+
+    The values carry no structure of their own: only the label says what they are
+    ('Passwort: Sommer2024'). The lines behind a label that talk *about* the secret
+    ('Passwort: vergessen?', 'Token: abgelaufen') must stay readable - a redaction
+    there is a wrong redaction.
+
+    The value stands directly behind its label, the shape the rule covers: a
+    configuration file and a printout put them next to each other, a form field
+    does not.
+    """
+    b = Blatt(1100, 620)
+    fenster(b, "MusterKasse - Zugangsdaten", 1100)
+    b.text(60, 96, "Konfiguration", SEGOE16B)
+    zeilen = [
+        ("Passwort:", PASSWORT),
+        ("Kennwort:", KENNWORT),
+        ("password=", API_WERT),
+    ]
+    y = 132
+    for label, wert in zeilen:
+        b.text(60, y, label, SEGOE18, farbe=GRAU)
+        b.text(60 + text_breite(label + " ", SEGOE18), y, wert, SEGOE18B)
+        erw.add(datei, SCHLUESSEL_TYP, wert,
+                "Der Wert traegt keine eigene Struktur - nur die Beschriftung")
+        y += 48
+    b.text(60, y + 12, "Hinweise", SEGOE16B)
+    hinweise = ["Passwort: vergessen?", "Passwort: eingeben", "Passwort: 6-stellig"]
+    for nummer, hinweis in enumerate(hinweise):
+        b.text(60, y + 46 + 34 * nummer, hinweis, SEGOE18, farbe=GRAU)
+        erw.add_bleibt_lesbar(
+            datei, hinweis.split(": ", 1)[1],
+            "Ein Interface-Wort hinter einer Beschriftung ist kein Wert",
+        )
     speichern(b, ordner / datei)
 
 

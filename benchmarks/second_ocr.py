@@ -41,7 +41,16 @@ def normalize(text: str) -> str:
 
 
 class SecondOcr:
-    """Reads PNGs with the ONNX front-end and reports which names it can still see."""
+    """Reads PNGs with the ONNX front-end and reports which names it can still see.
+
+    The glyph budget is the engine's own (`run_on_buffer` defaults to the same
+    4500 glyphs the shipped ONNX fallback uses). It used to be 8 - and 8 was
+    the number of glyphs of the *whole image* this front-end read, so it
+    stopped after the first few characters of the top-left corner. Every
+    re-read came back empty, the leak gate called 30 of its 31 scenes `void`,
+    and the number looked like a property of the scenes instead of a property
+    of the budget.
+    """
 
     def __init__(self, models_dir: Path, intra_op_threads: int = 8):
         self.engine = Stage1LayoutOCREngine(Path(models_dir), intra_op_threads=intra_op_threads)
@@ -49,7 +58,7 @@ class SecondOcr:
     def words(self, png: Path) -> list[str]:
         image = Image.open(png).convert("RGBA")
         buffer = SecurePixelBuffer.from_rgba_array(np.asarray(image))
-        return [t.text for t in self.engine.run_on_buffer(buffer, 8)]
+        return [t.text for t in self.engine.run_on_buffer(buffer)]
 
     def readable_names(self, png: Path, expected: set[str]) -> set[str]:
         """The expected names this front-end can actually read in the given image."""

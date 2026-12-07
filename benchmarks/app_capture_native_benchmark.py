@@ -72,6 +72,7 @@ SZENEN = {
     "S18_Cloud_Freigabe_Dialog.png": apps_leak.s18_cloud_share,
     "S19_Messenger_Zitat.png": apps_leak.s19_messenger_zitat,
     "S20_Dokument_Ansicht_Kommentare.png": apps_leak.s20_dokument_viewer,
+    "S21_Zugangsdialog.png": apps_leak.s21_zugangsdialog,
 }
 KONTROLLE = "C6_Kreditrechner.png"
 

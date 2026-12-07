@@ -38,6 +38,12 @@ if os.name == "nt":
     CLEARTYPE = 5  # CLEARTYPE_QUALITY
     DURCHSICHTIG = 1  # TRANSPARENT
 
+    # True when the corpus is drawn by Windows itself. Off Windows the stand-in
+    # fonts render some names differently well enough that the front-end reads
+    # them differently - a gate verdict that depends on that reading is then a
+    # Windows measurement, and the tests say so instead of failing.
+    WINDOWS_RENDERING = True
+
     class _Kopf(ctypes.Structure):
         _fields_ = [("biSize", wintypes.DWORD), ("biWidth", wintypes.LONG), ("biHeight", wintypes.LONG), ("biPlanes", wintypes.WORD),
                     ("biBitCount", wintypes.WORD), ("biCompression", wintypes.DWORD), ("biSizeImage", wintypes.DWORD),
@@ -101,6 +107,8 @@ if os.name == "nt":
 
 else:  # non-Windows: PIL TrueType stand-ins so the corpus structure stays reviewable and renderable everywhere
     from PIL import ImageDraw, ImageFont
+
+    WINDOWS_RENDERING = False
 
     _FONT_ORDNUNG = [
         Path(os.environ.get("WINDIR", "")) / "Fonts",

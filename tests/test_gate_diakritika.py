@@ -37,6 +37,7 @@ from app_capture_leak_suite import SZENEN, pruefe_szene
 from app_capture_native_benchmark import norm as native_norm
 
 from benchmarks.testkorpus.daten import Erwartungen
+from benchmarks.testkorpus.gdi import WINDOWS_RENDERING
 from src.pipeline.ocr_engine import Stage1LayoutOCREngine
 from src.pipeline.text_compare import (
     traeger_der_woerter,
@@ -159,6 +160,14 @@ def _befund(befunde: list[dict], text: str) -> dict:
     raise AssertionError(f"Item {text!r} fehlt in {befunde}")
 
 
+@pytest.mark.skipif(
+    not WINDOWS_RENDERING,
+    reason=(
+        "Die Szene wird ausserhalb von Windows mit Ersatzschriften gezeichnet: "
+        "der Front-End liest den Nachnamen dann so weit, dass das Tor 'unlesbar' "
+        "meldet - die ehrliche Antwort, aber keine Windows-Messung."
+    ),
+)
 def test_diakritika_name_wird_als_entfernt_belegt(engine, tmp_path: Path):
     """The diacritic name is proven removed - the gate sees the surname now."""
     erw, png = _szene(tmp_path)
@@ -169,6 +178,14 @@ def test_diakritika_name_wird_als_entfernt_belegt(engine, tmp_path: Path):
     assert not befund.get("nicht_gelesen"), befund
 
 
+@pytest.mark.skipif(
+    not WINDOWS_RENDERING,
+    reason=(
+        "Die Mutationsbohrung setzt die Region auf den Vornamen - das setzt den "
+        "Nachnamen im Bild voraus, den der Front-End ausserhalb von Windows "
+        "nicht liest."
+    ),
+)
 def test_mutation_drill_diakritika_name_schlaegt_feh(engine, tmp_path: Path):
     """The drill: the region covers the first name only - the gate must fail.
 

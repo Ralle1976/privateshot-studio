@@ -53,6 +53,7 @@ def schrift(name: str, groesse: int) -> Schrift:
 SEGOE11, SEGOE12, SEGOE14, SEGOE14B, SEGOE16B = (schrift("segoeui.ttf", 11), schrift("segoeui.ttf", 12), schrift("segoeui.ttf", 14),
                                                schrift("segoeuib.ttf", 14), schrift("segoeuib.ttf", 16))
 SEGOE22B = schrift("segoeuib.ttf", 22)
+SEGOE18, SEGOE18B = schrift("segoeui.ttf", 18), schrift("segoeuib.ttf", 18)
 CALIBRI15, CALIBRI15B, CALIBRI18B = schrift("calibri.ttf", 15), schrift("calibrib.ttf", 15), schrift("calibrib.ttf", 18)
 ARIAL14, ARIAL14B, ARIAL16B = schrift("arial.ttf", 14), schrift("arialbd.ttf", 14), schrift("arialbd.ttf", 16)
 MONO12 = schrift("consola.ttf", 12)
@@ -135,6 +136,13 @@ FIRMEN = ["Musterwerke GmbH", "Beispielhandel AG", "Musterlogistik GmbH & Co. KG
 SCHLUESSEL = beispiel_schluessel(random.Random(20261125))
 LERNNAMEN = ["Rafael Vogel", "Lena Winkler", "Jonas Sommer", "Marie Voss", "Tim Brandt", "Nina Hartmann", "Oskar Winter", "Ida Rosenkranz"]
 DURCHWAHL_HINWEIS = "Kurzwahl hinter dem Wort Durchwahl: darf gelb bleiben"
+
+# Values behind a label that names a secret. They carry no structure of their own:
+# only the label says what they are, so only a rule that reads the label finds them.
+# Invented, like every other value in the corpus.
+PASSWORT = "Sommer24"
+KENNWORT = "geheim123"
+API_WERT = "xK9#mQ2"
 
 
 class Erwartungen:
