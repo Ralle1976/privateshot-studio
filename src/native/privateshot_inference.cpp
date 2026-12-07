@@ -29,6 +29,7 @@
 #include "ip_detect.h"
 #include "key_rescue.h"
 #include "credential_label.h"
+#include "card_glue.h"
 #include "name_in_filename.h"
 #include "redaction_ops.h"
 #include "resource.h"
@@ -5155,24 +5156,18 @@ std::vector<PS_Region> InferenceEngine::ClassifyTokensInternal(
             const std::string& z = clean_words[i];
             return !z.empty() && z.size() <= 6 && z.find_first_not_of("0123456789") == std::string::npos;
         };
+        // Digits and printed groups of a word that is only digits and hyphens
+        // ('4012-8888-8888-1881'); the logic is self-tested in card_glue.cpp.
         auto extrahiere_kartenziffern = [&](int i, std::string& out_digs, std::vector<int>& out_grps) -> bool {
-            out_digs.clear();
-            out_grps.clear();
-            const std::string& z = clean_words[i];
-            if (z.empty() || z.size() > 24) return false;
-            int cur_grp = 0;
-            for (unsigned char c : z) {
-                if (std::isdigit(c)) {
-                    out_digs.push_back(static_cast<char>(c));
-                    ++cur_grp;
-                } else if (c == '-') {
-                    if (cur_grp > 0) { out_grps.push_back(cur_grp); cur_grp = 0; }
-                } else {
-                    return false;
-                }
-            }
-            if (cur_grp > 0) out_grps.push_back(cur_grp);
-            return !out_digs.empty();
+            return privateshot::ParseDigitRun(clean_words[i], out_digs, out_grps);
+        };
+        // The recogniser glues the first group onto the label when the gap is tight
+        // ('Kartennummer:5555 4444 3333 1111'): the run then starts behind the
+        // label, inside the word.
+        auto klebt_an_label = [&](int i, std::string& out_digs, std::vector<int>& out_grps) -> bool {
+            std::string label, lauf;
+            if (!privateshot::SplitGluedDigitRun(clean_words[i], label, lauf)) return false;
+            return privateshot::ParseDigitRun(lauf, out_digs, out_grps);
         };
         auto ist_steuer_label = [&](int i) {
             return low_words[i].find("steuer") != std::string::npos || low_words[i].find("idnr") != std::string::npos ||
@@ -5221,14 +5216,21 @@ std::vector<PS_Region> InferenceEngine::ClassifyTokensInternal(
                     }
                 }
 
-                // Hyphenated or multi-group credit card numbers ('4012-8888-8888-1881', '4012 - 8888 - 8888 - 1881', '3782 822463 10005')
+                // Hyphenated or multi-group credit card numbers ('4012-8888-8888-1881', '4012 - 8888 - 8888 - 1881', '3782 822463 10005'),
+                // also a first group glued onto the label ('Kartennummer:5555 4444 3333 1111').
+                // The checksum is judged over the whole run first. A run of sixteen digits is then
+                // judged by SHAPE as well: the recogniser splits a group ('1119' as '111 1') and
+                // merges two ('55554444'), so the printed groups are walked, not counted as four
+                // words of four digits. A stray digit behind the card (a border read as '1') must
+                // not hide it: the shape is judged over the words up to the one that completes the
+                // sixteenth digit, and only those words become the region.
                 {
                     std::string d0;
                     std::vector<int> g0;
-                    if (extrahiere_kartenziffern(i, d0, g0)) {
+                    if (extrahiere_kartenziffern(i, d0, g0) || klebt_an_label(i, d0, g0)) {
                         std::vector<int> klauf = { i };
+                        std::vector<std::vector<int>> grps = { g0 };   // per word of the run; empty for a lone hyphen
                         std::string kz = d0;
-                        std::vector<int> kgrps = g0;
                         for (size_t q = p + 1; q < idxs.size() && kz.size() < 19; ++q) {
                             int j = idxs[q];
                             int luecke = tokens[j].x - tokens[klauf.back()].x2();
@@ -5236,6 +5238,7 @@ std::vector<PS_Region> InferenceEngine::ClassifyTokensInternal(
                                 tokens[j].block_id != tokens[i].block_id || luecke > std::max(24, 3 * tokens[i].h)) break;
                             if (clean_words[j] == "-" && q + 1 < idxs.size()) {
                                 klauf.push_back(j);
+                                grps.emplace_back();
                                 continue;
                             }
                             std::string dj;
@@ -5243,20 +5246,35 @@ std::vector<PS_Region> InferenceEngine::ClassifyTokensInternal(
                             if (!extrahiere_kartenziffern(j, dj, gj)) break;
                             klauf.push_back(j);
                             kz += dj;
-                            kgrps.insert(kgrps.end(), gj.begin(), gj.end());
+                            grps.push_back(gj);
                         }
-                        while (!klauf.empty() && clean_words[klauf.back()] == "-") klauf.pop_back();
-                        bool vierer = (kgrps.size() == 4 && kgrps[0] == 4 && kgrps[1] == 4 && kgrps[2] == 4 && kgrps[3] == 4);
-                        if (vierer && kz.size() == 16 && !Ean13Ok(kz)) {
-                            if (LuhnOk(kz)) {
-                                erzwingen(klauf, "CREDIT_CARD", "Kartennummer (Pr\u00FCfziffer passt)");
-                            } else {
-                                erzwingen(klauf, "CREDIT_CARD", "Kartennummer in vier Gruppen, Pr\u00FCfziffer passt nicht (bitte pr\u00FCfen)", "REVIEW");
-                            }
-                            continue;
+                        while (!klauf.empty() && clean_words[klauf.back()] == "-") {
+                            klauf.pop_back();
+                            grps.pop_back();
                         }
                         if (kz.size() >= 13 && kz.size() <= 19 && kz[0] != '0' && !Ean13Ok(kz) && LuhnOk(kz)) {
                             erzwingen(klauf, "CREDIT_CARD", "Kartennummer (Pr\u00FCfziffer passt)");
+                            continue;
+                        }
+                        std::vector<int> form_lauf;
+                        std::vector<int> form_grps;
+                        int gesehen = 0;
+                        for (size_t t = 0; t < klauf.size() && gesehen < 16; ++t) {
+                            if (grps[t].empty()) continue;
+                            form_lauf.push_back(klauf[t]);
+                            for (int g : grps[t]) {
+                                form_grps.push_back(g);
+                                gesehen += g;
+                            }
+                        }
+                        const std::string kz16 = kz.substr(0, 16);
+                        if (gesehen == 16 && privateshot::IsCardShape(kz16, form_grps)) {
+                            if (LuhnOk(kz16)) {
+                                erzwingen(form_lauf, "CREDIT_CARD", "Kartennummer (Pr\u00FCfziffer passt)");
+                            } else {
+                                erzwingen(form_lauf, "CREDIT_CARD",
+                                          "Kartennummer in vier Gruppen, Pr\u00FCfziffer passt nicht (bitte pr\u00FCfen)", "REVIEW");
+                            }
                             continue;
                         }
                     }
@@ -5296,18 +5314,6 @@ std::vector<PS_Region> InferenceEngine::ClassifyTokensInternal(
                     // one unread digit must not leak a tax number: behind its label it is redacted without a valid check digit
                     if (gruppiert && beschriftet) {
                         erzwingen(lauf, "SSN_TAX_ID", "Steuernummer hinter Beschriftung");
-                        continue;
-                    }
-                }
-                if (ziffern.size() == 16 && lauf.size() == 4) {
-                    bool vierer = true;
-                    for (int tid : lauf) if (clean_words[tid].size() != 4) vierer = false;
-                    if (vierer && !Ean13Ok(ziffern)) {
-                        if (LuhnOk(ziffern)) {
-                            erzwingen(lauf, "CREDIT_CARD", "Kartennummer (Pr\u00FCfziffer passt)");
-                        } else {
-                            erzwingen(lauf, "CREDIT_CARD", "Kartennummer in vier Gruppen, Pr\u00FCfziffer passt nicht (bitte pr\u00FCfen)", "REVIEW");
-                        }
                         continue;
                     }
                 }

@@ -123,6 +123,40 @@ def test_glued_non_4x4_run_without_luhn_stays_untouched():
     assert meta[0]["forced_type"] != "CREDIT_CARD"
 
 
+def test_colon_glued_first_group_is_recovered():
+    """Measured on the shipped OCR front-end: 'Kartennummer:' one pixel ahead of the
+    card reads as ONE word 'Kartennummer:5555'. The glue rule demanded eight glued
+    digits, so it produced nothing and the whole card stayed readable. One glued
+    group is enough - the card verdict over the whole run decides, not the count.
+    """
+    meta = _meta(["Kartennummer:5555", KARTE[4:8], KARTE[8:12], KARTE[12:16]])
+    assert meta[0]["forced_type"] == "CREDIT_CARD"
+    assert meta[0]["span_tokens"] == [0, 1, 2, 3]
+
+
+def test_glued_card_with_a_split_group_is_still_a_card():
+    """The recogniser splits a group ('1112' as '111 1' or as four single digits).
+
+    Measured on both front-ends. The block is then no longer "four groups of four",
+    so only the checksum decided and one garbled digit left the card in the clear.
+    The groups must merely add up to four blocks of four.
+    """
+    nummer = _verdreht(KARTE)
+    assert not pipeline_luhn_ok(nummer)
+    gruppe = nummer[12:16]
+    for letzte in (list(gruppe), [gruppe[:3], gruppe[3:]], [gruppe[:2], *gruppe[2:]]):
+        meta = _meta(["Kartennummer:5555", nummer[4:8], nummer[8:12], *letzte])
+        assert meta[0]["forced_type"] == "CREDIT_CARD", letzte
+        assert meta[0]["span_tokens"] == list(range(3 + len(letzte))), letzte
+
+
+def test_four_glued_digits_without_a_card_run_are_untouched():
+    # A four-digit amount behind its label is not the start of a card.
+    for woerter in (["Rechnung:1234", "bezahlt"], ["Telefon:0176", "55554444"]):
+        meta = _meta(woerter)
+        assert meta[0]["forced_type"] != "CREDIT_CARD", woerter
+
+
 def test_glued_ean13_article_number_is_not_a_card():
     """An article number behind its label is not a card, checksum or not."""
     nummer = korpus_ean13("400638133393")

@@ -312,7 +312,7 @@ def ean13_ok(ziffern: str) -> bool:
     return (10 - summe % 10) % 10 == int(ziffern[12])
 
 
-def klebte_ziffern(text: str) -> Optional[Tuple[str, str]]:
+def klebte_ziffern(text: str, min_digits: int = 8) -> Optional[Tuple[str, str]]:
     """Split a word the recogniser glued onto a digit run: ('Guthabenkar1e', '55554444').
 
     The label must carry at least three letters - a pure number is a number, not a
@@ -320,13 +320,17 @@ def klebte_ziffern(text: str) -> Optional[Tuple[str, str]]:
     so the label part may contain digits itself. Hyphens inside the run belong to it:
     a card printed as '5555-4444' behind its label is the same glue, and the shipped
     engine accepts the hyphen between card groups as well.
+
+    A single card group glued to its label is four digits ('Kartennummer:5555' one
+    pixel ahead of the card, measured on Windows.Media.Ocr); the card rule lowers
+    `min_digits` for that case, because its verdict over the whole run decides.
     """
     ziffern = ""
     rest = text
     while rest and (rest[-1].isdigit() or rest[-1] == "-"):
         ziffern = rest[-1] + ziffern
         rest = rest[:-1]
-    if len(ziffern.replace("-", "")) < 8 or len(rest) < 3:
+    if len(ziffern.replace("-", "")) < min_digits or len(rest) < 3:
         return None
     if sum(1 for ch in rest if ch.isalpha()) < 3:
         return None

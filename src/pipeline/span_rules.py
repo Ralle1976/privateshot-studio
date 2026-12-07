@@ -56,6 +56,30 @@ FORCED_FEATURES: Dict[int, str] = {
 }
 
 
+def _vierer_bloecke(gruppen: List[int]) -> bool:
+    """Do the printed groups add up to blocks of four?
+
+    The recogniser splits a group ('1112' as '111 1' or as four single digits) and
+    merges two ('5555 4444' as '55554444'), both measured on the shipped front-ends.
+    The group sizes are therefore only walked greedily: a group that is a multiple
+    of four fills whole blocks, smaller ones have to sum to exactly four.
+    """
+    offen = 0
+    for g in gruppen:
+        if g <= 0:
+            return False
+        if g % 4 == 0:
+            if offen:
+                return False
+            continue
+        offen += g
+        if offen > 4:
+            return False
+        if offen == 4:
+            offen = 0
+    return offen == 0
+
+
 def _ist_kartenblock(ziffern: str, gruppen: List[int]) -> bool:
     """The shipped engine's card contract, mirrored (privateshot_inference.cpp).
 
@@ -72,7 +96,7 @@ def _ist_kartenblock(ziffern: str, gruppen: List[int]) -> bool:
     """
     if not ziffern.isdigit():
         return False
-    if len(ziffern) == 16 and gruppen and all(g % 4 == 0 for g in gruppen):
+    if len(ziffern) == 16 and gruppen and _vierer_bloecke(gruppen):
         return True
     if 13 <= len(ziffern) <= 19 and ziffern[0] != "0" and not ean13_ok(ziffern):
         return luhn_ok(ziffern)
@@ -220,7 +244,10 @@ def claim_high_confidence_spans(ctx, enable_ip_address: bool = False) -> set[int
         for pos, i in enumerate(idxs):
             if i in reserved:
                 continue
-            kleb = klebte_ziffern(clean[i])
+            # One glued group is enough: the recogniser also glues only the first
+            # group ('Kartennummer:5555 4444 3333 1111'), and the verdict below
+            # runs over the digits of the whole run.
+            kleb = klebte_ziffern(clean[i], min_digits=4)
             if kleb is None:
                 continue
             span = [i]
