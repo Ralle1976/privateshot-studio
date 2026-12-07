@@ -115,3 +115,132 @@ cp1252` laeuft ohne Fehler durch.
   Diakritika-Stabilitaet des ONNX-Frontends (der native Lauf liest sie).
 - Owner-Schritte zum v3.1.0-Tag stehen unverändert in
   `docs/RELEASE-CHECKLIST.md`; diese Welle beruehrt sie nicht.
+
+---
+
+# Wave 4 (zweiter Teil) - PR-Readiness & Uebergabe
+
+Job: `job-mxcge14x-5fbb6c` ([Wave 4: PR-Readiness & Wave-Handover]) | Branch:
+`fleet/job-mxcge14x-5fbb6c` | Commit: `66339ff` | Merge-Ziel: `main`
+(kein Auto-Merge, kein Auto-Publish, kein Tag — das sind Owner-Schritte
+gemaess `docs/RELEASE-CHECKLIST.md`).
+
+## Ergebnis: ein Name im Dateinamen wird geschwaerzt
+
+`Bewerbung_Anna-Lena_Fuchs.pdf` ist fuer die OCR **ein Wort**; die Region
+arbeitet auf ganzen Woertern. Der Name blieb damit lesbar — laut Roadmap
+"Next (v3.1.x)" das **einzige** personenbezogene Datum, das das Release im
+Klartext laesst. Gemessen im nativen Diagnose-Lauf von `S18`: das OCR liefert
+**ein** Token (206x13 px) fuer den ganzen Dateinamen, die Engine lieferte
+dafuer keine Region.
+
+Neu ist eine **Sub-Token-Region** in zwei unabhaengigen Teilen:
+
+- **Die Regel** (`DetectFileNameName`, nativ + Referenz): das Wort wird an `_`
+  getrennt, die Dateiendung abgeschnitten, jeder Teil mit den **eigenen**
+  Namensformen der Engine geprueft (`IsNameShapeWord`). Zwei aufeinanderfolgende
+  namensfoermige Teile ergeben einen Namen. Die Dokumentwoerter sind bereits
+  ausgeschlossen ("Bewerbung"/"Kundenliste" ueber die abstrakten Endungen `ung`
+  und `liste`, "Vertrieb" ueber die UI-Stoppwortliste) — ein Dateiname **ohne**
+  Name erzeugt keine Region.
+- **Die Geometrie** (`FindSeparatorBars`): die Engine hat keine Font-Metriken,
+  also kommt die Position aus den **Pixeln**. Ein Unterstrich ist ein
+  waagerechter Balken unter der Grundlinie; ein Balken ist nur ein Trenner,
+  wenn die Spalten **darueber** tuschefrei sind — so wird der Abstrich eines
+  "g" oder "p" nicht zum Trenner.
+
+### Gemessen, nicht behauptet
+
+| Groesse | Wert | Quelle |
+|---|---|---|
+| Sub-Token-Region `Anna-Lena_Fuchs` | x=815 | nativer ClearType-Lauf (`S18`) |
+| Erwartete Position (GDI-Praefixbreite) | x=815 | dieselbe Text-Engine, die das Blatt zeichnet |
+| Sub-Token-Region `Anja_Schroeder` | x=817 | nativer ClearType-Lauf (`S18`) |
+| Erwartete Position | x=817 | GDI-Messung |
+| `S18` im nativen Gate | **PASS**, 10 Regionen, 0 Fehlalarme | `app_capture_native_benchmark.py` |
+| Kontrollszene `C6` | **PASS**, 0 Regionen | dasselbe Gate |
+
+Die beiden Grenzen sind damit **pixelgenau**, nicht geschaetzt.
+
+### Der Dateiname bleibt lesbar
+
+Eine Sub-Token-Region hat **keinen 4-px-Rand und kein Tinte-Wachstum**
+(`PS_Region.sub_token`). Beides wuerde ueber den Trenner in den Dateinamen
+hineinwachsen. Das Korpus prueft das als Fehlalarm-Kontrolle: der Praefix
+"Bewerbung_" muss lesbar bleiben.
+
+### Beide Seiten scheitern sicher
+
+Stimmen die Balken im Bild nicht mit den Unterstrichen im Text ueberein, ist
+die Position **nicht beweisbar** — dann schwärzt die Engine das **ganze Wort**.
+Zu viel schwärzen ist ein kosmetischer Verlust, ein lesbarer Name ist ein
+Datenleck.
+
+## Gates (ehrlich, auf diesem Branch verifiziert)
+
+- `python -m pytest tests/ -q`: **401 passed, 1 skipped** (der Skip ist das
+  optionale d1-2B-Modell).
+- `python -m ruff check .`: **All checks passed**.
+- `python -m mypy`: **Success, 28 Dateien**.
+- `python scripts/check_public_hygiene.py`: **0 findings** (Baum + volle Historie).
+- `python build_native.py`: Build gruen, **8/8 native Selbsttests** gruen
+  (inkl. des neuen `RunFileNameNameSelfTest()`).
+- `python benchmarks/app_capture_native_benchmark.py`: `S17`/`S18`/`S19`/`S20`
+  **PASS**, `C6` **PASS mit 0 Regionen**, `S16` **UNVOLLSTAENDIG** (der farbige
+  API-Token — das bekannte OCR-Limit, unveraendert).
+- `python benchmarks/app_capture_leak_suite.py`: **0 Lecks, 0 Fehlalarme**; die
+  beiden neuen Items liegen im dokumentierten UNLESBAR-Toleranzpfad, weil das
+  ONNX-Frontend die Dateinamen nicht lesen kann (es liest
+  `Baverbung/nna-Lena_Fuchs.pdf`) — die native Engine liest sie.
+
+### Eine Abweichung, die nicht diese Welle verursacht hat
+
+`scripts/release_readiness.py` meldet **NO-GO**, und zwar **allein** am
+Showcase-Vergleich ("Showcase matches the binary"). Das ist **maschinenabhaengig
+und vorbestehend**: derselbe Check schlaegt auf dem Vorgänger-Commit `efdd752`
+(ohne diese Aenderung) mit derselben Abweichung fehl — alle vier Showcase-PNGs
+driften, auch die beiden, die mit dem Detektor nichts zu tun haben
+(Color-Picker, Knowledge Hub). Die eingecheckten PNGs stammen vom
+**Release-Knoten**; dieser Knoten rasterisiert ClearType anders. Die
+Release-Notiz nennt das bereits: "If the UI did not change, the render came from
+another Windows build". Auf dem Release-Knoten ist der Vergleich byteweise
+identisch (4/4, Wave 4 Teil 1).
+
+## Konkrete Restluecken fuer Wave 5
+
+1. **Die Dateiendung hinter dem Namen wird mitgeschwaerzt.** Ohne Font-Metriken
+   laesst sich der Punkt vor `.pdf` nicht lokalisieren; die Region endet am
+   Wortende. Naechster Ansatz: eine GDI-Messung der Endung im *geschaetzten*
+   Font (Schriftgroesse per Breite des ganzen Wortes) plus **Ink-Wachstum nur
+   nach links**, oder ein eigener Trenner-Detektor fuer den Endungspunkt.
+   **Wichtig:** der Punkt liegt in derselben Zeile wie der Name, deshalb darf
+   das Wachstum dort **nicht** ueber den Punkt hinauslaufen.
+2. **Nur der Unterstrich traegt die Regel.** `Bewerbung-Anna-Lena-Fuchs.pdf`
+   (Trenner `-`) wird heute nicht erkannt: der Bindestrich liegt auf halber
+   Hoehe und ist damit nicht vom Buchstabenkreuzstab einer "e" zu trennen.
+   Naechster Ansatz: eine eigene Zeilen-Band-Analyse (Bindestrich vs. "e"-Querstrich)
+   oder eine Beschraenkung auf Dateinamen mit `_` als dokumentierter Regel.
+3. **Die Detektor-Achse der Python-Referenz kann die Regel nicht messen.** Das
+   ONNX-Frontend liest die Dateinamen nicht (`Baverbung/nna-Lena_Fuchs.pdf`),
+   also bleibt das Item im UNLESBAR-Toleranzpfad; der native Gate ist die
+   Messung. Fuer die Paritaet fehlt ein **Kunst-Szenario**, dessen Dateiname
+   das ONNX-Frontend sauber liest.
+4. **Der native Selbsttest deckt die Regel mit der echten Namensform ab, die
+   Geometrie aber nur mit einem synthetischen Bild.** Ein Corpus-Szenario mit
+   einem Dateinamen **ohne** Descender (z. B. `Kundenliste_Anna_Schroeder.csv`)
+   wuerde den Trennerpfad gegen das echte Rendering beweisen.
+5. **Die Detektor-Achse braucht die Box-Pruefung fuer `teil`-Items.** Sie nutzt
+   heute noch die Textsuche; die `teil`-Items der Python-Referenz werden
+   deshalb als UNLESBAR gefuehrt, nicht als ENTFERNT — der native Gate
+   prueft die Box bereits (`deckt_teil`).
+6. **Grosste Dateien im Repo (File-Size-Governance):**
+   `src/native/privateshot_inference.cpp` (~11.8k Zeilen),
+   `benchmarks/app_capture_native_benchmark.py` (~390),
+   `src/pipeline/pii_classifier.py` (~315), `src/pipeline/ocr_engine.py` (~353),
+   `benchmarks/testkorpus/apps_leak.py` (~330), `build_native.py` (~380).
+   Der naechste passende Anlass ist jeweils benannt.
+7. **Owner-Schritte zum v3.1.0-Tag bleiben unveraendert** in
+   `docs/RELEASE-CHECKLIST.md`: Merge, bauen und pruefen, den **gemergten**
+   Commit als `v3.1.0` taggen, veroeffentlichen und im Release-Text `v3.0.0`
+   als unsicher benennen (der Tag traegt die Export-Zweifelsfall-Gate, das
+   Tinte-Wachstum und die IP-Schutzebene nicht).
