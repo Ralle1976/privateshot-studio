@@ -213,6 +213,28 @@ def befunde(items: list[dict], tokens: list[dict], regionen: list[dict],
             box = [int(wert) for wert in teil]
             anker = str(eintrag.get("praefix_anker", ""))
             treffer = teil_tragende(tokens, text, box[0], box[1], anker)
+            if not treffer and anker:
+                # The front-end could not read the word AT ALL: Windows.Media.Ocr
+                # drops it when its glyphs defeat the binarisation (measured on the
+                # corpus scene S16 - the API key came back as one unreadable token).
+                # The anchor cannot serve as the positive control then, but the truth
+                # box can: it is measured with the font metrics of the drawing engine,
+                # and the destruction is proven over the surviving ink - engine
+                # independent, no OCR re-measurement. A word the engine never
+                # redacted leaves its ink standing and is a LECK, not a shrug.
+                gedeckt = any(ueberlappt(r, box) for r in redact)
+                zweifel = any(ueberlappt(r, box) for r in review)
+                rest = ueberlebende_ink(source, written,
+                                        {"x": box[0], "y": box[2],
+                                         "w": box[1] - box[0], "h": box[3] - box[2]})
+                if gedeckt and not rest:
+                    zustand = ENTFERNT
+                elif not gedeckt and zweifel and not rest:
+                    zustand = ZWEIFEL
+                else:
+                    zustand = LECK
+                ergebnis.append({"text": text, "zustand": zustand, "rest": rest})
+                continue
             if not treffer:
                 ergebnis.append({"text": text, "zustand": UNLESBAR})
                 continue

@@ -28,6 +28,7 @@
 
 #include "ip_detect.h"
 #include "key_rescue.h"
+#include "credential_label.h"
 #include "name_in_filename.h"
 #include "redaction_ops.h"
 #include "resource.h"
@@ -5191,6 +5192,34 @@ std::vector<PS_Region> InferenceEngine::ClassifyTokensInternal(
             for (size_t p = 0; p < idxs.size(); ++p) {
                 int i = idxs[p];
                 if (!meta[i].forced_type.empty() || span_assigned.count(i)) continue;
+
+                // A word the OCR could not read must not stay in the clear.
+                // Windows.Media.Ocr drops a whole word when its glyphs defeat the binarisation:
+                // measured on the corpus scene S16 the API key came back as ONE unreadable token
+                // and stayed readable in the redacted screenshot (the ClearType fringes of light
+                // text on a dark panel are what the binarisation trips over). When such a word
+                // stands directly behind a label that names a credential ("Artefakt-Schluessel:",
+                // "API Key:"), the label says what the word is and the picture proves that a word
+                // is there - so it is a secret and gets redacted.
+                if (IsInkToken(tokens[i]) && tokens[i].w >= std::max(40, med_h * 3)) {
+                    const int prev = (p > 0) ? idxs[p - 1] : -1;
+                    int lbl = -1;
+                    for (size_t q = p; q-- > 0;) {
+                        if (IsInkToken(tokens[idxs[q]])) continue;
+                        lbl = idxs[q];
+                        break;
+                    }
+                    const int luecke = (prev >= 0) ? (tokens[i].x - tokens[prev].x2()) : (1 << 30);
+                    // The label may overlap the word by a pixel or two (the OCR box
+                    // is an estimate), so a small negative gap is still the
+                    // "Label: value" shape.
+                    if (lbl >= 0 && luecke >= -med_h && luecke <= std::max(24, med_h * 2) &&
+                        privateshot::IsCredentialLabel(low_words[lbl])) {
+                        erzwingen({ i }, "API_KEY_SECRET",
+                                  "Geheimwert hinter einer Geheimnis-Beschriftung (das Wort selbst konnte nicht gelesen werden)");
+                        continue;
+                    }
+                }
 
                 // Hyphenated or multi-group credit card numbers ('4012-8888-8888-1881', '4012 - 8888 - 8888 - 1881', '3782 822463 10005')
                 {

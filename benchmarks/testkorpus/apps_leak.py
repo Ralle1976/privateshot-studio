@@ -145,6 +145,14 @@ def s17_banking_portal(erw: Erwartungen, ordner: Path, datei: str) -> None:
             # tokens ('03.1' + '1.2026'), and a phone grammar must not claim that.
             erw.add_bleibt_lesbar(datei, zeile[0], "Buchungsdatum ist kein personenbezogenes Datum")
         y += 34
+    # The merchant rows are the second false-alarm probe of this scene: a company
+    # name, a city and a street name are no person names. Measured: the reference
+    # engine redacted 'Beispielhandel Musterstadt' and 'Tankstelle Ringallee' as a
+    # name pair - two black boxes over rows the user needs. The words are registered
+    # here so the false alarm becomes a GATE and not a remark.
+    for wort in ("Beispielhandel", "Musterstadt", "Ringallee"):
+        erw.add_bleibt_lesbar(datei, wort,
+                              "Firmen-, Orts- und Strassennamen in der Umsatzliste sind keine Personennamen")
     speichern(b, ordner / datei)
 
 

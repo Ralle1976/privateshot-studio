@@ -20,6 +20,8 @@ from src.pipeline.pii_patterns import (
     ip_address_kind,
     ip_candidate,
     join_spaced_iban,
+    klebte_ziffern,
+    luhn_ok,
     normalize_iban_chunk,
 )
 
@@ -179,6 +181,42 @@ def claim_high_confidence_spans(ctx, enable_ip_address: bool = False) -> set[int
                     continue
 
             pos += 1
+
+    # A card number the recogniser glued onto its label. Measured S17 defect: the
+    # front-end read 'Guthabenkarte 5555 4444 3333 1111' as ONE word
+    # ('Guthabenkar1e55554444') plus the two clean groups '3333' and '1111'. The 4x4
+    # rule needs four clean four-digit words, so it never fired - only the trailing
+    # eight digits were claimed (as a phone number) and the first eight stayed
+    # readable in the redacted screenshot. A glued label plus a 16-digit run with a
+    # valid Luhn check digit is a card; the checksum is the prose guard, so a number
+    # in a sentence stays untouched.
+    for lid in ctx.ordered_line_ids:
+        idxs = ctx.lines[lid]
+        for pos, i in enumerate(idxs):
+            if i in reserved:
+                continue
+            kleb = klebte_ziffern(clean[i])
+            if kleb is None:
+                continue
+            span = [i]
+            ziffern = kleb[1]
+            for j in idxs[pos + 1 :]:
+                if j in reserved or not clean[j].isdigit() or not 1 <= len(clean[j]) <= 6:
+                    break
+                if _gap(tokens, span[-1], j) > MAX_JOIN_GAP_PX:
+                    break
+                if len(ziffern) + len(clean[j]) > 19:
+                    break
+                span.append(j)
+                ziffern += clean[j]
+                if len(ziffern) >= 16:
+                    break
+            if len(ziffern) != 16 or not luhn_ok(ziffern):
+                continue
+            for k in span:
+                tok_feats[k, 12] = 1.0
+            _force(meta, span, "CREDIT_CARD", "Kartennummer an ihre Beschriftung geklebt (Pruefziffer passt)")
+            reserved.update(span)
 
     # Strong single-token features (email, IBAN, card, tax id, API secret).
     for i in range(len(tokens)):

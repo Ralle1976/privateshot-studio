@@ -120,6 +120,32 @@ def native_results(tmp_path_factory: pytest.TempPathFactory) -> tuple[dict[str, 
         ],
     )
     specs["form_2up"] = f"tok\t{form_tsv}"
+
+    # A word the OCR could not read at all (U+FFFD, the ink token). Measured on the
+    # corpus scene S16: Windows.Media.Ocr drops the whole API key word and returns
+    # ONE unreadable token - the key then stayed readable in the redacted picture.
+    # Behind a label that names a credential the word IS a secret, so it must be
+    # redacted; without such a label it must stay untouched (an unreadable line in
+    # an unsupported script is content the user wants).
+    cred_tsv = tmp / "credential_unreadable.tsv"
+    _make_custom_tsv(
+        cred_tsv,
+        [
+            (20, 40, 119, 13, 0, 0, "Artefakt-Schluessel:"),
+            (144, 40, 316, 13, 0, 0, "�"),
+        ],
+    )
+    specs["credential_unreadable"] = f"tok\t{cred_tsv}"
+
+    ohne_tsv = tmp / "unreadable_without_label.tsv"
+    _make_custom_tsv(
+        ohne_tsv,
+        [
+            (20, 40, 119, 13, 0, 0, "Artefakt-Nummer:"),
+            (144, 40, 316, 13, 0, 0, "�"),
+        ],
+    )
+    specs["unreadable_without_label"] = f"tok\t{ohne_tsv}"
     return _run_bench_batch(tmp, specs)
 
 
@@ -227,3 +253,22 @@ def test_learned_regex_bank_is_bounded_and_guards_long_tokens(tmp_path: Path) ->
     assert len(saved_rx) <= 256
     assert all(len(rx) <= 128 for rx in saved_rx)
     assert isinstance(results["cls"]["regions"], list)
+
+
+def test_unreadable_word_behind_a_credential_label_is_redacted(
+    native_results: tuple[dict[str, dict], str],
+) -> None:
+    """A word the OCR dropped must not stay in the clear when a label names it.
+
+    The S16 measurement: Windows.Media.Ocr returned ONE unreadable token for the
+    whole API key, so the key stayed readable in the redacted screenshot. Behind a
+    credential label the engine knows what the word is and must burn it.
+    """
+    results, _ = native_results
+    regs = results["credential_unreadable"]["regions"]
+    assert any(r["type"] == "API_KEY_SECRET" and r["action"] == "REDACT" for r in regs), regs
+
+    # Without the credential label the same unreadable word stays untouched: the
+    # engine may not blacken every word it could not read.
+    ohne = results["unreadable_without_label"]["regions"]
+    assert not any(r["type"] == "API_KEY_SECRET" for r in ohne), ohne
