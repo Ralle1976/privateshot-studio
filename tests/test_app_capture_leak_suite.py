@@ -126,7 +126,7 @@ def test_gate_marks_partially_read_scenes_as_partial(engine, tmp_path: Path, mon
 
 def test_gate_fails_without_burn(engine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(sys.modules["app_capture_leak_suite"], "brenn_regionen",
-                        lambda tokens, normen: [])
+                        lambda tokens, normen, typen=None: [])
     bericht = pruefe_szene("S16_IDE_Terminal_Build.png", SZENEN["S16_IDE_Terminal_Build.png"],
                            MODELS, tmp_path, engine, mbert=_PassZweiLeer())
     assert bericht["status"] == "FAIL"
@@ -142,6 +142,71 @@ def test_readback_normalization_matches(engine, tmp_path: Path):
     assert tokens, "OCR ohne Tokens"
     worte = lesbare_worte(tokens, normen)
     assert all(norm(w) in normen for w in worte)
+
+
+# --------------------------------------------------------------------------- write axis
+
+def test_write_axis_stamps_the_corpus_item_type():
+    """brenn_regionen stamps the corpus type onto what it burns: the fragment rule
+    fires only beside a claimed EMAIL region, so a CORPUS_EXPECTED mailbox simulates
+    a detector without the wave 9 rule and leaves the fragment readable (S18)."""
+    from app_capture_ink_gate import brenn_regionen
+
+    from src.pipeline.ocr_engine import OCRToken
+
+    fragment = OCRToken(token_id=0, text="Toma=", x=76, y=255, w=40, h=10,
+                        confidence=1.0, line_id=0, block_id=0)
+    mailbox = OCRToken(token_id=1, text="tomasz.wisniewski@beispielhandel.example",
+                       x=220, y=255, w=190, h=10, confidence=1.0, line_id=0, block_id=1)
+    normen = {norm(fragment.text), norm(mailbox.text)}
+    regionen = brenn_regionen([fragment, mailbox], normen, typen={norm(mailbox.text): "EMAIL"})
+    stempel = {norm(r.text): r.data_type for r in regionen}
+    assert stempel[norm(mailbox.text)] == "EMAIL"
+    assert stempel[norm(fragment.text)] == "CORPUS_EXPECTED", "unstamped token keeps the default"
+
+
+def _s18_write_axis(fragment_text: str, tmp_path: Path, engine, monkeypatch: pytest.MonkeyPatch) -> dict:
+    """Run the real S18 gate with a hand-written source read: the damaged fragment
+    and the mailbox of the same row, nothing else. The second read (written file)
+    comes back empty, so leaks can only come from unclaimed surviving ink."""
+    from src.pipeline.ocr_engine import OCRToken
+
+    fragment = OCRToken(token_id=0, text=fragment_text, x=76, y=255, w=40, h=10,
+                        confidence=1.0, line_id=0, block_id=0)
+    mailbox = OCRToken(token_id=1, text="tomasz.wisniewski@beispielhandel.example",
+                       x=220, y=255, w=190, h=10, confidence=1.0, line_id=0, block_id=1)
+    tokens = [fragment, mailbox]
+    aufrufe = {"n": 0}
+
+    def _lesen(png, _engine):
+        aufrufe["n"] += 1
+        return tokens if aufrufe["n"] == 1 else []
+
+    monkeypatch.setattr(sys.modules["app_capture_leak_suite"], "lesen", _lesen)
+    return pruefe_szene("S18_Cloud_Freigabe_Dialog.png", SZENEN["S18_Cloud_Freigabe_Dialog.png"],
+                        MODELS, tmp_path, engine, mbert=_PassZweiLeer())
+
+
+def test_write_axis_claims_the_fragment_beside_a_claimed_mailbox(engine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """The write axis simulates the product: beside the burned mailbox the damaged
+    name fragment `Toma=` of the same row is claimed by the shipped fragment rule
+    and burned too - the gate may not keep the wave 9 leak alive while the shipped
+    detector no longer leaks it."""
+    echt = _s18_write_axis("Toma=", tmp_path, engine, monkeypatch)
+    assert echt["status"] == "PARTIAL", echt
+    assert echt["regionen"] >= 2, echt
+    assert "tomasz.wisniewski@beispielhandel.example" not in echt["ungedeckt"], echt
+    assert echt["pixel_gate_fehler"] == [], echt
+    assert echt["ram_genullt"] is True
+
+
+def test_write_axis_leaves_a_non_prefix_damaged_word_alone(engine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """A damaged word that is no prefix of the mailbox's person part makes no
+    claim: the same scene burns exactly one region less than with `Toma=`."""
+    echt = _s18_write_axis("Toma=", tmp_path, engine, monkeypatch)
+    fremd = _s18_write_axis("Wiinie=", tmp_path, engine, monkeypatch)
+    assert fremd["status"] == "PARTIAL", fremd
+    assert fremd["regionen"] == echt["regionen"] - 1, (echt, fremd)
 
 
 # --------------------------------------------------------------------------- detector axis

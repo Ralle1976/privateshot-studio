@@ -80,18 +80,38 @@ def anker_regionen(tokens: list[OCRToken], eintraege: list[dict]) -> list[Redact
     return regionen
 
 
-def brenn_regionen(tokens: list[OCRToken], normen: set[str]) -> list[RedactionRegion]:
-    """One REDACT region per readable expected token, box padded like the editor does."""
+def brenn_regionen(tokens: list[OCRToken], normen: set[str],
+                   typen: dict[str, str] | None = None) -> list[RedactionRegion]:
+    """One REDACT region per readable expected token, box padded like the editor does.
+
+    `typen` maps a token norm to the corpus item type (FULL_NAME, EMAIL, ...), so the
+    gate stamps what the detector classifies. The write axis simulates the product:
+    the fragment anchor rule (`src/pipeline/fragment_anchor.py`) only fires beside a
+    claimed EMAIL region. A gate that stamps CORPUS_EXPECTED everywhere simulates a
+    detector without the wave 9 rule and leaves the fragment readable - measured on
+    the Windows node, S18 stayed FAIL with the `Toma=` leak although the shipped
+    classifier claims it. Without a stamp the region stays CORPUS_EXPECTED.
+    """
+    typen = typen or {}
     regionen: list[RedactionRegion] = []
     for token in tokens:
-        if norm(token.text) not in normen:
+        form = norm(token.text)
+        if form not in normen:
             continue
         regionen.append(RedactionRegion(
             region_id=len(regionen), x=token.x, y=token.y, w=token.w, h=token.h,
-            text=token.text, data_type="CORPUS_EXPECTED", confidence=1.0,
+            text=token.text, data_type=typen.get(form, "CORPUS_EXPECTED"), confidence=1.0,
             action="REDACT", reason="app_capture_leak_suite ground truth",
         ))
     return regionen
+
+
+def verbrannte_indizes(tokens: list[OCRToken], regionen: list[RedactionRegion]) -> set[int]:
+    """Token indices the write axis burns: brenn and anker regions copy the token box,
+    so token and region meet in the same quadruple. The fragment rule takes them as
+    its `consumed`, so it never claims a token the write path already destroys."""
+    kasten = {(r.x, r.y, r.w, r.h) for r in regionen}
+    return {i for i, t in enumerate(tokens) if (t.x, t.y, t.w, t.h) in kasten}
 
 
 def regionen_schwarz(png, regionen: list[RedactionRegion]) -> list[int]:

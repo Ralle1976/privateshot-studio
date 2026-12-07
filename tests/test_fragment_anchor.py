@@ -55,10 +55,19 @@ def tokens_for_line(words, y: int = 40, x0: int = 40, char_w: int = 8, gap: int 
     return out
 
 
+def tokens_two_lines(fragment: str, mail: str, fragment_y: int = 23,
+                     mail_y: int = 47, x: int = 40):
+    """A two-line contact entry: the damaged name on top, the mailbox below."""
+    return [
+        OCRToken(0, fragment, x, fragment_y, max(8, 8 * len(fragment)), 16, 0.97, 0, 0),
+        OCRToken(1, mail, x, mail_y, max(8, 8 * len(mail)), 16, 0.97, 1, 0),
+    ]
+
+
 def anker_region(text: str, action: str = "REDACT", data_type: str = "EMAIL",
-                 y: int = 40, h: int = 16) -> RedactionRegion:
+                 y: int = 40, h: int = 16, x: int = 200) -> RedactionRegion:
     return RedactionRegion(
-        region_id=0, x=200, y=y, w=max(8, 8 * len(text)), h=h, text=text,
+        region_id=0, x=x, y=y, w=max(8, 8 * len(text)), h=h, text=text,
         data_type=data_type, confidence=0.9, action=action, reason="test",
         token_ids=[1],
     )
@@ -123,6 +132,43 @@ def test_a_fragment_on_another_row_stays_out():
     assert fragment_anker(tokens, set(), [anker_region(MAIL, y=40)]) == []
 
 
+# ----------------------------------------------------- zweizeilige Zeilen
+
+def test_a_fragment_on_the_line_above_the_mailbox_is_claimed():
+    """A two-line contact entry: the display name on the first line, the mailbox
+    on the second. The name line is the mailbox's neighbour, so the anchor reaches
+    it - wave 9 deferred this shape because `gleiche_zeile` ends at one row."""
+    tokens = tokens_two_lines(NAME_FRAGMENT, MAIL)
+    assert fragment_anker(tokens, set(), [anker_region(MAIL, y=47, x=40)]) == [(0, 0)]
+
+
+def test_a_fragment_on_the_line_below_the_mailbox_is_claimed():
+    """The same entry with the mailbox printed first - a signature block."""
+    tokens = tokens_two_lines(NAME_FRAGMENT, MAIL, fragment_y=71, mail_y=47)
+    assert fragment_anker(tokens, set(), [anker_region(MAIL, y=47, x=40)]) == [(0, 0)]
+
+
+def test_a_fragment_two_lines_away_stays_out():
+    """Only the directly adjacent row is the neighbour. A word one printed line
+    further away has no proof that it belongs to this mailbox."""
+    tokens = tokens_two_lines(NAME_FRAGMENT, MAIL, fragment_y=15, mail_y=63)
+    assert fragment_anker(tokens, set(), [anker_region(MAIL, y=63, x=40)]) == []
+
+
+def test_a_fragment_in_another_column_stays_out():
+    """A damaged word on the neighbouring row but in another column is not the
+    mailbox's neighbour - the boxes have to share width."""
+    tokens = tokens_two_lines(NAME_FRAGMENT, MAIL, fragment_y=23, mail_y=47, x=400)
+    assert fragment_anker(tokens, set(), [anker_region(MAIL, y=47, x=40)]) == []
+
+
+def test_a_two_line_fragment_that_is_not_a_prefix_stays_out():
+    """Geometry alone never claims: the letter core still has to be a proper
+    prefix of the mailbox's person part."""
+    tokens = tokens_two_lines("Woma=", MAIL)
+    assert fragment_anker(tokens, set(), [anker_region(MAIL, y=47, x=40)]) == []
+
+
 def test_a_fragment_that_is_not_a_prefix_stays_out():
     tokens = tokens_for_line(["Woma=", MAIL])
     assert fragment_anker(tokens, set(), [anker_region(MAIL)]) == []
@@ -176,6 +222,23 @@ def test_the_classifier_claims_the_fragment_of_the_measured_row(clf):
     assert typen[NAME_FRAGMENT] == ("FULL_NAME", "REDACT")
 
 
+def test_the_classifier_claims_the_fragment_of_a_two_line_row(clf):
+    """The whole path over the two-line shape: the mailbox is claimed on its own
+    line, the fragment one line above it is claimed by the neighbour rule."""
+    regionen = clf.classify(tokens_two_lines(NAME_FRAGMENT, MAIL))
+    typen = {r.text: (r.data_type, r.action) for r in regionen}
+    assert typen[MAIL] == ("EMAIL", "REDACT")
+    assert typen[NAME_FRAGMENT] == ("FULL_NAME", "REDACT")
+
+
+def test_the_two_line_region_says_why_it_is_there(clf):
+    """The receipt has to name the anchor: a claim over an adjacent row says so
+    instead of pretending the fragment sat on the mailbox's own line."""
+    regionen = clf.classify(tokens_two_lines(NAME_FRAGMENT, MAIL))
+    fragment = next(r for r in regionen if r.text == NAME_FRAGMENT)
+    assert "Nachbarzeile" in fragment.reason
+
+
 def test_the_region_covers_the_fragment_and_not_the_anchor(clf):
     """A region that swallowed its anchor would hide the anchor's own span."""
     regionen = clf.classify(tokens_for_line([NAME_FRAGMENT, MAIL]))
@@ -223,6 +286,20 @@ def test_the_native_mirror_carries_the_same_damage_characters():
 def test_the_native_mirror_carries_the_same_length_bound():
     quelle = _native_source()
     assert f"kMinFragmentBuchstaben = {MIN_FRAGMENT_BUCHSTABEN}" in quelle
+
+
+def test_the_native_mirror_carries_the_same_row_geometry():
+    """The two-line tolerance is geometry, and drifting geometry burns different
+    words in the product than in the reference. The factors are pinned as
+    literals in both sources, the self-test in the native carries the same cases."""
+    from src.pipeline.fragment_anchor import (
+        MAX_ZEILEN_ABSTAND_FAKTOR,
+        MIN_WAAGERECHTE_UEBERLAPPUNG,
+    )
+
+    quelle = _native_source()
+    assert f"kZeilenAbstandFaktor = {MAX_ZEILEN_ABSTAND_FAKTOR}" in quelle
+    assert f"kUeberlappungAnteil = {MIN_WAAGERECHTE_UEBERLAPPUNG}" in quelle
 
 
 def test_the_native_mirror_folds_the_same_way():

@@ -98,8 +98,17 @@ const int kMinFragmentBuchstaben = 4;
 // alarm. Kept byte-identical to fragment_anchor.py::BESCHAEDIGUNGS_ZEICHEN.
 const char* const kBeschaedigungsZeichen = "=~#%&<>[]{}|\\^*+?!\"§°";
 
+// The two-line tolerance (mirror of fragment_anchor.py): the free vertical gap may be
+// one line height, and the boxes must share at least half of the narrower one's width.
+// Pinned as literals by tests/test_fragment_anchor.py.
+const double kZeilenAbstandFaktor = 1.0;
+const double kUeberlappungAnteil = 0.5;
+
 const char* const kFragmentGrund =
     "Namensfragment neben der Mailadresse, die es traegt (Anker: Mailadresse derselben Zeile)";
+const char* const kFragmentGrundNachbarzeile =
+    "Namensfragment auf der Nachbarzeile der Mailadresse, die es traegt "
+    "(Anker: Mailadresse der Nachbarzeile)";
 
 std::string Vergleichsnorm(const std::string& s) {
     const std::wstring w = Utf8ToWide(s);
@@ -155,6 +164,26 @@ bool GleicheZeile(const PS_Token& tok, const PS_Region& region) {
     return std::abs(tok_cy - reg_cy) <= std::max(tok.h, region.h);
 }
 
+namespace {
+
+// Do the boxes share at least half of the narrower one's width? A damaged word in the
+// row above but in another column is not this mailbox's neighbour.
+bool WaagerechtVerbunden(const PS_Token& tok, const PS_Region& region) {
+    const double links = std::max(tok.x, region.x);
+    const double rechts = std::min(tok.x + tok.w, region.x + region.w);
+    return (rechts - links) >= kUeberlappungAnteil * std::min(tok.w, region.w);
+}
+
+} // namespace
+
+bool BenachbarteZeile(const PS_Token& tok, const PS_Region& region) {
+    if (GleicheZeile(tok, region)) return true;
+    if (!WaagerechtVerbunden(tok, region)) return false;
+    const double abstand = std::max(
+        0.0, static_cast<double>(std::max(tok.y, region.y) - std::min(tok.y + tok.h, region.y + region.h)));
+    return abstand <= kZeilenAbstandFaktor * std::max(tok.h, region.h);
+}
+
 std::vector<PS_Region> FragmentAnkerRegions(
     const std::vector<PS_Token>& tokens,
     std::unordered_set<int>& consumed,
@@ -178,8 +207,9 @@ std::vector<PS_Region> FragmentAnkerRegions(
         const std::string form = Vergleichsnorm(tok.text);
         if (ZaehleBuchstaben(form) < kMinFragmentBuchstaben) continue;
         for (const auto& a : anker) {
-            if (!GleicheZeile(tok, regions[a.first])) continue;
+            if (!BenachbarteZeile(tok, regions[a.first])) continue;
             if (form.size() < a.second.size() && a.second.compare(0, form.size(), form) == 0) {
+                const bool zweizeilig = !GleicheZeile(tok, regions[a.first]);
                 PS_Region r;
                 r.id = reg_id++;
                 r.x = tok.x;
@@ -190,7 +220,7 @@ std::vector<PS_Region> FragmentAnkerRegions(
                 r.data_type = "FULL_NAME";
                 r.confidence = 0.90f;
                 r.action = "REDACT";
-                r.reason = kFragmentGrund;
+                r.reason = zweizeilig ? kFragmentGrundNachbarzeile : kFragmentGrund;
                 r.token_ids = { static_cast<int>(i) };
                 neu.push_back(r);
                 consumed.insert(static_cast<int>(i));
@@ -207,26 +237,39 @@ int RunFragmentAnchorSelfTest() {
         const char* anker_text;
         const char* anker_typ;
         const char* anker_action;
+        int fragment_x;
+        int fragment_y;
+        int anker_x;
+        int anker_y;
         bool erwartet;
     };
     // The same table the Python mirror is pinned with (tests/test_fragment_anchor.py).
+    // The last five rows are the two-line tolerance: directly above/below in the same
+    // column is a neighbour, two lines away and another column are not.
     const Fall faelle[] = {
-        { "Toma=", "tomasz.wisniewski@beispielhandel.example", "EMAIL", "REDACT", true },
-        { "Support", "support-team@firma.example", "EMAIL", "REDACT", false },
-        { "Info=", "info@firma.example", "EMAIL", "REDACT", false },
-        { "To=", "tomasz.wisniewski@beispielhandel.example", "EMAIL", "REDACT", false },
-        { "Woma=", "tomasz.wisniewski@beispielhandel.example", "EMAIL", "REDACT", false },
-        { "Toma=", "tomasz.wisniewski@beispielhandel.example", "EMAIL", "SAFE", false },
-        { "Toma=", "Tomasz Wisniewski", "FULL_NAME", "REDACT", false },
+        { "Toma=", "tomasz.wisniewski@beispielhandel.example", "EMAIL", "REDACT", 76, 255, 240, 255, true },
+        { "Support", "support-team@firma.example", "EMAIL", "REDACT", 76, 255, 240, 255, false },
+        { "Info=", "info@firma.example", "EMAIL", "REDACT", 76, 255, 240, 255, false },
+        { "To=", "tomasz.wisniewski@beispielhandel.example", "EMAIL", "REDACT", 76, 255, 240, 255, false },
+        { "Woma=", "tomasz.wisniewski@beispielhandel.example", "EMAIL", "REDACT", 76, 255, 240, 255, false },
+        { "Toma=", "tomasz.wisniewski@beispielhandel.example", "EMAIL", "SAFE", 76, 255, 240, 255, false },
+        { "Toma=", "Tomasz Wisniewski", "FULL_NAME", "REDACT", 76, 255, 240, 255, false },
+        { "Toma=", "tomasz.wisniewski@beispielhandel.example", "EMAIL", "REDACT", 76, 223, 76, 255, true },
+        { "Toma=", "tomasz.wisniewski@beispielhandel.example", "EMAIL", "REDACT", 76, 287, 76, 255, true },
+        { "Toma=", "tomasz.wisniewski@beispielhandel.example", "EMAIL", "REDACT", 76, 191, 76, 255, false },
+        { "Toma=", "tomasz.wisniewski@beispielhandel.example", "EMAIL", "REDACT", 400, 223, 76, 255, false },
+        { "Woma=", "tomasz.wisniewski@beispielhandel.example", "EMAIL", "REDACT", 76, 223, 76, 255, false },
     };
     for (const Fall& fall : faelle) {
         std::vector<PS_Token> tokens(2);
         tokens[0].id = 0;
         tokens[0].text = fall.fragment;
-        tokens[0].x = 76; tokens[0].y = 255; tokens[0].w = 40; tokens[0].h = 16;
+        tokens[0].x = fall.fragment_x; tokens[0].y = fall.fragment_y;
+        tokens[0].w = 40; tokens[0].h = 16;
         tokens[1].id = 1;
         tokens[1].text = fall.anker_text;
-        tokens[1].x = 240; tokens[1].y = 255; tokens[1].w = 320; tokens[1].h = 16;
+        tokens[1].x = fall.anker_x; tokens[1].y = fall.anker_y;
+        tokens[1].w = 320; tokens[1].h = 16;
 
         PS_Region anker;
         anker.id = 0;
@@ -245,6 +288,8 @@ int RunFragmentAnchorSelfTest() {
         if (behauptet != fall.erwartet) return 1;
         if (behauptet && (neu[0].data_type != "FULL_NAME" || neu[0].action != "REDACT")) return 2;
         if (behauptet && neu[0].token_ids.size() == 1 && neu[0].token_ids[0] != 0) return 3;
+        if (behauptet && fall.fragment_y != fall.anker_y &&
+            neu[0].reason.find("Nachbarzeile") == std::string::npos) return 14;
     }
     // The person part and the damage test on their own.
     if (Personenteil("tomasz.wisniewski@beispielhandel.example") != "tomaszwisniewski") return 4;

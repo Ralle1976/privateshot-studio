@@ -19,12 +19,15 @@
 //   2. its letter core is a PROPER prefix of the anchor's local part, four letters or more
 //      - the leak gate's own dialect (benchmarks/mbert_pass.py), so detector and gate
 //      cannot drift apart,
-//   3. it sits on the anchor's printed row.
+//   3. it sits on the anchor's printed row, or on the line directly above or below it in
+//      the same column (a two-line contact entry prints the display name above the
+//      mailbox; the free vertical gap may be one line height, and the boxes must share at
+//      least half of the narrower one's width).
 //
-// Not claimed: a cleanly read name next to a mailbox (the name rules own that), a
-// two-line row, and a claimed FULL_NAME is deliberately not an anchor - a name the model
-// claimed can itself be a false alarm, and anchoring on it would amplify one. The
-// mailbox is regex-proven, so the anchor cannot be a model error.
+// Not claimed: a cleanly read name next to a mailbox (the name rules own that), a word
+// two printed lines away, and a claimed FULL_NAME is deliberately not an anchor - a name
+// the model claimed can itself be a false alarm, and anchoring on it would amplify one.
+// The mailbox is regex-proven, so the anchor cannot be a model error.
 //
 // Uses the Win32 string folding the engine already uses for its own normaliser
 // (NormalizeUtf8German in privateshot_inference.cpp); no network, no model.
@@ -53,6 +56,12 @@ bool IstBeschaedigt(const std::string& text);
 
 // Do the token and the region sit on the same printed row?
 bool GleicheZeile(const PS_Token& tok, const PS_Region& region);
+
+// Do they sit on the same row or on the line directly above/below it in the same
+// column? The two-line tolerance: free vertical gap at most one line height, and at
+// least half of the narrower box's width shared. Mirror of
+// src/pipeline/fragment_anchor.py::benachbarte_zeile.
+bool BenachbarteZeile(const PS_Token& tok, const PS_Region& region);
 
 // The regions of the fragments this rule claims. `regions` are the regions the
 // classifier and the rules before this one already produced; an anchor is one of them

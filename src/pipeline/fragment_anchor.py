@@ -25,14 +25,19 @@ Three conditions, each with a measured reason:
    `fuzzy_treffer`): the same prefix test, the same length bound, so the detector
    and the gate that found the leak cannot drift apart. "Proper" keeps the whole
    local part out - a word that IS the local part is a different shape.
-3. **It sits on the anchor's printed row.** The proof is the neighbour, so the
-   neighbour has to be the neighbour.
+3. **It sits on the anchor's printed row, or on the line directly above or below
+   it.** The proof is the neighbour, so the neighbour has to be the neighbour. A
+   two-line contact entry prints the display name above the mailbox; wave 9
+   deferred that shape because "one row" ended at the line's own height. The
+   definition is geometric: the free vertical gap may be one line height, and the
+   two boxes must share at least half of the narrower one's width - a damaged word
+   in the row above but in another column is not this mailbox's neighbour.
 
 What this rule does not claim: a cleanly read name next to a mailbox is not its
-case (the name rules own that), a two-line row is not covered, and a claimed
-`FULL_NAME` is deliberately not an anchor - a name the model claimed can itself be
-a false alarm, and anchoring on it would amplify one. The mailbox is regex-proven
-(`src/pipeline/mailbox.py`), so the anchor cannot be a model error.
+case (the name rules own that), a word two printed lines away is not covered, and
+a claimed `FULL_NAME` is deliberately not an anchor - a name the model claimed can
+itself be a false alarm, and anchoring on it would amplify one. The mailbox is
+regex-proven (`src/pipeline/mailbox.py`), so the anchor cannot be a model error.
 
 Mirror of `src/native/fragment_anchor.cpp`.
 """
@@ -56,8 +61,23 @@ MIN_FRAGMENT_BUCHSTABEN = 4
 # in this set: those are clean words, and burning them is a false alarm.
 BESCHAEDIGUNGS_ZEICHEN = frozenset("=~#%&<>[]{}|\\^*+?!\"§°")
 
-# The reason the region carries into the receipt.
+# The free vertical space between fragment and anchor may be one line height: a
+# two-line contact entry sets the display name directly above the mailbox.
+MAX_ZEILEN_ABSTAND_FAKTOR = 1.0
+
+# The two boxes must share at least half of the narrower one's width. A damaged
+# word in the row above but in another column (a table's name column beside the
+# mailbox column) is not the mailbox's neighbour.
+MIN_WAAGERECHTE_UEBERLAPPUNG = 0.5
+
+# The reasons the regions carry into the receipt. The two-line claim says so: the
+# user sees that the anchor was the mailbox on the neighbour line, not the same
+# printed row.
 GRUND = "Namensfragment neben der Mailadresse, die es traegt (Anker: Mailadresse derselben Zeile)"
+GRUND_NACHBARZEILE = (
+    "Namensfragment auf der Nachbarzeile der Mailadresse, die es traegt "
+    "(Anker: Mailadresse der Nachbarzeile)"
+)
 
 
 def personenteil(text: str) -> str | None:
@@ -89,6 +109,32 @@ def gleiche_zeile(a, b) -> bool:
     is one printed line, and a table cell that is merely close is not a neighbour.
     """
     return abs((a.y + 0.5 * a.h) - (b.y + 0.5 * b.h)) <= max(a.h, b.h)
+
+
+def waagerecht_verbunden(a, b) -> bool:
+    """Do two boxes share enough width to belong to the same visual column?
+
+    At least half of the narrower box must overlap the other. A damaged word in
+    the row above but in another column (a table's name column beside the mailbox
+    column) is not the mailbox's neighbour.
+    """
+    ueberlappung = min(a.x + a.w, b.x + b.w) - max(a.x, b.x)
+    return ueberlappung >= MIN_WAAGERECHTE_UEBERLAPPUNG * min(a.w, b.w)
+
+
+def benachbarte_zeile(a, b) -> bool:
+    """Same printed row, or the line directly above/below in the same column.
+
+    A two-line contact entry prints the display name above the mailbox. The free
+    vertical space between the boxes may be one line height; anything further away
+    has no proof that it belongs to this mailbox.
+    """
+    if gleiche_zeile(a, b):
+        return True
+    if not waagerecht_verbunden(a, b):
+        return False
+    abstand = max(0.0, max(a.y, b.y) - min(a.y + a.h, b.y + b.h))
+    return abstand <= MAX_ZEILEN_ABSTAND_FAKTOR * max(a.h, b.h)
 
 
 def fragment_anker(
@@ -128,7 +174,7 @@ def fragment_anker(
         if sum(1 for zeichen in form if zeichen.isalpha()) < MIN_FRAGMENT_BUCHSTABEN:
             continue
         for anker_index, anker_form in anker:
-            if not gleiche_zeile(tok, regionen[anker_index]):
+            if not benachbarte_zeile(tok, regionen[anker_index]):
                 continue
             if len(form) < len(anker_form) and anker_form.startswith(form):
                 treffer.append((index, anker_index))
@@ -143,8 +189,9 @@ def fragment_regionen(tokens: Sequence, consumed: set, regionen: Sequence) -> Li
     rule that runs after it - and the anchor is already claimed.
     """
     neue: List[RedactionRegion] = []
-    for index, _anker_index in fragment_anker(tokens, consumed, regionen):
+    for index, anker_index in fragment_anker(tokens, consumed, regionen):
         tok = tokens[index]
+        zweizeilig = not gleiche_zeile(tok, regionen[anker_index])
         neue.append(
             RedactionRegion(
                 region_id=-1,
@@ -156,7 +203,7 @@ def fragment_regionen(tokens: Sequence, consumed: set, regionen: Sequence) -> Li
                 data_type="FULL_NAME",
                 confidence=0.90,
                 action="REDACT",
-                reason=GRUND,
+                reason=GRUND_NACHBARZEILE if zweizeilig else GRUND,
                 token_ids=[index],
             )
         )

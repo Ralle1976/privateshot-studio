@@ -76,12 +76,14 @@ from app_capture_ink_gate import (
     brenn_regionen,
     regionen_schwarz,
     ueberlebende_ink,
+    verbrannte_indizes,
 )
 from mbert_pass import MbertPass
 from PIL import Image
 from testkorpus import apps_leak
 from testkorpus.daten import Erwartungen
 
+from src.pipeline.fragment_anchor import fragment_regionen
 from src.pipeline.memory_guard import SecurePixelBuffer
 from src.pipeline.ocr_engine import OCRToken, Stage1LayoutOCREngine
 from src.pipeline.redactor import RedactionPipeline
@@ -137,6 +139,7 @@ def pruefe_szene(name: str, funktion, modelle: Path, arbeits: Path,
     items = erw.dateien[name]
     tokens_vor = lesen(png, engine)
     gelesen_normen: set[str] = set()
+    typen: dict[str, str] = {}
     anker_items: list[dict] = []
     ungedeckt: list[str] = []
     gelesen_tokens = [norm(t.text) for t in tokens_vor]
@@ -168,6 +171,10 @@ def pruefe_szene(name: str, funktion, modelle: Path, arbeits: Path,
             ungedeckt.append(str(eintrag["text"]))
             continue
         gelesen_normen |= trager
+        # The write axis stamps the corpus type onto what it burns, so the product's
+        # fragment rule finds its EMAIL anchor - the write axis simulates the product.
+        for form in trager:
+            typen.setdefault(form, str(eintrag["typ"]))
         if fehlend:
             ungedeckt.append(str(eintrag["text"]))
     if not gelesen_normen and not anker_items:
@@ -176,7 +183,13 @@ def pruefe_szene(name: str, funktion, modelle: Path, arbeits: Path,
                 "mbert_verfuegbar": mbert.verfuegbar, "mbert_leaks": [], "mbert_funde": []}
 
     vor = lesbare_worte(tokens_vor, gelesen_normen)
-    regionen = brenn_regionen(tokens_vor, gelesen_normen) + anker_regionen(tokens_vor, anker_items)
+    regionen = brenn_regionen(tokens_vor, gelesen_normen, typen=typen) + anker_regionen(tokens_vor, anker_items)
+    # The write axis simulates the product, so it simulates the product's fragment
+    # rule too: beside the burned mailbox, the damaged name fragment of the same row
+    # is claimed and burned - otherwise the gate keeps the wave 9 leak alive (S18
+    # `Toma=` on Windows) while the shipped detector no longer leaks it.
+    verbraucht = verbrannte_indizes(tokens_vor, regionen)
+    regionen.extend(fragment_regionen(tokens_vor, verbraucht, regionen))
     arr = np.asarray(Image.open(png).convert("RGBA"))
     zweiter_puffer = SecurePixelBuffer.from_rgba_array(np.array(arr, copy=True))
     ablage = arbeits / ("redacted_" + name)
