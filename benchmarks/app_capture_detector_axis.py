@@ -31,6 +31,7 @@ from app_capture_ink_gate import ueberlebende_ink
 from PIL import Image
 from testkorpus.daten import Erwartungen
 
+from src.pipeline.key_rescue import praefix_treffer
 from src.pipeline.memory_guard import SecurePixelBuffer
 from src.pipeline.name_heuristics import UI_STOPWORDS
 from src.pipeline.ocr_engine import OCRToken, Stage1LayoutOCREngine
@@ -111,7 +112,7 @@ def lokalisieren(tokens: List[OCRToken], eintrag: dict) -> List[OCRToken]:
     """
     anker = eintrag.get("praefix_anker")
     if anker:
-        return [t for t in tokens if t.text.startswith(anker)]
+        return [t for t in tokens if praefix_treffer(t.text, anker)]
     teil = eintrag.get("teil")
     if teil:
         x0, x1, y0, y1 = (int(w) for w in teil)

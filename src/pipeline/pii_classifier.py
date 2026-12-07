@@ -34,7 +34,7 @@ from src.pipeline.model_manifest import (
     verify_model_digest,
 )
 from src.pipeline.name_heuristics import is_name_shape_word
-from src.pipeline.name_in_filename import detect_sub_token_name, sub_token_pixel_range
+from src.pipeline.name_in_filename import detect_sub_token_name, split_parts, sub_token_pixel_range
 from src.pipeline.ocr_engine import OCRToken
 from src.pipeline.pii_patterns import is_date_shape
 
@@ -257,6 +257,33 @@ class GLiNERLayoutPIIClassifier:
                 continue
             name = detect_sub_token_name(tok.text, is_name_shape_word)
             if name is None:
+                # The recogniser lost a separator: the picture shows more bars
+                # than the text has underscores ('Bewerbung_Anna-Lena_Fuchs.pdf'
+                # comes back as 'Baverbung/nna-Lena_Fuchs.pdf'), so the parts
+                # cannot be trusted and the name rule cannot run. That is the same
+                # unprovable position the geometry fails safe on - cover the whole
+                # word, but only when it actually carries a name-shaped part, so a
+                # plain document file name stays readable.
+                if len(tok.sep_bars) <= tok.text.count("_"):
+                    continue
+                if not any(is_name_shape_word(part) for part, _start, _end in split_parts(tok.text)):
+                    continue
+                regions.append(
+                    RedactionRegion(
+                        region_id=-1,
+                        x=tok.x,
+                        y=tok.y,
+                        w=max(1, tok.w),
+                        h=max(1, tok.h),
+                        text=tok.text,
+                        data_type="FULL_NAME",
+                        confidence=0.90,
+                        action="REDACT",
+                        reason="Personenname im Dateinamen (Trenner vom OCR verloren, Wort gesichert geschwaerzt)",
+                        token_ids=[index],
+                        sub_token=False,
+                    )
+                )
                 continue
             span = sub_token_pixel_range(tok.text, name, tok.sep_bars, tok.x, tok.w)
             if span is None:

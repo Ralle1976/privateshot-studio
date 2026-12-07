@@ -154,3 +154,37 @@ def test_rendered_file_name_places_the_name_exactly(tmp_path: Path):
     links, rechts = sub_token_pixel_range(text, name, bars, 10, breite)
     assert links == erwartet_links, f"{links} != {erwartet_links}"
     assert rechts >= erwartet_rechts, f"{rechts} < {erwartet_rechts}"
+
+
+# --------------------------------------------------------------------------- the lost separator
+
+def test_a_lost_separator_still_redacts_the_whole_word():
+    """The recogniser read the first '_' as '/': the picture keeps two bars, the
+    text keeps one underscore, so the name rule cannot run and the geometry has
+    nothing to anchor. The caller has to fail safe on the whole word - that is
+    the S18 corpus leak ('Baverbung/nna-Lena_Fuchs.pdf')."""
+    from src.pipeline.ocr_engine import OCRToken
+    from src.pipeline.pii_classifier import GLiNERLayoutPIIClassifier
+
+    clf = GLiNERLayoutPIIClassifier(ROOT / "models", intra_op_threads=2)
+    tok = OCRToken(0, "Baverbung/nna-Lena_Fuchs.pdf", 741, 169, 206, 13, 0.97, 0, 0)
+    tok.sep_bars = [(808, 814), (882, 887)]
+    regionen = clf.classify([tok])
+    treffer = [r for r in regionen if r.data_type == "FULL_NAME" and r.action == "REDACT"]
+    assert len(treffer) == 1, [(r.text, r.action) for r in regionen]
+    assert treffer[0].x == tok.x and treffer[0].w == tok.w, "das ganze Wort muss gedeckt sein"
+
+
+def test_a_consistent_file_name_without_a_name_stays_readable():
+    """The fail-safe needs the picture to disagree with the text: a document file
+    name whose bars match its underscores is still not a name."""
+    from src.pipeline.ocr_engine import OCRToken
+    from src.pipeline.pii_classifier import GLiNERLayoutPIIClassifier
+
+    clf = GLiNERLayoutPIIClassifier(ROOT / "models", intra_op_threads=2)
+    tok = OCRToken(0, "Protokoll_KW45.pdf", 100, 40, 150, 13, 0.97, 0, 0)
+    tok.sep_bars = [(170, 176)]
+    regionen = clf.classify([tok])
+    assert not [r for r in regionen if r.data_type == "FULL_NAME"], [
+        (r.text, r.action) for r in regionen
+    ]

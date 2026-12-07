@@ -12,6 +12,12 @@ The prefix is the positive control (the OCR demonstrably saw the word), the char
 ratio tolerates the recogniser's confusion glyphs. The caller covers the whole word
 box: too much is a cosmetic loss, a leaked credential is worse.
 
+The prefix itself is not immune to the recogniser: the S16 corpus key comes back
+as 'ghR_...' on the Windows ONNX front-end, one glyph off 'ghp_'. An exact prefix
+test therefore never fires and the credential stays readable, so a prefix of four
+or more characters tolerates a single substitution. The body guards carry the
+false-positive load - they are unchanged.
+
 The prefix families mirror the shipped engine's secret scope
 (`re_secret` in src/native/privateshot_inference.cpp), widened to the full GitHub
 and Slack prefix sets that the clean-read reference catalogue already knows.
@@ -45,6 +51,29 @@ KEY_RESCUE_PREFIXES: Tuple[Tuple[str, int, str], ...] = (
 # is for.
 MIN_BODY_CHARSET_RATIO = 0.6
 
+# How many characters of the prefix the recogniser may have garbled. A prefix of
+# four or more characters tolerates a single substitution; the three-character
+# 'sk-' stays exact, where one substitution ('sk?', 's?-', '?k-') would accept
+# almost any word.
+MAX_PRAEFIX_VERWECHSLUNGEN = 1
+MIN_PRAEFIX_LAENGE_FUER_TOLERANZ = 4
+
+
+def praefix_treffer(text: str, praefix: str) -> bool:
+    """Does the word start with the prefix, tolerating the recogniser's confusions?
+
+    A single substituted glyph still proves the front-end saw a word of this
+    provider family; the body guards decide whether it is a key.
+    """
+    if not praefix or len(text) < len(praefix):
+        return False
+    if text.startswith(praefix):
+        return True
+    if len(praefix) < MIN_PRAEFIX_LAENGE_FUER_TOLERANZ:
+        return False
+    verwechslungen = sum(1 for a, b in zip(text, praefix) if a != b)
+    return verwechslungen <= MAX_PRAEFIX_VERWECHSLUNGEN
+
 
 def detect_garbled_secret_word(text: str) -> bool:
     """True when the word starts with a known key prefix, its body is long enough,
@@ -56,7 +85,7 @@ def detect_garbled_secret_word(text: str) -> bool:
     do. A 12+ character body without a digit opens nothing in practice.
     """
     for praefix, min_laenge, zeichenvorrat in KEY_RESCUE_PREFIXES:
-        if not text.startswith(praefix):
+        if not praefix_treffer(text, praefix):
             continue
         body = text[len(praefix):]
         if len(body) < min_laenge:

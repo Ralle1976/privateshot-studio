@@ -45,6 +45,13 @@ def _garbled(schluessel: str) -> str:
     return schluessel[:4] + "".join(body)
 
 
+def _prefix_verwechselt(schluessel: str, position: int = 2, zeichen: str = "R") -> str:
+    """Swap one glyph of the provider prefix, the way the Windows ONNX front-end
+    read the S16 corpus key: 'ghp_' came back as 'ghR_'."""
+    praefix = schluessel[:4]
+    return praefix[:position] + zeichen + praefix[position + 1:] + schluessel[4:]
+
+
 def tokens_for_line(words, y: int = 40, x0: int = 40, char_w: int = 8, gap: int = 9):
     """Build one OCR line; widths are estimated per character like a real OCR pass."""
     out, x = [], x0
@@ -101,6 +108,31 @@ def test_slack_family_rescues_with_the_shorter_body():
     assert detect_garbled_secret_word("xoxp-" + body) is True
 
 
+def test_a_garbled_prefix_is_still_rescued():
+    """The S16 measurement on the Windows ONNX front-end: 'ghp_' comes back as
+    'ghR_', so an exact prefix test never fires and the key stays readable."""
+    assert detect_garbled_secret_word(_prefix_verwechselt(SCHLUESSEL[1])) is True
+
+
+def test_two_garbled_prefix_glyphs_stay_out():
+    """The tolerance is one substitution - beyond that it is no longer a prefix."""
+    assert detect_garbled_secret_word("gXR_" + SCHLUESSEL[1][4:]) is False
+
+
+def test_the_three_character_prefix_stays_exact():
+    """'sk-' is three characters: one substitution would accept almost any word."""
+    body = "abcdefghijkl12"
+    assert detect_garbled_secret_word("sk-" + body) is True
+    assert detect_garbled_secret_word("skX" + body) is False
+    assert detect_garbled_secret_word("sX-" + body) is False
+
+
+def test_a_garbled_prefix_still_needs_a_key_body():
+    """The prefix tolerance widens the anchor, not the body guards."""
+    assert detect_garbled_secret_word(_prefix_verwechselt("ghp_abcdefghijkl")) is False
+    assert detect_garbled_secret_word(_prefix_verwechselt("ghp_" + "(" * 19 + "1")) is False
+
+
 # ------------------------------------------------- die Stelle im Klassifikator
 
 def test_classifier_redacts_the_garbled_key_exactly_once(clf):
@@ -113,6 +145,18 @@ def test_classifier_redacts_the_garbled_key_exactly_once(clf):
     assert len(getroffen) == 1, [(r.text, r.action) for r in regionen]
     assert getroffen[0].text == garbled
     # Whole word box: the body is garbled, so the rescue covers the full token.
+    token = zeile[1]
+    assert getroffen[0].x == token.x and getroffen[0].w == token.w
+
+
+def test_classifier_redacts_the_key_with_a_garbled_prefix(clf):
+    """The Windows ONNX reading of the S16 key still gets exactly one region."""
+    garbled = _prefix_verwechselt(SCHLUESSEL[1])
+    zeile = tokens_for_line(["Artefakt-Schluessel:", garbled])
+    regionen = clf.classify(zeile)
+    getroffen = [r for r in regionen
+                 if r.data_type == "API_KEY_SECRET" and r.action == "REDACT"]
+    assert len(getroffen) == 1, [(r.text, r.action) for r in regionen]
     token = zeile[1]
     assert getroffen[0].x == token.x and getroffen[0].w == token.w
 

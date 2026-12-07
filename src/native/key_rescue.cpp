@@ -8,6 +8,10 @@
 // keeps hyphenated prose out. Whole word box: too much is a cosmetic loss, a
 // readable credential is a leak.
 //
+// The prefix itself is not immune: the Windows ONNX front-end reads the S16 key
+// as 'ghR_...', one glyph off 'ghp_'. A prefix of four or more characters
+// therefore tolerates a single substitution; the body guards are unchanged.
+//
 // Mirror of src/pipeline/key_rescue.py (the cross-platform reference).
 
 #include "key_rescue.h"
@@ -54,12 +58,33 @@ bool HasDigit(const std::string& body) {
                        [](unsigned char ch) { return std::isdigit(ch) != 0; });
 }
 
+// How many characters of the prefix the recogniser may have garbled. A prefix of
+// four or more characters tolerates a single substitution; the three-character
+// "sk-" stays exact, where one substitution would accept almost any word.
+constexpr int kMaxPrefixSubstitutions = 1;
+constexpr size_t kMinPrefixLenForTolerance = 4;
+
+// Does the word start with the prefix, tolerating the recogniser's confusions?
+// A single substituted glyph still proves the front-end saw a word of this
+// provider family; the body guards decide whether it is a key.
+bool PrefixMatches(const std::string& text, const char* prefix) {
+    const size_t plen = std::strlen(prefix);
+    if (plen == 0 || text.size() < plen) return false;
+    if (text.compare(0, plen, prefix) == 0) return true;
+    if (plen < kMinPrefixLenForTolerance) return false;
+    int substitutions = 0;
+    for (size_t i = 0; i < plen; ++i) {
+        if (text[i] != prefix[i] && ++substitutions > kMaxPrefixSubstitutions) return false;
+    }
+    return true;
+}
+
 } // namespace
 
 bool DetectGarbledSecretWord(const std::string& text) {
     for (const PrefixRule& rule : kPrefixRules) {
         const size_t plen = std::strlen(rule.prefix);
-        if (text.compare(0, plen, rule.prefix) != 0) continue;
+        if (!PrefixMatches(text, rule.prefix)) continue;
         const std::string body = text.substr(plen);
         const int len = static_cast<int>(body.size());
         if (len < rule.min_body) continue;
@@ -88,6 +113,10 @@ int RunKeyRescueSelfTest() {
     const std::string punctured = std::string("ghp_") + std::string(19, '(') + "1";
     const std::string slack = std::string("xoxp-") + "abcd-abcd-abcd-9";
     const std::string no_prefix = std::string("TOKEN_") + "ABCDEFGHIJKLM9";
+    // The prefix itself garbled: 'ghp_' comes back as 'ghR_' on the Windows
+    // ONNX front-end. One substitution is tolerated, two are not.
+    const std::string gh_prefix_garbled = std::string("ghR_") + "abcdefghij12";
+    const std::string gh_prefix_two_off = std::string("gXR_") + "abcdefghij12";
 
     if (!DetectGarbledSecretWord(gh_key)) return 1;
     if (!DetectGarbledSecretWord(gh_garbled)) return 2;
@@ -98,6 +127,8 @@ int RunKeyRescueSelfTest() {
     if (DetectGarbledSecretWord(punctured)) return 7;
     if (!DetectGarbledSecretWord(slack)) return 8;
     if (DetectGarbledSecretWord(no_prefix)) return 9;
+    if (!DetectGarbledSecretWord(gh_prefix_garbled)) return 10;
+    if (DetectGarbledSecretWord(gh_prefix_two_off)) return 11;
     return 0;
 }
 

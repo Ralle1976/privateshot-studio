@@ -21,6 +21,11 @@
 // (RE_API_SECRET in src/pipeline/pii_patterns.py), widened to the full GitHub and
 // Slack prefix sets that the clean-read catalogue already knows.
 //
+// The prefix itself is not immune to the recogniser: the Windows ONNX front-end
+// reads the S16 corpus key as 'ghR_...', one glyph off 'ghp_'. A prefix of four
+// or more characters therefore tolerates a single substitution; the body guards
+// are unchanged.
+//
 // Mirror of src/pipeline/key_rescue.py (the cross-platform reference).
 
 #include <string>
