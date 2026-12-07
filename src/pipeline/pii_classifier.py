@@ -17,7 +17,6 @@ Classification rules:
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, List, Sequence
 
@@ -25,6 +24,7 @@ import numpy as np
 import onnxruntime as ort
 
 from src.models.features import CLASS_LABELS
+from src.pipeline.fragment_anchor import fragment_regionen
 from src.pipeline.key_rescue import detect_garbled_secret_word
 from src.pipeline.knowledge_pack import KnowledgePackError, load_knowledge_pack_file
 from src.pipeline.label_glue import fold_glued_label_regions, split_glued_label_tokens
@@ -41,6 +41,7 @@ from src.pipeline.name_in_filename import detect_sub_token_name, split_parts, su
 from src.pipeline.ocr_engine import OCRToken
 from src.pipeline.pack_rules import PackRules
 from src.pipeline.pii_patterns import clean_word, fold_german, is_date_shape
+from src.pipeline.redaction_region import RedactionRegion
 
 STRUCTURED_TYPES = {
     "EMAIL",
@@ -63,26 +64,6 @@ STRUCTURED_COLUMNS = {
     "DATE_OF_BIRTH": 15,
     "API_KEY_SECRET": 16,
 }
-
-
-@dataclass
-class RedactionRegion:
-    region_id: int
-    x: int
-    y: int
-    w: int
-    h: int
-    text: str
-    data_type: str
-    confidence: float
-    action: str  # "REDACT" | "REVIEW" | "SAFE"
-    reason: str
-    token_ids: List[int] = field(default_factory=list)
-    user_overridden: bool = False
-    # The region covers a part of its word (a name inside a file name). Its edges are
-    # pixel anchors, not OCR estimates: the padding around a detected region would eat
-    # the separator and the file name around it.
-    sub_token: bool = False
 
 
 def _safe_confidence(value: float) -> float:
@@ -277,6 +258,7 @@ class GLiNERLayoutPIIClassifier:
         regions.extend(self._file_name_regions(tokens, consumed))
         regions.extend(self._key_rescue_regions(tokens, consumed))
         regions.extend(self._label_value_regions(tokens, consumed, label_origin))
+        regions.extend(fragment_regionen(tokens, consumed, regions))
         # The split invented halves of words; the caller passed whole words. Fold
         # the regions back onto the caller's words before the ids are numbered -
         # boxes and token ids the caller sees stay in its index space.

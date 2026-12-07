@@ -20,6 +20,7 @@
 #include "card_glue.h"
 #include "label_glue.h"
 #include "label_value.h"
+#include "fragment_anchor.h"
 #include "name_list.h"
 #include "name_in_filename.h"
 #include "monitor_geometry.h"
@@ -7237,6 +7238,7 @@ int RunSelfTest(const std::wstring& out_png) {
     if (privateshot::RunCardGlueSelfTest() != 0) return 24;
     if (privateshot::RunLabelGlueSelfTest() != 0) return 25;
     if (privateshot::RunLabelValueSelfTest() != 0) return 26;
+    if (privateshot::RunFragmentAnchorSelfTest() != 0) return 27;
     if (RunIpDetectSelfTest() != 0) return 20;
     // Learned custom regexes must not carry a catastrophic-backtracking shape.
     if (InferenceEngine::IsSafeCustomStructuralRegex("(\\d+)+") ||

@@ -25,6 +25,7 @@ ENGINE_MODULES = (
     ("card_glue.cpp", "card_glue.obj"),
     ("label_glue.cpp", "label_glue.obj"),
     ("label_value.cpp", "label_value.obj"),
+    ("fragment_anchor.cpp", "fragment_anchor.obj"),
     ("redaction_ops.cpp", "redaction_ops.obj"),
     ("ip_detect.cpp", "ip_detect.obj"),
 )

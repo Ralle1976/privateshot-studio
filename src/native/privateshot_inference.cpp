@@ -32,6 +32,7 @@
 #include "card_glue.h"
 #include "label_glue.h"
 #include "label_value.h"
+#include "fragment_anchor.h"
 #include "name_in_filename.h"
 #include "redaction_ops.h"
 #include "resource.h"
@@ -7946,6 +7947,15 @@ std::vector<PS_Region> InferenceEngine::ClassifyTokensInternal(
             regions.push_back(r);
             consumed.insert(lv.value);
         }
+    }
+
+    // A damaged piece of a name next to the mailbox that carries it: the anchor is a
+    // region the passes above already claimed, so this runs last. The fragment gets its
+    // own box - a region that swallowed its anchor would hide the anchor's own span.
+    {
+        const std::vector<PS_Region> fragment_regionen =
+            FragmentAnkerRegions(tokens, consumed, regions, reg_id);
+        regions.insert(regions.end(), fragment_regionen.begin(), fragment_regionen.end());
     }
 
     // The caller's tokens are the ones it will show and index: back into their space.
