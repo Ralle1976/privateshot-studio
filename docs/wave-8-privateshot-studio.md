@@ -180,10 +180,27 @@ Referenz und in der Engine **anders herkunft** ist:
 
 - Die Referenz kennt die Regionen des Klassifikators (`pii_classifier`) und
   kann ein bereits beanspruchtes Token als Anker nehmen.
-- Die native Engine setzt die Person-Regeln (5a-5b) **vor** den
-  Klassifikator-Regionen um; `span_assigned` kennt eine Mailadresse oder
-  einen Dateinamen nicht als "beansprucht". Eine Regel 5c an der jetzigen
-  Stelle im Pipeline-Abschnitt haette im gemessenen Fall **keinen Anker**.
+- Die native Engine fuegt ihre Regionen erst **am Ende** von
+  `ClassifyTokensInternal` zusammen (`regions.push_back` an vier Stellen,
+  alle hinter dem Regel-Abschnitt). An der Stelle der Person-Regeln (5a/5b)
+  ist die Mailadresse bzw. der Dateiname deshalb **noch kein Anker** - dort
+  steht nur das Merkmal (`tf[9] = is_mail`), die Beanspruchung selbst wird
+  spaeter entschieden. Eine Regel 5c an der jetzigen Stelle haette im
+  gemessenen Fall **keinen Anker**.
+
+**Die entscheidende Messung (Windows-Knoten, ClearType/GDI):** das Korpus-Gate
+meldet `S18 [FAIL] ... PASS-II-LEAKS: [('Toma=', 'tomaszwisniewskibeispielhandelexample', 0.972)]`
+und beendet mit Exit 1 (vor dem Exit-Code-Fix: Exit 0). Der Leak ist damit
+real belegt: die ersten vier Buchstaben eines Nachnamens bleiben im Export
+lesbar. Auf einem Linux-Knoten (PIL-Stand-in) liest derselbe Frontend die
+Namenszeile unlesbar - S18 ist dort `PARTIAL`. Die Szene ist renderer-
+abhaengig; beide Werte sind Lauf-Messungen.
+
+**Der Befund betrifft die Referenz, nicht das ausgelieferte Produkt:** die
+Engine liest mit `Windows.Media.Ocr` (nicht dem ONNX-Fallback, den die
+Referenz benutzt) und schwaerzt den Namen vollstaendig - das ClearType-Gate
+ueber die ausgelieferte Binary ist der Produkt-Nachweis. Der ONNX-Fallback-
+Pfad der Engine teilt die Luecke der Referenz.
 
 Blast-Radius (SubQ-4M): die Regel braucht eine Anker-Quelle, die es heute in
 beiden Engines nicht gibt. Drei moegliche Wege, mit Risiko:
