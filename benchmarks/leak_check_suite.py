@@ -24,6 +24,13 @@ file is re-read with the Python ONNX front-end (see `second_ocr.py`). Where that
 front-end cannot read a name even in the *pre*-redaction image, its verdict is void
 rather than clean: the suite says so instead of claiming a pass it cannot support.
 
+**Pass II is the engine's second shipped model over those words.** The multilingual
+NER (`mbert_pass.py`) classifies the re-read words of the *written* file: a word is
+a leak only when the NER calls it a person and it fuzzy-matches a name readable
+before the burn; every other person-like word is reported as a finding, evidence
+rather than verdict. Without the fetched NER weights the column reads `-` and the
+suite says so - Pass II degrades the report honestly, it never weakens the pixel gate.
+
 Usage:  python benchmarks/leak_check_suite.py [--exe <PrivateShot.exe>]
 """
 from __future__ import annotations
@@ -38,6 +45,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import numpy as np
+from mbert_pass import MbertPass
 from PIL import Image
 from presentation_30_torture_suite import TortureScene, build_all_30_scenes
 from second_ocr import MIN_WORD_LEN, SecondOcr, normalize
@@ -102,7 +110,7 @@ def _hits(boxes: list[dict], x0: int, y0: int, x1: int, y1: int) -> bool:
     )
 
 
-def _check_scene(scene: TortureScene, ocr: SecondOcr, exe: Path) -> dict:
+def _check_scene(scene: TortureScene, ocr: SecondOcr, exe: Path, mbert: MbertPass) -> dict:
     raw_png = OUT / f"{scene.code}_raw.png"
     redacted_png = OUT / f"{scene.code}_app_redacted.png"
     json_out = OUT / f"{scene.code}_dev_diag.json"
@@ -140,11 +148,19 @@ def _check_scene(scene: TortureScene, ocr: SecondOcr, exe: Path) -> dict:
     readable_before = ocr.readable_names(raw_png, expected)
     ocr_leaks = ocr.survivors(redacted_png, readable_before)
 
+    # Pass II over the same written file: the NER judges the re-read words per line,
+    # against the names the first pass could actually read before the burn.
+    pass2 = mbert.pruefe(
+        ocr.words_by_line(redacted_png),
+        {normalize(w) for w in readable_before},
+    )
+
     return {
         "burned_leaks": burned_leaks,
         "ocr_leaks": ocr_leaks,
         "ocr_control_ok": bool(readable_before),
         "undetected": undetected,
+        "mbert": pass2,
     }
 
 
@@ -198,22 +214,33 @@ def main() -> int:
     (OUT / "leak_heuristics.json").unlink(missing_ok=True)
 
     ocr = SecondOcr(ROOT / "models", intra_op_threads=8)
+    mbert = MbertPass(ROOT / "models")
     scenes = [_control_scene(), *build_all_30_scenes()]
 
     burned_leaks: list[tuple[str, str, int]] = []
     ocr_leaks: list[tuple[str, str]] = []
+    mbert_leaks: list[tuple[str, str, str, float]] = []
+    mbert_funde: list[tuple[str, str, float]] = []
     undetected: list[tuple[str, str]] = []
     control_failed: list[str] = []
     scenes_with_control = 0
+    pass2_ran = False
 
-    print(f"{'# Scene':<40} {'ink left':>9} {'2nd-OCR':>9}")
-    print("-" * 62)
+    print(f"{'# Scene':<40} {'ink left':>9} {'2nd-OCR':>9} {'Pass-II':>8}")
+    print("-" * 71)
     for scene in scenes:
-        outcome = _check_scene(scene, ocr, exe)
+        outcome = _check_scene(scene, ocr, exe, mbert)
         for label, strokes in outcome["burned_leaks"]:
             burned_leaks.append((scene.code, label, strokes))
         for label in outcome["ocr_leaks"]:
             ocr_leaks.append((scene.code, label))
+        pass2 = outcome["mbert"]
+        if pass2["verfuegbar"]:
+            pass2_ran = True
+            for wort, treffer, prob in pass2["leaks"]:
+                mbert_leaks.append((scene.code, wort, treffer, prob))
+            for wort, prob in pass2["funde"]:
+                mbert_funde.append((scene.code, wort, prob))
         for label in outcome["undetected"]:
             undetected.append((scene.code, label))
         if outcome["ocr_control_ok"]:
@@ -221,11 +248,14 @@ def main() -> int:
         if not _ink_control_ok(scene):
             control_failed.append(scene.code)
         ocr_cell = "void" if not outcome["ocr_control_ok"] else str(len(outcome["ocr_leaks"]))
+        pass2_cell = "-" if not pass2["verfuegbar"] else str(len(pass2["leaks"]))
         strokes_left = sum(s for _, s in outcome["burned_leaks"])
-        print(f"{scene.code:<40} {strokes_left:>9} {ocr_cell:>9}")
+        print(f"{scene.code:<40} {strokes_left:>9} {ocr_cell:>9} {pass2_cell:>8}")
 
-    print("-" * 62)
+    print("-" * 71)
     print(f"scenes with a usable second-OCR control: {scenes_with_control}/{len(scenes)}")
+    if not pass2_ran:
+        print("[NOTE] Pass II (NER) did not run - weights not fetched (`python scripts/fetch_models.py`).")
 
     if undetected:
         print(f"\nDetector recall gaps (the app never claimed these - not leaks): {len(undetected)}")
@@ -244,13 +274,21 @@ def main() -> int:
         print("\n[FAIL] the second OCR front-end still reads these names from the written file:")
         for code, label in ocr_leaks:
             print(f"   {code}: {label!r}")
+    if mbert_leaks:
+        print("\n[FAIL] Pass II (NER) still classifies these as a person matching a readable-before name:")
+        for code, wort, treffer, prob in mbert_leaks:
+            print(f"   {code}: {wort!r} -> {treffer!r} (per={prob})")
+    if mbert_funde:
+        print("\n[NOTE] Pass II person-like words with no readable-before match (evidence, not verdict):")
+        for code, wort, prob in mbert_funde:
+            print(f"   {code}: {wort!r} (per={prob})")
     if scenes_with_control < len(scenes):
         print(
             f"\n[NOTE] {len(scenes) - scenes_with_control} scene(s) had no name the second front-end could read "
             "in the pre-redaction image. Its verdict there is void, not clean - the pixel gate above still applies."
         )
 
-    ok = not burned_leaks and not ocr_leaks and not control_failed
+    ok = not burned_leaks and not ocr_leaks and not mbert_leaks and not control_failed
     print("\n[PASS] every name the engine marked REDACT is destroyed in the file the app wrote" if ok else "\n[FAIL]")
     return 0 if ok else 1
 

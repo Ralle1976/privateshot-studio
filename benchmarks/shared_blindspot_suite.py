@@ -1,0 +1,214 @@
+"""Quantifies the shared blind spot between detector-side and verifier-side reading.
+
+Wave 7 handover section 8.1 asked for one run that drives the same scene stems
+through the fallback reading against the second OCR front-end and quantifies the
+shared blind spot. The leak gate's second front-end (`second_ocr.py`) reads with
+the same glyph recogniser weights the native engine carries as its ONNX fallback,
+so a systematic reading miss is invisible to both: the detector never redacts a
+name it never saw, and the verifier never sees a survivor. This suite measures
+that gap on the app-capture corpus (S16..S21 plus control C6):
+
+- The Python ONNX front-end (the fallback weights path) reads each rendered stem.
+- If the shipped engine binary is available, its `--dev-diag` tokens are the native
+  engine's own reading of the same stem. On Windows that reader is the
+  Windows.Media.Ocr primary (an independent primary per the wave 7 handover).
+- Per ground-truth item the readings are compared:
+    PY-UNLESBAR         item the fallback reading cannot account for
+    NATIV-UNLESBAR      item the native reading cannot account for
+    GETEILT-UNLESBAR    item neither reading accounts for - the true shared blind
+                        spot. Detector and verifier are blind there; a fallback-only
+                        pipeline ships such an item verbatim and no OCR re-read can
+                        flag it as a survivor.
+    NUR-NATIV-UNLESBAR  item the native reading misses but the fallback reading covers.
+- Pass II: the multilingual NER (`mbert_pass.py`) classifies the words the fallback
+  reading produced, per line, against the items it could account for. A person tag
+  that fuzzy-matches a covered item is classification evidence (the second model
+  independently identifies the item as a person); every other person-like word is a
+  finding, evidence not verdict. On the control C6 the garbled interface words
+  (Rdchuld, Lau&eit) are person-like to the NER (per 0.894 and 0.769) but stay
+  findings, because nothing they match was ever a name.
+
+Report-only: exit code is always 0. The suite claims nothing about pixels; the hard
+gates stay `leak_check_suite.py` and `app_capture_leak_suite.py`.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from app_capture_gatentechnik import MIN_WORT, norm
+from app_capture_leak_suite import KONTROLLE, SZENEN, lesen, stelle_utf8_konsole
+from mbert_pass import MbertPass
+from testkorpus import apps_leak
+from testkorpus.daten import Erwartungen
+
+from src.pipeline.ocr_engine import Stage1LayoutOCREngine
+from src.pipeline.text_compare import traeger_der_woerter, unerfasste_woerter
+
+ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_EXE = ROOT / "build" / "PrivateShot.exe"
+KONTROLLE_FUNKTION = apps_leak.c6_kreditrechner
+
+
+def item_match(eintrag: dict, texte: list[str]) -> tuple[set[str], bool]:
+    """The gate's item-to-reading match (`pruefe_szene`), as forms-plus-predicate.
+
+    Anchor items are covered when an anchor-prefix token exists; word items are
+    covered when every word has a read carrier and no word is missing. Using the
+    gate's own matching rules keeps the blind-spot numbers on the same standard the
+    leak gate applies - no second matching dialect. The returned forms are exactly
+    what the item contributes to Pass II's known set.
+    """
+    anker = eintrag.get("praefix_anker")
+    if anker:
+        return set(), any(text.startswith(anker) for text in texte)
+    wort_normen = [norm(w) for w in str(eintrag["text"]).split() if len(w) >= MIN_WORT]
+    if not wort_normen:
+        wort_normen = [norm(str(eintrag["text"]))]
+    gelesen = [norm(t) for t in texte]
+    trager = {
+        form
+        for formen in traeger_der_woerter(set(wort_normen), gelesen).values()
+        for form in formen
+    }
+    fehlend = unerfasste_woerter(wort_normen, gelesen)
+    return trager, bool(trager) and not fehlend
+
+
+def native_diagnose(exe: Path, png: Path, json_out: Path) -> dict:
+    """One --dev-diag run with a fresh heuristics file, same hygiene as the leak gate.
+
+    The heuristics DB is per-run fresh, so no learned state leaks across scenes or
+    into the numbers; `leak_check_suite` applies the same hygiene to its engine runs.
+    """
+    env = os.environ.copy()
+    env["PRIVATESHOT_HEURISTICS_PATH"] = str(json_out.with_suffix(".heuristics.json"))
+    redact_out = json_out.with_suffix(".redacted.png")
+    proc = subprocess.run(
+        [str(exe), "--dev-diag", str(png), str(json_out), "--redact-png", str(redact_out)],
+        capture_output=True,
+        text=True,
+        cwd=str(exe.parent),
+        env=env,
+    )
+    if proc.returncode != 0:
+        raise SystemExit(f"--dev-diag failed ({proc.returncode}): {proc.stderr[-600:]}")
+    return json.loads(json_out.read_text(encoding="utf-8"))
+
+
+def szene_blindstelle(name: str, funktion, arbeits: Path, engine, mbert: MbertPass,
+                      exe: Path | None) -> dict:
+    """Render one stem, read it with both readers, quantify the gap, run Pass II."""
+    erw = Erwartungen()
+    funktion(erw, arbeits, name)
+    png = arbeits / name
+    items = erw.dateien.get(name, [])
+
+    tokens_py = lesen(png, engine)
+    texte_py = [t.text for t in tokens_py]
+
+    gelesen_normen: set[str] = set()
+    py_unlesbar: list[str] = []
+    for eintrag in items:
+        formen, abgedeckt = item_match(eintrag, texte_py)
+        if abgedeckt:
+            gelesen_normen |= formen
+        else:
+            py_unlesbar.append(str(eintrag["text"]))
+    bekannte = {norm(t.text) for t in tokens_py if norm(t.text) in gelesen_normen}
+
+    native_unlesbar: list[str] | None = None
+    geteilt_unlesbar = list(py_unlesbar)
+    nur_native_unlesbar: list[str] = []
+    if exe:
+        diag = native_diagnose(exe, png, arbeits / f"{Path(name).stem}_dev_diag.json")
+        texte_native = [t["text"] for t in diag.get("tokens", [])]
+        native_unlesbar = [str(e["text"]) for e in items if not item_match(e, texte_native)[1]]
+        py_set = set(py_unlesbar)
+        geteilt_unlesbar = [t for t in native_unlesbar if t in py_set]
+        nur_native_unlesbar = [t for t in native_unlesbar if t not in py_set]
+
+    zeilen: dict[int, list[str]] = {}
+    for t in tokens_py:
+        zeilen.setdefault(t.line_id, []).append(t.text)
+    pass2 = mbert.pruefe(
+        [zeilen[k] for k in sorted(zeilen)],
+        bekannte,
+    )
+
+    return {
+        "szene": name,
+        "erwartet": len(items),
+        "py_unlesbar": py_unlesbar,
+        "native_unlesbar": native_unlesbar,
+        "geteilt_unlesbar": geteilt_unlesbar,
+        "nur_native_unlesbar": nur_native_unlesbar,
+        "pass2": pass2,
+    }
+
+
+def main() -> int:
+    stelle_utf8_konsole()
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--models-dir", type=Path, default=ROOT / "models")
+    parser.add_argument("--ausgabe", type=Path, default=ROOT / "build" / "shared_blindspot")
+    parser.add_argument("--exe", type=Path, default=None,
+                        help="engine binary for the native reading comparison")
+    parser.add_argument("--szenen", nargs="*", default=[*sorted(SZENEN), KONTROLLE])
+    args = parser.parse_args()
+
+    engine = Stage1LayoutOCREngine(args.models_dir, intra_op_threads=8)
+    mbert = MbertPass(args.models_dir)
+    args.ausgabe.mkdir(parents=True, exist_ok=True)
+    funktionen = {**SZENEN, KONTROLLE: KONTROLLE_FUNKTION}
+    exe = args.exe if args.exe and Path(args.exe).is_file() else None
+    if args.exe and not exe:
+        print(f"[NOTE] {args.exe} nicht gefunden - nur die Fallback-Lesung wird verglichen.")
+
+    berichte = []
+    for name in args.szenen:
+        if name not in funktionen:
+            print(f"unbekannte Szene: {name} (verfuegbar: {', '.join(sorted(funktionen))})")
+            return 2
+        bericht = szene_blindstelle(name, funktionen[name], args.ausgabe, engine, mbert, exe)
+        berichte.append(bericht)
+        py_liest = bericht["erwartet"] - len(bericht["py_unlesbar"])
+        nativ_liest = "-" if bericht["native_unlesbar"] is None else bericht["erwartet"] - len(bericht["native_unlesbar"])
+        print(f"[{bericht['szene']}] erwartet={bericht['erwartet']} "
+              f"py-lesung={py_liest} nativ={nativ_liest} "
+              f"geteilt_unlesbar={len(bericht['geteilt_unlesbar'])}")
+        if bericht["py_unlesbar"]:
+            print(f"   py-unlesbar: {bericht['py_unlesbar']}")
+        if bericht["native_unlesbar"]:
+            print(f"   nativ-unlesbar: {bericht['native_unlesbar']}")
+        if bericht["nur_native_unlesbar"]:
+            print(f"   nur-nativ-unlesbar (Fallback-Lesung liest besser): {bericht['nur_native_unlesbar']}")
+        pass2 = bericht["pass2"]
+        if not pass2["verfuegbar"]:
+            print("   Pass II nicht gelaufen (Gewichte fehlen)")
+        for wort, treffer, prob in pass2["leaks"]:
+            print(f"   pass2-person {wort!r} -> {treffer!r} (per={prob})")
+        for wort, prob in pass2["funde"]:
+            print(f"   pass2-fund {wort!r} (per={prob})")
+
+    geteilt_total = sum(len(b["geteilt_unlesbar"]) for b in berichte)
+    erwartet_total = sum(b["erwartet"] for b in berichte)
+    print()
+    if geteilt_total:
+        print(f"[Befund] {geteilt_total} von {erwartet_total} Items in der geteilten Blindstelle - "
+              "weder Fallback- noch Native-Lesung sieht sie; kein OCR-Gate kann sie verifizieren.")
+    else:
+        print(f"[Befund] 0 von {erwartet_total} Items in der geteilten Blindstelle - "
+              "die geteilten Gewichte fuehren auf diesem Korpus zu keiner gemeinsamen Leseluecke.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

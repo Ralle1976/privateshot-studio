@@ -14,9 +14,15 @@ closes the corpus half so it can run wherever the corpus itself can be rendered:
 3. Burn: every readable expected item is turned into a REDACT region and pushed through the
    real Python companion write path (`RedactionPipeline.commit_and_save_redacted_png` -
    solid blackout burn plus verified RAM zeroization of the raw buffer).
-4. Gate: zero survivors, asserted twice - every burned region must be uniformly black
-   (pixel destruction), and the second OCR re-read of the written file must find none of
-   the previously readable words again.
+4. Gate: zero survivors, asserted threefold - every burned region must be uniformly black
+   (pixel destruction), the second OCR re-read must find none of the previously readable
+   words again, and Pass II - the multilingual NER (`mbert_pass.py`), the engine's
+   independently weighted second shipped model - must classify none of the post-burn
+   words as a person matching a readable-before name. Person-like words without such a
+   match are reported as findings, evidence rather than verdict. Without the fetched NER
+   weights Pass II is reported as unavailable instead of silently dropping from the
+   verdict; it can only make the gate stricter, never certify a scene the first two
+   assertions would have failed.
 
 **The detector axis (added):** steps 2-4 prove the *write path*, not the *detection* - the
 regions above are built from the ground truth, so they say nothing about what the program
@@ -71,6 +77,7 @@ from app_capture_ink_gate import (
     regionen_schwarz,
     ueberlebende_ink,
 )
+from mbert_pass import MbertPass
 from PIL import Image
 from testkorpus import apps_leak
 from testkorpus.daten import Erwartungen
@@ -115,13 +122,13 @@ def lesbare_worte(tokens: list[OCRToken], normen: set[str]) -> list[str]:
 
 
 def pruefe_szene(name: str, funktion, modelle: Path, arbeits: Path,
-                 engine: Stage1LayoutOCREngine) -> dict:
+                 engine: Stage1LayoutOCREngine, mbert: MbertPass) -> dict:
     """Render, per-item positive control, burn through the companion write path, gate.
 
     Only expected items the front-end demonstrably reads before the burn enter the gate.
     Returns one report; status is PASS (all items covered), PARTIAL (proof only for the
-    read items, listed in "ungedeckt"), FAIL (survivors or non-black boxes) or VOID
-    (nothing readable at all).
+    read items, listed in "ungedeckt"), FAIL (survivors, non-black boxes or a Pass II
+    leak) or VOID (nothing readable at all).
     """
     erw = Erwartungen()
     png = arbeits / name
@@ -165,7 +172,8 @@ def pruefe_szene(name: str, funktion, modelle: Path, arbeits: Path,
             ungedeckt.append(str(eintrag["text"]))
     if not gelesen_normen and not anker_items:
         return {"szene": name, "status": "VOID", "erwartet": len(items),
-                "gelesen_vor": 0, "regionen": 0, "leaks": [], "ungedeckt": ungedeckt}
+                "gelesen_vor": 0, "regionen": 0, "leaks": [], "ungedeckt": ungedeckt,
+                "mbert_verfuegbar": mbert.verfuegbar, "mbert_leaks": [], "mbert_funde": []}
 
     vor = lesbare_worte(tokens_vor, gelesen_normen)
     regionen = brenn_regionen(tokens_vor, gelesen_normen) + anker_regionen(tokens_vor, anker_items)
@@ -177,6 +185,16 @@ def pruefe_szene(name: str, funktion, modelle: Path, arbeits: Path,
     tokens_nach = lesen(ablage, engine)
     nach = lesbare_worte(tokens_nach, gelesen_normen)
     survivors = sorted({w for w in nach if norm(w) in {norm(v) for v in vor}})
+    # Pass II: the NER judges the post-burn words per line, against the names the
+    # first pass could actually read before the burn. A leak here is a person tag
+    # that also fuzzy-matches a readable-before name; the rest is reported evidence.
+    nach_zeilen: dict[int, list[str]] = {}
+    for t in tokens_nach:
+        nach_zeilen.setdefault(t.line_id, []).append(t.text)
+    pass2 = mbert.pruefe(
+        [nach_zeilen[k] for k in sorted(nach_zeilen)],
+        {norm(v) for v in vor},
+    )
     kaputt = regionen_schwarz(ablage, regionen)
     # Anchored items: the burn box is the OCR token, the truth box is the
     # font-measured range of the key. No surviving ink there is the proof that
@@ -189,11 +207,13 @@ def pruefe_szene(name: str, funktion, modelle: Path, arbeits: Path,
         kasten = {"x": x0, "y": y0, "w": x1 - x0, "h": y1 - y0}
         if ueberlebende_ink(quelle, geschrieben, kasten):
             anker_lecks.append(str(eintrag["text"]))
-    status = "FAIL" if (survivors or kaputt or anker_lecks) else ("PARTIAL" if ungedeckt else "PASS")
+    status = "FAIL" if (survivors or kaputt or anker_lecks or pass2["leaks"]) else ("PARTIAL" if ungedeckt else "PASS")
     return {
         "szene": name, "status": status,
         "erwartet": len(items), "gelesen_vor": len(vor), "regionen": len(regionen),
         "pixel_gate_fehler": kaputt, "leaks": survivors, "ungedeckt": ungedeckt,
+        "mbert_verfuegbar": pass2["verfuegbar"], "mbert_leaks": pass2["leaks"],
+        "mbert_funde": pass2["funde"],
         "ram_genullt": quittung.raw_buffer_zeroed, "ausgabe": str(ablage.name),
     }
 
@@ -208,6 +228,7 @@ def main() -> int:
 
     engine = Stage1LayoutOCREngine(args.models_dir, intra_op_threads=8)
     classifier = classifier_fuer(args.models_dir)
+    mbert = MbertPass(args.models_dir)
     args.ausgabe.mkdir(parents=True, exist_ok=True)
 
     berichte = []
@@ -215,10 +236,11 @@ def main() -> int:
         if name not in SZENEN:
             print(f"unbekannte Szene: {name} (verfuegbar: {', '.join(sorted(SZENEN))})")
             return 2
-        bericht = pruefe_szene(name, SZENEN[name], args.models_dir, args.ausgabe, engine)
+        bericht = pruefe_szene(name, SZENEN[name], args.models_dir, args.ausgabe, engine, mbert)
         berichte.append(bericht)
         extras = "" if not bericht.get("leaks") else f" LEAKS: {bericht['leaks']}"
         extras += "" if not bericht.get("pixel_gate_fehler") else f" PIXEL-GATE: {bericht['pixel_gate_fehler']}"
+        extras += "" if not bericht.get("mbert_leaks") else f" PASS-II-LEAKS: {bericht['mbert_leaks']}"
         extras += "" if not bericht.get("ungedeckt") else \
             f" OHNE GATE-ANSPRUCH (Frontend liest das Item nicht als Ganzes): {bericht['ungedeckt']}"
         print(f"[{bericht['status']}] {name}: erwartet={bericht['erwartet']} "
@@ -228,6 +250,13 @@ def main() -> int:
     print(f"{sum(1 for b in berichte if b['status'] == 'PASS')} von {len(berichte)} Szenen voll abgedeckt"
           + (f", {teil} nur fuer die gelesenen Items bewiesen (siehe OHNE GATE-ANSPRUCH)" if teil else "")
           + ": 0 lesbare Reste nach dem Burn, RAM-Nullung verifiziert")
+    if not any(b.get("mbert_verfuegbar") for b in berichte):
+        print("Pass II (NER) nicht gelaufen - Gewichte nicht geholt (`python scripts/fetch_models.py`).")
+    pass2_funde = [(b["szene"], wort, prob) for b in berichte for wort, prob in b.get("mbert_funde", [])]
+    if pass2_funde:
+        print("Pass II Funde (person-aehnlich ohne Lesbar-vor-Treffer, Beleg statt Verdict):")
+        for szene, wort, prob in pass2_funde:
+            print(f"   {szene}: {wort!r} (per={prob})")
 
     # ---- Detector axis: what the program itself finds, not what the corpus says.
     print("\nDetektor-Achse (echter Klassifikator, eigene Regionen):")

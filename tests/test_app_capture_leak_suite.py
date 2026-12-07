@@ -44,6 +44,16 @@ from src.pipeline.ocr_engine import Stage1LayoutOCREngine
 MODELS = ROOT / "models"
 
 
+class _PassZweiLeer:
+    """Pass II stub: available and empty, so these gate tests exercise the exact match
+    and the pixel gate. Pass II's own logic lives in tests/test_mbert_pass.py."""
+
+    verfuegbar = True
+
+    def pruefe(self, zeilen, bekannte_formen):
+        return {"verfuegbar": True, "leaks": [], "funde": []}
+
+
 @pytest.fixture(scope="module")
 def engine() -> Stage1LayoutOCREngine:
     return Stage1LayoutOCREngine(MODELS, intra_op_threads=8)
@@ -81,7 +91,7 @@ def test_all_scenes_render_with_inventory(tmp_path: Path):
 
 def test_terminal_scene_gate_covers_read_items(engine, tmp_path: Path):
     bericht = pruefe_szene("S16_IDE_Terminal_Build.png", SZENEN["S16_IDE_Terminal_Build.png"],
-                           MODELS, tmp_path, engine)
+                           MODELS, tmp_path, engine, mbert=_PassZweiLeer())
     assert bericht["status"] in ("PASS", "PARTIAL"), bericht
     assert bericht["gelesen_vor"] > 0, "Positivkontrolle leer: Frontend liest die Szene nicht"
     assert bericht["ram_genullt"] is True
@@ -103,7 +113,7 @@ def test_gate_marks_partially_read_scenes_as_partial(engine, tmp_path: Path, mon
 
     monkeypatch.setattr(sys.modules["app_capture_leak_suite"], "lesen", _lesen)
     bericht = pruefe_szene("S16_IDE_Terminal_Build.png", SZENEN["S16_IDE_Terminal_Build.png"],
-                           MODELS, tmp_path, engine)
+                           MODELS, tmp_path, engine, mbert=_PassZweiLeer())
     assert bericht["status"] == "PARTIAL", bericht
     assert bericht["gelesen_vor"] == 1
     # The name is read only by its first word: the surname "von Bergmann" stays
@@ -118,7 +128,7 @@ def test_gate_fails_without_burn(engine, tmp_path: Path, monkeypatch: pytest.Mon
     monkeypatch.setattr(sys.modules["app_capture_leak_suite"], "brenn_regionen",
                         lambda tokens, normen: [])
     bericht = pruefe_szene("S16_IDE_Terminal_Build.png", SZENEN["S16_IDE_Terminal_Build.png"],
-                           MODELS, tmp_path, engine)
+                           MODELS, tmp_path, engine, mbert=_PassZweiLeer())
     assert bericht["status"] == "FAIL"
     assert bericht["leaks"], "gate accepted an unredacted export"
 

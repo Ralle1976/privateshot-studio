@@ -60,6 +60,20 @@ class SecondOcr:
         buffer = SecurePixelBuffer.from_rgba_array(np.asarray(image))
         return [t.text for t in self.engine.run_on_buffer(buffer)]
 
+    def words_by_line(self, png: Path) -> list[list[str]]:
+        """The words grouped by their text line, in reading order.
+
+        Pass II (`mbert_pass.py`) feeds the NER one line per row: a person tag
+        must not bleed from a name into an unrelated line, the same clause
+        boundary the shipped engine draws between disconnected cells.
+        """
+        image = Image.open(png).convert("RGBA")
+        buffer = SecurePixelBuffer.from_rgba_array(np.asarray(image))
+        zeilen: dict[int, list[str]] = {}
+        for token in self.engine.run_on_buffer(buffer):
+            zeilen.setdefault(token.line_id, []).append(token.text)
+        return [zeilen[key] for key in sorted(zeilen)]
+
     def readable_names(self, png: Path, expected: set[str]) -> set[str]:
         """The expected names this front-end can actually read in the given image."""
         return {w for w in self.words(png) if normalize(w) in expected}
