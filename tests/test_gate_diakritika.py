@@ -76,6 +76,33 @@ def test_alle_gates_teilen_die_norm():
     assert native_norm is vergleichsnorm
 
 
+def test_die_schwester_benchmarks_teilen_die_norm():
+    """The two sister benchmarks carried the same un-folded copy until wave 6.
+
+    `second_ocr.normalize` feeds the leak check's positive control and its leak
+    verdict; the torture suite inlined the same expression twice. With their own
+    copy a name the front-end transliterates never matched the ground truth, so a
+    scene could lose its control and its verdict degraded to `void`.
+    """
+    from presentation_30_torture_suite import check_post_redaction_ocr_leaks
+    from second_ocr import normalize
+
+    assert normalize("Yılmaz") == normalize("Yilmaz")
+    assert normalize("Nißen") == normalize("Nissen")
+    assert normalize("Łukasz") == normalize("Lukasz")
+
+    # The torture suite's leak gate must see a transliterated name as a leak, and
+    # must not invent one for a name that is not in the scene.
+    from presentation_30_torture_suite import TortureScene
+
+    szene = TortureScene("T", 200, 100)
+    szene.words = [(0, 0, 10, 10, "Yılmaz,", "name", "r1")]
+    szene.expect_review_rows = set()
+    befund = check_post_redaction_ocr_leaks(szene, {"tokens": [{"text": "Yilmaz"}]})
+    assert befund == ["Yilmaz"]
+    assert check_post_redaction_ocr_leaks(szene, {"tokens": [{"text": "Zimmermann"}]}) == []
+
+
 # --------------------------------------------------------------------------- die Merge-Regel
 
 

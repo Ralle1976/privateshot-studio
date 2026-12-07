@@ -17,12 +17,14 @@ from src.pipeline.pii_patterns import (
     RE_IBAN_HEAD,
     RE_VAT_ID,
     de_street_span,
+    ean13_ok,
     ip_address_kind,
     ip_candidate,
     join_spaced_iban,
     klebte_ziffern,
     luhn_ok,
     normalize_iban_chunk,
+    ziffern_gruppen,
 )
 
 MAX_JOIN_GAP_PX = 30
@@ -52,6 +54,29 @@ FORCED_FEATURES: Dict[int, str] = {
     13: "IBAN_ACCOUNT",
     16: "API_KEY_SECRET",
 }
+
+
+def _ist_kartenblock(ziffern: str, gruppen: List[int]) -> bool:
+    """The shipped engine's card contract, mirrored (privateshot_inference.cpp).
+
+    Sixteen digits in groups of four are a card by SHAPE. The reference's own clean
+    4x4 path already claims that shape without a checksum (`RE_CC_FULL` sets the
+    structural feature), so the glued path must not be weaker than it: an OCR that
+    garbled one digit of the card would otherwise leave the first eight digits
+    readable in the redacted screenshot, which is exactly what the S17 measurement
+    showed before the glue rule existed.
+
+    A run that is not 4x4 proves nothing by shape and needs the checksum, and an
+    EAN-13 article number is never a card - the same two guards the native engine
+    applies.
+    """
+    if not ziffern.isdigit():
+        return False
+    if len(ziffern) == 16 and gruppen and all(g % 4 == 0 for g in gruppen):
+        return True
+    if 13 <= len(ziffern) <= 19 and ziffern[0] != "0" and not ean13_ok(ziffern):
+        return luhn_ok(ziffern)
+    return False
 
 
 def _gap(tokens, left: int, right: int) -> int:
@@ -187,9 +212,9 @@ def claim_high_confidence_spans(ctx, enable_ip_address: bool = False) -> set[int
     # ('Guthabenkar1e55554444') plus the two clean groups '3333' and '1111'. The 4x4
     # rule needs four clean four-digit words, so it never fired - only the trailing
     # eight digits were claimed (as a phone number) and the first eight stayed
-    # readable in the redacted screenshot. A glued label plus a 16-digit run with a
-    # valid Luhn check digit is a card; the checksum is the prose guard, so a number
-    # in a sentence stays untouched.
+    # readable in the redacted screenshot. The block is judged by the shipped
+    # engine's contract (`_ist_kartenblock`), so the glued path is never weaker than
+    # the clean one.
     for lid in ctx.ordered_line_ids:
         idxs = ctx.lines[lid]
         for pos, i in enumerate(idxs):
@@ -200,22 +225,32 @@ def claim_high_confidence_spans(ctx, enable_ip_address: bool = False) -> set[int
                 continue
             span = [i]
             ziffern = kleb[1]
+            gruppen = ziffern_gruppen(ziffern)
+            ziffern = ziffern.replace("-", "")
             for j in idxs[pos + 1 :]:
-                if j in reserved or not clean[j].isdigit() or not 1 <= len(clean[j]) <= 6:
+                if j in reserved or _gap(tokens, span[-1], j) > MAX_JOIN_GAP_PX:
                     break
-                if _gap(tokens, span[-1], j) > MAX_JOIN_GAP_PX:
+                if clean[j] == "-":
+                    # A hyphen printed between two card groups belongs to the block;
+                    # the shipped engine carries it in the run the same way.
+                    span.append(j)
+                    continue
+                if not clean[j].isdigit() or not 1 <= len(clean[j]) <= 6:
                     break
                 if len(ziffern) + len(clean[j]) > 19:
                     break
                 span.append(j)
                 ziffern += clean[j]
-                if len(ziffern) >= 16:
+                gruppen.append(len(clean[j]))
+                if len(ziffern) >= 19:
                     break
-            if len(ziffern) != 16 or not luhn_ok(ziffern):
+            while span and clean[span[-1]] == "-":
+                span.pop()
+            if not _ist_kartenblock(ziffern, gruppen):
                 continue
             for k in span:
                 tok_feats[k, 12] = 1.0
-            _force(meta, span, "CREDIT_CARD", "Kartennummer an ihre Beschriftung geklebt (Pruefziffer passt)")
+            _force(meta, span, "CREDIT_CARD", "Kartennummer an ihre Beschriftung geklebt")
             reserved.update(span)
 
     # Strong single-token features (email, IBAN, card, tax id, API secret).

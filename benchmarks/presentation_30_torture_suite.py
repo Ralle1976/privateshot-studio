@@ -34,6 +34,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from build_native import find_toolchain, run_tool
+from src.pipeline.text_compare import vergleichsnorm
 
 OUT = ROOT / "build" / "bench_30"
 EXE = OUT / "bench_eval.exe"
@@ -690,16 +691,22 @@ def eval_and_redact(sc: TortureScene, res: dict) -> tuple[int, int, list[str], l
 
 
 def check_post_redaction_ocr_leaks(sc: TortureScene, post_res: dict) -> list[str]:
-    """Verifies on the REDACTED output PNG that ZERO REDACT-required name words can still be read by OCR."""
+    """Verifies on the REDACTED output PNG that ZERO REDACT-required name words can still be read by OCR.
+
+    Both sides go through the one shared comparison form
+    (`src/pipeline/text_compare.py`). This suite used to carry its own un-folded
+    copy, so a name the front-end transliterates ("Yılmaz, Ayşe" in P15) never
+    matched the ground truth and could not have been reported as a leak.
+    """
     name_words_norm = {
-        re.sub(r"\W+", "", w[4]).lower()
+        vergleichsnorm(w[4])
         for w in sc.words
-        if w[5] == "name" and w[6] not in sc.expect_review_rows and len(re.sub(r"\W+", "", w[4])) >= 3
+        if w[5] == "name" and w[6] not in sc.expect_review_rows and len(vergleichsnorm(w[4])) >= 3
     }
     leaks: list[str] = []
     for t in post_res.get("tokens", []):
         txt = t[6] if isinstance(t, list) else t.get("text", "")
-        norm = re.sub(r"\W+", "", str(txt)).lower()
+        norm = vergleichsnorm(txt)
         if norm and norm in name_words_norm:
             leaks.append(str(txt))
     return leaks

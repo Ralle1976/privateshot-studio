@@ -299,23 +299,43 @@ def luhn_ok(ziffern: str) -> bool:
     return summe % 10 == 0
 
 
+def ean13_ok(ziffern: str) -> bool:
+    """EAN-13 article number check digit (mirror of the native `Ean13Ok`).
+
+    A 13-digit article number satisfies the Luhn-style weighted sum often enough to
+    be mistaken for a card; the shipped engine excludes it explicitly, so the
+    reference has to exclude it too or the two disagree about what a card is.
+    """
+    if len(ziffern) != 13 or not ziffern.isdigit():
+        return False
+    summe = sum(int(ziffern[k]) * (3 if k % 2 else 1) for k in range(12))
+    return (10 - summe % 10) % 10 == int(ziffern[12])
+
+
 def klebte_ziffern(text: str) -> Optional[Tuple[str, str]]:
     """Split a word the recogniser glued onto a digit run: ('Guthabenkar1e', '55554444').
 
     The label must carry at least three letters - a pure number is a number, not a
     glue. The OCR garbles letters into digits ('Guthabenkarte' -> 'Guthabenkar1e'),
-    so the label part may contain digits itself.
+    so the label part may contain digits itself. Hyphens inside the run belong to it:
+    a card printed as '5555-4444' behind its label is the same glue, and the shipped
+    engine accepts the hyphen between card groups as well.
     """
     ziffern = ""
     rest = text
-    while rest and rest[-1].isdigit():
+    while rest and (rest[-1].isdigit() or rest[-1] == "-"):
         ziffern = rest[-1] + ziffern
         rest = rest[:-1]
-    if len(ziffern) < 8 or len(rest) < 3:
+    if len(ziffern.replace("-", "")) < 8 or len(rest) < 3:
         return None
     if sum(1 for ch in rest if ch.isalpha()) < 3:
         return None
     return rest, ziffern
+
+
+def ziffern_gruppen(lauf: str) -> List[int]:
+    """The group sizes of a digit run: '5555-4444' -> [4, 4], '55554444' -> [8]."""
+    return [len(teil) for teil in lauf.split("-") if teil]
 
 
 def de_street_span(words: Sequence[str], start: int) -> Optional[List[int]]:

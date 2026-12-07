@@ -11,6 +11,28 @@ All notable changes and development milestones for **PrivateShot** are documente
 
 _Der `v3.1.0`-Tag und die Veroeffentlichung bleiben Owner-Schritte (siehe `docs/RELEASE-CHECKLIST.md`); die Release-Notes stehen in der Sektion unten._
 
+### Eine angeklebte Kartennummer bleibt nicht mehr halb lesbar (`src/pipeline/span_rules.py`, `src/pipeline/pii_patterns.py`)
+
+- **Verifizierter Befund, gemessen am echten Detektor:** die Klebe-Regel aus `08ca925` verlangte **genau** 16 Ziffern **und** eine gültige Luhn-Prüfziffer. Drei gemessene Löcher blieben damit offen:
+  | Fall | Vorher | Nachher |
+  |---|---|---|
+  | 4x4-Block angeklebt, **Prüfziffer kaputt** (eine Ziffer vom OCR entstellt) | nur `3333 1112` als Telefonnummer — **die ersten 8 Ziffern blieben lesbar** | ganze Karte `CREDIT_CARD` |
+  | **15-stellige** Karte angeklebt (Amex-Form) | **überhaupt keine Region** — die ganze Nummer blieb lesbar | ganze Karte `CREDIT_CARD` |
+  | **Bindestrich** zwischen zwei Gruppen | keine Region | ganze Karte `CREDIT_CARD` |
+- **Die Ursache ist eine innere Inkonsistenz, kein fehlender Schutz:** der **saubere** 4x4-Pfad der Referenz (`RE_CC_FULL` → Strukturmerkmal 12) schwärzt einen 16-stelligen Viererblock **ohne** Prüfziffer — gemessen. Nur der **angeklebte** Pfad verlangte sie und war damit der schwächere von beiden. Ein OCR, der eine Ziffer entstellt, ließ so ausgerechnet die angeklebte Hälfte lesbar.
+- **Jetzt entscheidet der angeklebte Pfad wie die ausgelieferte Engine** (`src/native/privateshot_inference.cpp`): sechzehn Ziffern in Vierergruppen sind eine Karte **der Form nach**; ein Lauf, der nicht 4x4 ist, braucht die Prüfziffer und darf keine EAN-13-Artikelnummer sein. Die Form ist der Beweis, die Prüfziffer bestätigt ihn nur — sie darf ihn nicht mehr verhindern.
+- **Bewusst nicht geändert:** der saubere Pfad bleibt bei `REDACT` (die native Engine gibt dort `REVIEW`). Die Referenz ist damit an dieser Stelle **strenger** als das Produkt, nicht gleich — eine Herabstufung wäre eine Sicherheitsregression, keine Parität. Der Unterschied steht im Code-Kommentar statt als Parität behauptet zu werden.
+- **EAN-13-Spiegel:** `pii_patterns.ean13_ok` spiegelt `Ean13Ok` der nativen Engine; ohne sie würde eine 13-stellige Artikelnummer hinter einer Beschriftung als Karte gelten.
+- **Ehrliche Grenze:** acht Ziffern an einer Beschriftung **ohne** Nachbargruppe bleiben unangetastet — dafür gibt es keinen Karten-Beleg, und die ausgelieferte Engine beansprucht sie ebenfalls nicht.
+- **Nachweis:** `tests/test_card_glue_recovery.py` (12 Tests). Der Test „Prosa-Zahl ohne Luhn bleibt unangetastet“ wurde **bewusst umgekehrt** und durch zwei Tests ersetzt: der 4x4-Block mit kaputter Prüfziffer ist eine Karte, und ein **nicht**-4x4-Lauf ohne Prüfziffer bleibt unangetastet. Die Prämisse des alten Tests („dieselbe Form, aber die Prüfziffer passt nicht: eine Prosa-Zahl muss lesbar bleiben“) ist am sauberen Pfad derselben Referenz messbar falsch.
+- **Nicht erreicht (kein Compiler auf diesem Knoten):** die native Engine weist in `extrahiere_kartenziffern` jedes Nicht-Ziffern-Zeichen zurück, erkennt eine angeklebte Beschriftung also nicht. Klebt `Windows.Media.Ocr` jemals eine Karte an ihr Label, bleibt sie in der ausgelieferten Engine lesbar. Der Referenz-Fix ist damit **kein** Produkt-Fix — die C++-Parität bleibt eine offene Aufgabe für eine Welle mit MSVC.
+
+### Die Schwester-Benchmarks teilen jetzt die eine Vergleichsform (`benchmarks/second_ocr.py`, `benchmarks/presentation_30_torture_suite.py`)
+
+- **Verifizierte Drift:** nach Wave 5 nutzten drei Korpus-Gates `text_compare.vergleichsnorm`, die beiden Schwester-Benchmarks trugen aber je eine **eigene, ungefaltete** Kopie (`second_ocr.normalize` plus zwei Inlines in der Torture-Suite) — genau die Drift, die in Wave 5 den Diakritika-Fehler ausgelöst hatte. `P15` trägt `Yılmaz, Ayşe`; ein Frontend, das `Yılmaz` als `Yilmaz` liest, konnte dort nie als Leck gemeldet werden.
+- **Jetzt:** alle fünf Gates benutzen die eine Norm. `tests/test_gate_diakritika.py` prüft das für die Schwester-Benchmarks mit — inklusive des Gegenbeweises, dass die Torture-Suite einen transliterierten Namen jetzt als Leck meldet und keinen erfindet.
+- **Gemessener Vorher/Nachher-Lauf (`benchmarks/leak_check_suite.py`, ausgelieferte `build/PrivateShot.exe`):** **kein Unterschied** — vorher wie nachher `1/31` Szenen mit brauchbarer Zweit-OCR-Kontrolle, Exit 0. Die 30 `void`-Szenen sind **keine** Norm-Folge, sondern ein Erkennungslimit: das Python-ONNX-Frontend liest auf diesen 1920-px-Szenen praktisch nichts (`P01` → `['l-', '`-d', 'l/', '-']`, `P04` → `['Zdo"khh#']`, `P15` → `['l', '.', '.', '.', ',.|', '-']`). Der Norm-Sync ist trotzdem richtig — er entfernt eine echte Drift und ist am Test bewiesen — aber er hebt die Abdeckung **dieses** Gates nicht.
+
 ## [3.1.0] - 2026-12-07 — Credentials ohne OCR, Sub-Token-Namen im Dateinamen, Export-Gate, Tinte-Wachstum, IP-Schutz-Ebene & Windows-ClearType-Gates
 
 

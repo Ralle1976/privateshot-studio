@@ -13,7 +13,6 @@ result.
 """
 from __future__ import annotations
 
-import re
 from pathlib import Path
 
 import numpy as np
@@ -21,6 +20,7 @@ from PIL import Image
 
 from src.pipeline.memory_guard import SecurePixelBuffer
 from src.pipeline.ocr_engine import Stage1LayoutOCREngine
+from src.pipeline.text_compare import vergleichsnorm
 
 # A name word counts as read back when it has at least this many characters; the
 # torture suite uses the same floor, so a single glyph of OCR noise cannot raise it.
@@ -28,8 +28,16 @@ MIN_WORD_LEN = 3
 
 
 def normalize(text: str) -> str:
-    """Reduce a token to its comparable characters."""
-    return re.sub(r"\W+", "", str(text)).lower()
+    """Reduce a token to its comparable characters.
+
+    The one shared comparison form (`src/pipeline/text_compare.py`). This module used
+    to carry its own copy that folded nothing, so a name the ONNX front-end
+    transliterates ("Yılmaz" read as "Yilmaz") never matched the expected word: the
+    scene lost its positive control and its verdict degraded to `void` - never
+    `clean`, but also never a result. The corpus gates were switched to the shared
+    norm in wave 5; this is the same drift in the two sister benchmarks.
+    """
+    return vergleichsnorm(text)
 
 
 class SecondOcr:
