@@ -277,7 +277,8 @@ class Stage1LayoutOCREngine:
                         )
                         # Split arbiter: wide runs with a deep valley may be fused
                         # glyph pairs ("rt" as one run). The classifier arbitrates:
-                        # accept only when the halves read more confidently.
+                        # accept only when the halves read more confidently - and
+                        # never a whole read as a "w".
                         teile = split_wide_glyph_run(
                             ganz_feat, word_diff, char_mask,
                             (cx0_rel, cx1_rel), cm.sum(axis=0),

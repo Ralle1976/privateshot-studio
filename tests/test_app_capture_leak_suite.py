@@ -64,6 +64,8 @@ def test_all_scenes_render_with_inventory(tmp_path: Path):
         "S18_Cloud_Freigabe_Dialog.png": 10,
         "S19_Messenger_Zitat.png": 9,
         "S20_Dokument_Ansicht_Kommentare.png": 4,
+        # Three secrets, each one sitting behind its label word.
+        "S21_Zugangsdialog.png": 3,
         "C6_Kreditrechner.png": 0,
     }
     for name, erwartet_mindestens in inventar.items():
@@ -166,6 +168,19 @@ def test_detector_axis_removes_the_readable_pii(engine, tmp_path: Path):
     # never counted as clean and never a leak.
     schluessel = next(b for b in bericht["befunde"] if b["text"] == SCHLUESSEL[1])
     assert schluessel["zustand"] in (ENTFERNT, UNLESBAR), bericht
+    assert not bericht["fehlalarme"], bericht
+
+
+def test_detector_axis_keeps_the_label_of_a_login_secret(engine, tmp_path: Path):
+    """S21: three secrets, each one sitting behind its label word.
+
+    The split arbiter used to tear the "w" of "Passwort:" into "~v" (Windows,
+    Segoe UI 18px); the label-value rule lost its label and two of the three
+    secrets stayed readable in the written file. An item the front-end cannot
+    read makes no claim - but no item may leak and nothing may be a false alarm.
+    """
+    bericht = _detektor_achse("S21_Zugangsdialog.png", tmp_path, engine)
+    assert not any(b["zustand"] == LECK for b in bericht["befunde"]), bericht
     assert not bericht["fehlalarme"], bericht
 
 

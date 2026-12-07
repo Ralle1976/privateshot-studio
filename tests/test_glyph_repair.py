@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from src.models.features import _extract_glyph_feature
+from src.models.features import OCR_GLYPH_CHARS, _extract_glyph_feature
 from src.pipeline.glyph_repair import (
     _glyph_tal_position,
     repair_bar_and_caps_i,
@@ -25,13 +25,15 @@ def _two_glyph_ink(width: int = 14):
     return wd
 
 
-def _stub(whole_conf: float, part_conf: float):
+def _stub(whole_conf: float, part_conf: float, whole: str = "A"):
+    """Stub classifier: the first call reads the whole run as `whole`, the rest the halves."""
     calls = {"n": 1}
 
     def klass(_feat):
         conf = whole_conf if calls["n"] == 1 else part_conf
+        zeichen = OCR_GLYPH_CHARS.index(whole) if calls["n"] == 1 else 0
         calls["n"] += 1
-        return 0, conf
+        return zeichen, conf
 
     return klass
 
@@ -94,3 +96,22 @@ def test_split_rejects_narrow_run():
         _extract_glyph_feature(wd, 0, 10, 0, 10), wd, cm, run,
         cm.sum(axis=0).astype(float), med, 0, 11, _stub(0.1, 0.95),
     ) is None  # width < MIN_SPLIT_WIDTH_PX and < factor * median
+
+
+def test_split_never_tears_a_w():
+    assert _split(_two_glyph_ink(), _stub(0.95, 0.9999, whole="w")) is None
+
+
+def test_split_still_arbitrates_an_m():
+    # The veto names "w" only: any other whole run still gets the comparison.
+    ergebnis = _split(_two_glyph_ink(), _stub(0.95, 0.9999, whole="m"))
+    assert ergebnis is not None and len(ergebnis) == 2
+
+
+def test_split_still_arbitrates_a_certain_whole():
+    # Measured on P19: the fused "Ve" of "Vertrieb" reads as a whole "W" at
+    # 0.999447 while the halves read "V" and "e" at 1.0. A certainty gate on the
+    # whole run blocked that split and left "Wrtrieb" behind, so certainty must
+    # not veto anything - only the "w" tear does.
+    ergebnis = _split(_two_glyph_ink(), _stub(0.999447, 1.0, whole="W"))
+    assert ergebnis is not None and len(ergebnis) == 2

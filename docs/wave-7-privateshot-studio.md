@@ -191,12 +191,145 @@ Welle.
    `password=` bei 18 px fett lesbar, `Authorization:` nicht); der Windows-Lauf
    ist eine zusaetzliche Messung, keine Voraussetzung fuer die lokale.
 
-## 6. Was Wave 8 aufnehmen muss
+## 6. Windows-Nachmessung (Wave 7b)
 
-1. **Die Zahl der brauchbaren Zweit-OCR-Kontrollen auf dem Windows-Knoten neu
-   messen.** Die Linux-Messung (22 von 31) gilt fuer die Ersatzschriften.
-   `benchmarks/leak_check_suite.py` druckt die Zahl je Lauf; sie ist eine
-   Diagnose, keine Schwelle.
+Der Linux-Lauf von Wave 7 liess `S21` gruen. Auf Windows (`Ralle1976`, echte
+Segoe UI 18 px) fiel dieselbe Szene durch - und der Fehler lag **nicht** in der
+Regel, sondern im Lesen.
+
+### 6.1 Die Ursache: ein zerrissenes "w"
+
+`benchmarks/app_capture_leak_suite.py` auf Windows:
+
+```
+[FAIL] S21_Zugangsdialog.png: entfernt=1 leck=2 zweifel=0 unlesbar=0 regionen=1 fehlalarme=0
+    LECK 'geheim123'
+    LECK 'xK9#mQ2'
+```
+
+Der Split-Arbiter (`src/pipeline/glyph_repair.py`) zerreisst ein als Ganzes
+gelesenes `w`: der Schnitt landet auf dem mittleren Zinken statt in einem Tal,
+die Haelften lesen `~` und `v`. Aus `Passwort:` wird `Pass~vort:`, aus
+`Kennwort:` `Kenn~vort:`, aus `password=` `pass~vord=` - die Beschriftung ist
+weg, die Regel findet ihren Wert nicht mehr, und das Geheimnis bleibt lesbar.
+
+**Gemessen, nicht vermutet** (Windows, echte Szene `S21`, die vier
+verschiedenen Kandidaten-Muster ueber alle Lese-Durchgaenge):
+
+| Ganz | Haelften | Schnitt? |
+|---|---|---|
+| `'w'@0.999812` | `'~'@0.999546 'v'@0.999799` | unterdrueckt |
+| `'w'@0.999880` | `'~'@0.999886 'v'@0.999900` | unterdrueckt |
+| `'w'@0.999798` | `'~'@0.999756 'v'@0.999921` | unterdrueckt |
+| `'w'@0.999941` | keine (kein Tal, kein Teil) | unterdrueckt |
+
+### 6.2 Der Fix und eine verworfene Alternative
+
+Der Fix ist eine Zeile: ein Ganzes, das als `w` gelesen wird, wird nie
+zerrissen. Ein `w` hat kein inneres Tal, das zwei Glyphen trennt - jeder Schnitt
+darin ist geometrisch falsch.
+
+**Verworfen wurde eine Gewissheits-Schwelle** auf der Konfidenz des Ganzen
+(`>= 0.999`). Sie ist auf den ersten Blick plausibel ("oben sind die
+Unterschiede Float-Rauschen"), hat aber einen echten Fehler erzeugt:
+
+| Szene | Ganz | Haelften | mit Schwelle | ohne |
+|---|---|---|---|---|
+| `P19_EU_Diacritics_Roster` | `'W'@0.999447` | `'V'@1.0000 'e'@1.0000` | `Wrtrieb` | **`Vertrieb`** |
+
+Das verklebte `Ve` von "Vertrieb" liest sich als Ganzes `W` mit 0.999447 - knapp
+ueber der Schwelle, mitten in den echten Daten. Die Schwelle hat dort einen
+richtigen Schnitt blockiert.
+
+**Was das Veto tatsaechlich tut** (gemessen, nicht behauptet - jede
+Arbiter-Kandidaten-Zeile beider Korpora wurde mit und ohne Veto ausgewertet):
+
+| Szene | Kandidaten `w` | davon ohne Veto gespalten | Wirkung |
+|---|---|---|---|
+| `S16` | 2 | 0 | keine |
+| `S17` | 0 | 0 | keine |
+| `S18` | 12 | 0 | keine |
+| `S19` | 6 | 0 | keine |
+| `S20` | 8 | 0 | keine |
+| `S21` | 28 | **18** | die Risse, die den Leak erzeugten |
+| `C6` | 0 (kein Arbiter-Aufruf) | 0 | keine |
+
+Das Veto feuert also auf 56 Kandidaten, **aendert den Ausgang aber nur bei 18 -
+und alle 18 liegen in `S21`**. Die 28 Kandidaten in `S16`-`S20` waeren auch ohne
+Veto nicht gespalten worden (die Haelften gewinnen den Konfidenzvergleich dort
+nicht); das Veto ist dort ein No-Op. Die 18 sind Ereignisse, keine
+verschiedenen Glyphen: `S21` wird pro Lauf mehrfach gelesen (Vorlauf, Burn-Re-Read,
+Detektor-Achse), dieselben Risse erscheinen also in mehreren Durchgaengen.
+
+Bestaetigt wird das durch den vollen A/B-Vergleich der Suite-Ausgaben: mit und
+ohne Veto unterscheidet sich **ausschliesslich** die `S21`-Zeile, `S16`-`S20` und
+`C6` sind bytegleich. Der 30-Szenen-Torture-Korpus (`leak_check_suite.py`) ist
+mit und ohne Veto ebenfalls bytegleich.
+
+### 6.3 Die Paritaets-Aussage ist jetzt belegt statt behauptet
+
+Der Modul-Docstring behauptete, die native Engine repariere verklebte Paare
+"mit ihrer Wide-Gap-Regel". Das war falsch und ist korrigiert: Die native Engine
+liest Text mit `Windows.Media.Ocr`
+(`src/native/privateshot_inference.cpp:8218-8491`); der Glyphen-Klassifikator
+dort ist ausschliesslich die Fail-Closed-Rueckfallebene fuer unlesbare Tinte
+(`:8744`) und klassifiziert **ganze** Runs (`Find1DRuns` bei `:9187`, je Run ein
+`ExtractGlyphFeature` bei `:9212`) - es gibt dort keinen Split.
+`auto_promote_wide_gap` ist ein Knowledge-Pack-Flag und hat mit Glyphen nichts zu
+tun.
+
+Damit gilt die Paritaetsrichtung der Welle auch hier: vor dem Fix las die
+Referenz **weniger** als das Produkt (`Pass~vort:` statt `Passwort:`), nach dem
+Fix liest sie, was das Produkt liest.
+
+### 6.4 Die ausgelieferte Engine auf Windows gemessen
+
+Sauberer Neuaufbau ohne alte Objektdateien (`build/*.obj`, `*.lib`, `*.res`
+geloescht, dann `python build_native.py`): alle nativen Selbsttests `PASS`, PE-IAT
+ohne Netzwerk-DLLs.
+
+| Messung | Ergebnis |
+|---|---|
+| `app_capture_native_benchmark.py` (7 Szenen) | **PASS** - jedes erwartete Item entfernt, kein Fehlalarm |
+| `S21_Zugangsdialog.png` nativ | `regionen=3`, `tokens=22`, `ocr=268 ms` |
+| `C6_Kreditrechner.png` nativ | `regionen=0`, `tokens=54`, `fehlalarme=0` |
+| `leak_check_suite.py` (30 Torture-Szenen) | **PASS** - `ink left 0` in allen 31 Szenen |
+| Brauchbare Zweit-OCR-Kontrollen | **18 von 31** (Linux: 22 von 31) |
+
+Die 13 Szenen ohne Kontrolle sind `void`, nicht sauber: der Zweitleser kannte die
+Namen schon im Originalbild nicht. Die Pixel-Zerstoerung ist davon unabhaengig
+und gilt fuer alle 31.
+
+### 6.5 Gates auf Windows
+
+| Gate | Ergebnis |
+|---|---|
+| `ruff check .` | PASS |
+| `python -m mypy src` | PASS (35 Dateien) |
+| `scripts/check_public_hygiene.py` | PASS (0 Funde, Arbeitsbaum + Historie) |
+| `python -m pytest -q` | **467 passed, 34 skipped** |
+| `second_ocr_coverage_suite.py` | PASS (49 Zeichen bei 900/1200/1920 px) |
+| `app_capture_leak_suite.py` | `S21` **PASS** (`entfernt=3 leck=0`), `C6` `regionen=0` |
+| `Quality-Guardian --public` | **PASS (0 Hinweise)** |
+
+Zur letzten Zeile, ehrlich: Im Worktree meldet der Guardian `BLOCK` mit zwei
+Funden in `.git`. Das ist ein Scanner-Fehler, kein Repository-Fund:
+`walkRepoTextFiles` ueberspringt `.git` nur, wenn es ein **Verzeichnis** ist
+(`SKIP_DIRS`); im Worktree ist es eine **Datei**, die den absoluten Pfad des
+Worktree-Verzeichnisses im Hauptklon enthaelt, und dieser Zeiger wird
+mitgescannt (`abs-windows-path`, `abs-unix-path`).
+
+Nachgeprueft statt vermutet: ein echter Klon desselben Branches mit exakt
+denselben Arbeitsbaum-Aenderungen (`.git` als Verzeichnis) meldet
+`PASS (0 Hinweise)`. Die Korrektur gehoert in
+`antigravity-fleet/hub/quality-guardian.cjs`, nicht in dieses Repository.
+
+## 7. Was Wave 8 aufnehmen muss
+
+1. **Die Zahl der brauchbaren Zweit-OCR-Kontrollen ist auf Windows gemessen:
+   18 von 31** (Linux: 22 von 31, Ersatzschriften). Die Zahl bleibt eine
+   Diagnose, keine Schwelle - sie haengt an der Token-Segmentierung des
+   Front-Ends.
 2. **Ein unabhaengiges Zweitmodell.** Der zweite Leser teilt die Glyphen-Gewichte
    mit dem ersten; ein systematischer Ausfall bleibt fuer beide unsichtbar.
 3. **Der Klebe-Schnitt fuer die Referenz** (`src/native/label_glue.cpp`): die
@@ -210,5 +343,7 @@ Welle.
    automatischer Check.
 5. **`build_bench.py --bench-only` linkt veraltete Objektdateien** (Restluecke
    aus Wave 6, Punkt 5): jeder native Messlauf dieser Welle waere auf einem so
-   gebauten Knoten wertlos. Auf diesem Knoten gibt es kein `cl.exe`, die
-   Messung ist hier also nicht erfolgt.
+   gebauten Knoten wertlos. **Auf diesem Knoten gibt es `cl.exe`**
+   (MSVC 14.44.35207), und die Messung in 6.4 erfolgte auf einem sauberen
+   Neuaufbau ohne alte Objektdateien. Die Luecke in `build_bench.py` selbst
+   besteht weiter - sie ist nur fuer diesen Lauf umgangen.

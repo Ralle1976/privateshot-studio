@@ -2,10 +2,10 @@
 
 At 14px app-screenshot body size the recognizer fuses neighbouring glyphs into one
 run ("rt" as a single 10px run) and confuses bare vertical bars ("l" -> "|",
-dotless i -> "I"). The native engine repairs fused pairs with its wide-gap rule
-(src/native/privateshot_inference.cpp); the reference pipeline repairs them at the
-glyph layer so that names like "Claudia Zimmermann" read as "C|audia" or "Kenan
-Yilmaz" read as "YI|m=" survive as complete, matchable tokens.
+dotless i -> "I"). The native engine (src/native/privateshot_inference.cpp) keeps
+every run whole; the reference pipeline repairs fused pairs here at the glyph
+layer so that names like "Claudia Zimmermann" read as "C|audia" or "Kenan Yilmaz"
+read as "YI|m=" survive as complete, matchable tokens.
 """
 
 from __future__ import annotations
@@ -14,11 +14,12 @@ from typing import Callable, List, Optional, Tuple
 
 import numpy as np
 
-from src.models.features import _extract_glyph_feature
+from src.models.features import OCR_GLYPH_CHARS, _extract_glyph_feature
 
 MIN_SPLIT_WIDTH_PX = 8
 SPLIT_WIDTH_FACTOR = 1.2
 TAL_RATIO = 0.35
+NEVER_SPLIT_WHOLE = "w"
 
 
 def _glyph_tal_position(char_cols: np.ndarray) -> Optional[int]:
@@ -89,7 +90,13 @@ def split_wide_glyph_run(
     halves classify with strictly higher mean confidence than the whole run.
 
     Valley profiles alone cannot decide - "m" and "w" dip exactly like fused pairs
-    do - so the classifier arbitrates. Returns the part features when the split
+    do - so the classifier arbitrates, with one verdict it does not get to make: a
+    "w" is never torn. It has no inner valley that separates two glyphs; the cut
+    lands on its middle peak and the halves read as "~" and "v", which hides a
+    label from the label-value rule ("Passwort:" -> "Pass~vort:" on Windows Segoe
+    UI 18px, so the secret behind it stayed readable). Measured over the app-capture
+    and 30-scene torture corpora, that tear is the only one of its kind: every
+    other wide run arbitrates as before. Returns the part features when the split
     wins, else None.
     """
     cx0_rel, cx1_rel = run
@@ -118,9 +125,11 @@ def split_wide_glyph_run(
         teil_feats.append(_extract_glyph_feature(
             crop, line_top=ly0, line_bot=ly1 - 1, crop_y0=ly0 + y0, crop_y1=ly0 + y1 - 1,
         ))
-    ganz_conf = classify(ganz_feat)[1]
+    ganz = classify(ganz_feat)
+    if OCR_GLYPH_CHARS[ganz[0]] == NEVER_SPLIT_WHOLE:
+        return None
     teil_confs = [classify(f)[1] for f in teil_feats]
-    if sum(teil_confs) / len(teil_confs) > ganz_conf:
+    if sum(teil_confs) / len(teil_confs) > ganz[1]:
         return teil_feats
     return None
 
