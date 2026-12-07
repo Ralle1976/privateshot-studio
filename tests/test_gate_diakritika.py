@@ -50,6 +50,16 @@ MODELS = ROOT / "models"
 SZENE = "S17_Banking_Webportal.png"
 
 
+class _PassZweiLeer:
+    """Pass II stub: available and empty, so the gate test below exercises the exact
+    match and the pixel gate. Pass II's own logic lives in tests/test_mbert_pass.py."""
+
+    verfuegbar = True
+
+    def pruefe(self, zeilen, bekannte_formen):
+        return {"verfuegbar": True, "leaks": [], "funde": []}
+
+
 @pytest.fixture(scope="module")
 def engine() -> Stage1LayoutOCREngine:
     return Stage1LayoutOCREngine(MODELS, intra_op_threads=8)
@@ -249,7 +259,7 @@ def test_unlesbares_wort_wird_nie_als_entfernt_zertifiziert(tmp_path: Path):
 
 def test_geschriebene_datei_traegt_den_nachnamen_nicht(engine, tmp_path: Path):
     """The evidence file of the write axis carries no readable surname."""
-    bericht = pruefe_szene(SZENE, SZENEN[SZENE], MODELS, tmp_path, engine)
+    bericht = pruefe_szene(SZENE, SZENEN[SZENE], MODELS, tmp_path, engine, mbert=_PassZweiLeer())
     assert bericht["status"] in ("PASS", "PARTIAL"), bericht
     assert bericht["ram_genullt"] is True
     ausgabe = tmp_path / bericht["ausgabe"]
