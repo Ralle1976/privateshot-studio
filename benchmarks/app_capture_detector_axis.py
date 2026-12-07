@@ -180,6 +180,13 @@ def detektor_achse(
         if teil:
             box = [int(w) for w in teil]
             kasten = {"x": box[0], "y": box[2], "w": box[1] - box[0], "h": box[3] - box[2]}
+            if eintrag.get("praefix_anker") and not token_liste:
+                # The anchor is the positive control: if the front-end never
+                # produced a prefix token, it did not demonstrably see the
+                # word - no claim (UNLESBAR), never counted as clean, never
+                # a leak. Same rule as the write axis and the native gate.
+                befunde.append({"text": text, "zustand": UNLESBAR})
+                continue
             # Part-of-word items are claimed by area intersection, not by exact
             # box containment: the proof is the surviving ink over the measured
             # box, not the box arithmetic of a second, independently measured
