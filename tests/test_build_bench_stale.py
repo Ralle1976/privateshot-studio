@@ -68,7 +68,20 @@ def test_link_line_is_built_from_the_module_list():
         assert main_body.count(obj) == 0, f"{obj} is hard-coded in main() again"
 
 
+def test_resource_res_gets_the_stale_treatment():
+    """The .res the link eats is rebuilt with its source, not linked stale.
+
+    The resource name appears only once (in RESOURCE); a hard-coded path in
+    the link line like the old one would bypass the staleness check.
+    """
+    body = (ROOT / "benchmarks" / "build_bench.py").read_text(encoding="utf-8")
+    main_body = body[body.index("def main"):]
+    assert main_body.count(build_bench.RESOURCE[1]) == 0
+    assert "_stale(res," in main_body
+
+
 def test_engine_modules_match_the_native_sources():
     """Every module in the list exists in src/native - a renamed file fails here."""
     for src, _ in build_bench.ENGINE_MODULES:
         assert (ROOT / "src" / "native" / src).exists(), src
+    assert (ROOT / "src" / "native" / build_bench.RESOURCE[0]).exists()

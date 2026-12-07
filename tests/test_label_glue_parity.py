@@ -92,21 +92,21 @@ def _native_labels() -> set[tuple[str, int]]:
                 break
         end += 1
     body = _COMMENT.sub("", source[body_start:end])
-    gefundene = set()
-    for wert, art in _LABEL_ENTRY.findall(body):
-        gefundene.add((wert, _KINDS[art]))
-    return gefundene
+    found = set()
+    for label, kind in _LABEL_ENTRY.findall(body):
+        found.add((label, _KINDS[kind]))
+    return found
 
 
 def _native_rc_expectations() -> list[tuple[str, int]]:
     """The native self-test cases, parsed live: ('Telefon:0176', 8)."""
     source = NATIVE.read_text(encoding="utf-8", errors="replace")
-    treffer = _RC_LINE.findall(source)
-    if len(treffer) < 20:
+    hits = _RC_LINE.findall(source)
+    if len(hits) < 20:
         raise AssertionError(
-            f"only {len(treffer)} self-test expectations found in {NATIVE.name} - parser broke"
+            f"only {len(hits)} self-test expectations found in {NATIVE.name} - parser broke"
         )
-    return [(unescape, int(want)) for unescape, want in treffer]
+    return [(unescape, int(want)) for unescape, want in hits]
 
 
 def test_label_table_matches_native_source():
@@ -134,6 +134,114 @@ _CARD = ROOT / "src" / "native" / "card_glue.cpp"
 _SPLIT_LINE = re.compile(r'SplitGluedDigitRun\("((?:[^"\\]|\\.)*)", label, run\)([^;]*);')
 _SPLIT_COMP = re.compile(r'(label|run) != "((?:[^"\\]|\\.)*)"')
 
+# The split/fold self-test blocks (rc34-47), parsed live like the rc-cases:
+# fixture assignments in, expectations out.
+_TOK_ASSIGN = re.compile(
+    r'(?:toks|printed|anchored)\[(\d+)\]\.(\w+)\s*=\s*(?:"((?:[^"\\]|\\.)*)"|(-?\d+))'
+)
+_SEP_BARS = re.compile(r'(?:toks|printed|anchored)\[(\d+)\]\.sep_bars\.push_back\(std::make_pair\((-?\d+), (-?\d+)\)\)')
+_VECTOR = re.compile(r'origin(?:2|3)? != std::vector<int>\(\{([^}]*)\}\)')
+_PART_TEXT = re.compile(r'parts\[(\d+)\]\.text != "((?:[^"\\]|\\.)*)"')
+_PART_SCALAR = re.compile(r'parts\[(\d+)\]\.(w|line_id|y|h) != (-?\d+)')
+_KEPT_TEXT = re.compile(r'kept\[(\d+)\]\.text != "((?:[^"\\]|\\.)*)"')
+_KEPT_SIZE = re.compile(r'kept\.size\(\) != (\d+)')
+_REG_IDS_IN = re.compile(r'regs\[(\d+)\]\.token_ids = \{([^}]*)\}')
+_REG_TEXT_IN = re.compile(r'regs\[(\d+)\]\.text = "((?:[^"\\]|\\.)*)"')
+_REG_BOX_IN = re.compile(r'regs\[(\d+)\]\.(x|y|w|h) = (-?\d+)')
+_REG_IDS_EXP = re.compile(r'regs\[(\d+)\]\.token_ids != std::vector<int>\(\{([^}]*)\}\)')
+_REG_TEXT_EXP = re.compile(r'regs\[(\d+)\]\.text != "((?:[^"\\]|\\.)*)"')
+_REG_SCALAR_EXP = re.compile(r'regs\[(\d+)\]\.(x|y|w|h) != (-?\d+)')
+
+
+def _between(start: str, end: str) -> str:
+    """The native self-test slice between two markers, comments stripped."""
+    source = NATIVE.read_text(encoding="utf-8", errors="replace")
+    a = source.index(start)
+    b = source.index(end, a)
+    return _COMMENT.sub("", source[a:b])
+
+
+def _tokens_in(body: str) -> dict[int, dict]:
+    """The PS_Token fixture assignments and sep_bars pushes in a self-test slice."""
+    items: dict[int, dict] = {}
+    for idx, field, txt, num in _TOK_ASSIGN.findall(body):
+        slot = items.setdefault(int(idx), {})
+        if num:
+            slot[field] = int(num)
+        else:
+            slot["text"] = _c_unescape(txt)
+    for idx, a, b in _SEP_BARS.findall(body):
+        slot = items.setdefault(int(idx), {})
+        slot.setdefault("sep_bars", []).append((int(a), int(b)))
+    return items
+
+
+def _origin_vec(body: str) -> list[int]:
+    """The origin vector an expectation line demands, parsed live."""
+    m = _VECTOR.search(body)
+    if m is None:
+        raise AssertionError("origin vector literal not found in the native self-test slice")
+    return [int(x) for x in m.group(1).split(",")]
+
+
+def _native_split_case() -> tuple[dict, list[int], dict, dict]:
+    """rc34-37 fixture + expectations, parsed live.
+
+    Returns (token fixture, origin, part texts, part scalars) - the scalars
+    keyed by token index, each a {field: value} dict of what the native
+    self-test demands ('w', 'line_id', 'y', 'h').
+    """
+    body = _between('std::vector<PS_Token> toks(3);', 'std::vector<PS_Token> anchored(1);')
+    origin = _origin_vec(body)
+    texts = {int(i): _c_unescape(t) for i, t in _PART_TEXT.findall(body)}
+    scalars: dict[int, dict] = {}
+    for i, field, v in _PART_SCALAR.findall(body):
+        scalars.setdefault(int(i), {})[field] = int(v)
+    return _tokens_in(body), origin, texts, scalars
+
+
+def _native_anchored_case() -> tuple[dict, list[int], int]:
+    """rc38 fixture + expectations, parsed live."""
+    body = _between('std::vector<PS_Token> anchored(1);', 'std::vector<PS_Region> regs(3);')
+    m = re.search(r'whole\.size\(\) != (\d+)', body)
+    if m is None:
+        raise AssertionError("anchored size expectation not found in the native self-test")
+    return _tokens_in(body), _origin_vec(body), int(m.group(1))
+
+
+def _native_printed_case() -> tuple[dict, list[int], int, dict]:
+    """rc45-47 fixture + expectations, parsed live."""
+    body = _between('std::vector<PS_Token> printed(3);', 'return 0;')
+    size_m = _KEPT_SIZE.search(body)
+    if size_m is None:
+        raise AssertionError("kept size expectation not found in the native self-test")
+    texts = {int(i): _c_unescape(t) for i, t in _KEPT_TEXT.findall(body)}
+    return _tokens_in(body), _origin_vec(body), int(size_m.group(1)), texts
+
+
+def _native_fold_case() -> tuple[list[dict], dict, dict, dict]:
+    """rc39-43: region fixture + folded expectations, parsed live."""
+    body = _between('std::vector<PS_Region> regs(3);', 'std::vector<PS_Token> printed(3);')
+    ids_in = {int(i): [int(x) for x in ids.split(',')] for i, ids in _REG_IDS_IN.findall(body)}
+    texts_in = {int(i): _c_unescape(t) for i, t in _REG_TEXT_IN.findall(body)}
+    boxes_in: dict[int, dict] = {}
+    for i, field, v in _REG_BOX_IN.findall(body):
+        boxes_in.setdefault(int(i), {})[field] = int(v)
+    ids_exp = {int(i): [int(x) for x in ids.split(',')] for i, ids in _REG_IDS_EXP.findall(body)}
+    texts_exp = {int(i): _c_unescape(t) for i, t in _REG_TEXT_EXP.findall(body)}
+    boxes_exp: dict[int, dict] = {}
+    for i, field, v in _REG_SCALAR_EXP.findall(body):
+        boxes_exp.setdefault(int(i), {})[field] = int(v)
+    regs = []
+    for i in sorted(ids_in):
+        box = boxes_in.get(i, {})
+        regs.append({
+            "x": box.get("x", 1), "y": box.get("y", 1),
+            "w": box.get("w", 1), "h": box.get("h", 1),
+            "text": texts_in[i], "token_ids": ids_in[i],
+        })
+    return regs, ids_exp, texts_exp, boxes_exp
+
 
 def _native_card_cases() -> list[tuple[str, str | None, str | None]]:
     """The card glue self-test, parsed live from card_glue.cpp.
@@ -141,17 +249,17 @@ def _native_card_cases() -> list[tuple[str, str | None, str | None]]:
     Positive case: 'word' must split into the compared 'label' and 'run'.
     Negative case: the word must not split at all.
     """
-    quelle = _CARD.read_text(encoding="utf-8", errors="replace")
-    faelle = []
-    for escaped, rest in _SPLIT_LINE.findall(quelle):
+    source = _CARD.read_text(encoding="utf-8", errors="replace")
+    cases = []
+    for escaped, rest in _SPLIT_LINE.findall(source):
         if "||" not in rest:
-            faelle.append((escaped, None, None))
+            cases.append((escaped, None, None))
             continue
-        vergleiche = dict(_SPLIT_COMP.findall(rest))
-        faelle.append((escaped, vergleiche.get("label"), vergleiche.get("run")))
-    if len(faelle) < 8:
-        raise AssertionError(f"only {len(faelle)} card cases found in {_CARD.name}")
-    return faelle
+        compared = dict(_SPLIT_COMP.findall(rest))
+        cases.append((escaped, compared.get("label"), compared.get("run")))
+    if len(cases) < 8:
+        raise AssertionError(f"only {len(cases)} card cases found in {_CARD.name}")
+    return cases
 
 
 @pytest.mark.parametrize(("escaped", "label", "run"), _native_card_cases())
@@ -181,51 +289,53 @@ def _tok(token_id, text, x, y, w, h, line, block=0, sep_bars=()):
     )
 
 
+def _tok_from(fixture: dict, token_id: int):
+    """A PS_Token fixture dict (parsed live) rebuilt as an OCRToken."""
+    return _tok(token_id, fixture["text"], fixture.get("x", 0),
+                fixture.get("y", 0), fixture.get("w", 1), fixture.get("h", 1),
+                fixture.get("line_id", 0), sep_bars=fixture.get("sep_bars", ()))
+
+
 def test_split_reproduces_native_split_self_test():
     """'Telefon:0176' splits into its halves with the native's pixel math.
 
-    The native's own split self-test (rc34-37): the label half keeps the
+    The native's own split self-test (rc34-38): the label half keeps the
     proportional width, the value half starts where the label ends, ids and
-    line stay. A word the caller anchored (sep_bars) and a word the caller
-    keeps whole ('Fall:2024-1234', an anchor token itself) stay untouched.
+    line stay. Fixture and expectations are parsed live from label_glue.cpp -
+    an engine edit to the pixel math now fails this suite too. The keep-whole
+    rule ('Fall:' prefix, a stored structural regex) stays hand-written, and
+    rc38's anchored word (sep_bars) must not split at all.
     """
-    toks = [
-        _tok(0, "Telefon:0176", 100, 50, 60, 20, 3),
-        _tok(1, "12345678", 170, 50, 70, 20, 3),
-        _tok(2, "Fall:2024-1234", 10, 10, 90, 10, 1),
-    ]
+    d, origin, texts, scalars = _native_split_case()
+    toks = [_tok_from(d[i], i) for i in sorted(d)]
     keep_whole = lambda w: w.rfind("Fall:", 0) == 0  # noqa: E731
-    out, origin = split_glued_label_tokens(toks, clean_word, keep_whole)
-    assert len(out) == 4 and origin == [0, 0, 1, 2]
-    assert [t.text for t in out] == ["Telefon:", "0176", "12345678", "Fall:2024-1234"]
-    label, value = out[0], out[1]
-    assert (label.w, value.w) == (40, 20)
-    assert value.x == label.x + label.w
-    assert (value.line_id, value.y, value.h) == (3, 50, 20)
-    # rc38: a word the caller anchored with sep_bars is never split.
-    anchored = [_tok(0, "Telefon:0176", 100, 50, 60, 20, 3, sep_bars=[(120, 130)])]
-    out2, origin2 = split_glued_label_tokens(anchored, clean_word)
-    assert len(out2) == 1 and origin2 == [0]
+    out, got = split_glued_label_tokens(toks, clean_word, keep_whole)
+    assert got == origin
+    assert {i: t.text for i, t in enumerate(out)} == texts
+    for i, fields in scalars.items():
+        for field, want in fields.items():
+            assert getattr(out[i], field) == want
+    assert out[1].x == out[0].x + out[0].w  # rc36, the one relational line
+    # rc38: a word the caller anchored with sep_bars is never split - the native
+    # runs the anchored word through the same keep rule as the split above.
+    d2, origin2, whole_n = _native_anchored_case()
+    out2, got2 = split_glued_label_tokens(
+        [_tok_from(d2[i], i) for i in sorted(d2)], clean_word, keep_whole)
+    assert len(out2) == whole_n and got2 == origin2
 
 
 def test_split_leaves_ipv6_and_umlaut_compounds_alone():
     """rc45-47: a printed separator must sit exactly where the split cuts.
 
-    '::ffff:203.0.113.9' has its first ':' nowhere near the cut (and its only
-    real one behind a digit, not a label), so it stays whole - the reference
-    must not read an IPv6 mapping as a label/value pair. '(Tel:0176' keeps its
-    open paren on the label half, 'Tel.0176' splits at the dot.
+    The fixture and kept-token expectations are parsed live from
+    label_glue.cpp - an engine edit to the pixel math or the expectations now
+    fails this suite too.
     """
-    toks = [
-        _tok(0, "::ffff:203.0.113.9", 10, 10, 90, 14, 1),
-        _tok(1, "(Tel:0176", 10, 40, 50, 14, 2),
-        _tok(2, "Tel.0176", 10, 70, 50, 14, 3),
-    ]
-    out, origin = split_glued_label_tokens(toks, clean_word)
-    assert len(out) == 5 and origin == [0, 1, 1, 2, 2]
-    assert [t.text for t in out] == [
-        "::ffff:203.0.113.9", "(Tel:", "0176", "Tel.", "0176",
-    ]
+    d, origin, kept_n, texts = _native_printed_case()
+    toks = [_tok_from(d[i], i) for i in sorted(d)]
+    out, got = split_glued_label_tokens(toks, clean_word)
+    assert len(out) == kept_n and got == origin
+    assert [t.text for t in out] == [texts[i] for i in sorted(texts)]
 
 
 def _reg(region_id, x, y, w, h, text, token_ids):
@@ -240,29 +350,25 @@ def test_fold_reproduces_native_fold_self_test():
     """rc39-43: regions over split words fold back onto the printed words.
 
     'Telefon:0176 12345678' was printed as two words; after the split it is
-    three tokens over two words. The region over all three folds to the two
-    owner words, a region over the clean word keeps its width, and a region
-    over only the value half pulls in the whole printed word.
+    three tokens over two words. The region fixture and its expectations are
+    parsed live from label_glue.cpp - an engine edit to the fold now fails
+    this suite too.
     """
-    raw = [
-        _tok(0, "Telefon:0176", 100, 50, 60, 20, 3),
-        _tok(1, "12345678", 170, 50, 70, 20, 3),
-    ]
-    origin = [0, 0, 1]  # the split turned 2 printed words into 3 tokens
-    regs = [
-        _reg(0, 100, 50, 140, 20, "Telefon: 0176 12345678", [0, 1, 2]),
-        _reg(1, 170, 50, 70, 20, "12345678", [2]),
-        _reg(2, 140, 50, 20, 20, "0176", [1]),
-    ]
+    d, origin, _texts, _scalars = _native_split_case()
+    fold_regs, exp_ids, exp_texts, exp_box = _native_fold_case()
+    raw = [_tok_from(d[i], i) for i in sorted(d)]
+    regs = []
+    for i, r in enumerate(fold_regs):
+        regs.append(_reg(i, r["x"], r["y"], r.get("w", 1), r.get("h", 1),
+                         r["text"], r["token_ids"]))
     fold_glued_label_regions(regs, raw, origin)
-    assert regs[0].token_ids == [0, 1]
-    assert regs[0].text == "Telefon:0176 12345678"
-    assert (regs[0].x, regs[0].y, regs[0].w, regs[0].h) == (100, 50, 140, 20)
-    assert regs[1].token_ids == [1]
-    assert (regs[1].x, regs[1].y, regs[1].w, regs[1].h) == (170, 50, 70, 20)
-    assert regs[2].token_ids == [0]
-    assert regs[2].text == "Telefon:0176"
-    assert (regs[2].x, regs[2].y, regs[2].w, regs[2].h) == (100, 50, 60, 20)
+    for i, ids in exp_ids.items():
+        assert regs[i].token_ids == ids
+    for i, want in exp_texts.items():
+        assert regs[i].text == want
+    for i, fields in exp_box.items():
+        for field, want in fields.items():
+            assert getattr(regs[i], field) == want
 
 
 def test_ist_kartenblock_follows_native_card_shape():
@@ -297,10 +403,10 @@ def test_values_behind_label_needs_origin_for_glued_rows():
     ]
     low = [fold_german(clean_word(t.text)) for t in toks]
     origin = [0, 0, 1, 1, 2, 3]
-    mit = values_behind_label(toks, low, lambda i: False, origin)
-    assert set(mit) == {(1, 0, SECRET), (3, 2, SECRET)}
-    ohne = values_behind_label(toks, low, lambda i: False)
-    assert ohne == []
+    with_origin = values_behind_label(toks, low, lambda i: False, origin)
+    assert set(with_origin) == {(1, 0, SECRET), (3, 2, SECRET)}
+    without_origin = values_behind_label(toks, low, lambda i: False)
+    assert without_origin == []
 
 
 def test_glued_word_end_to_end():

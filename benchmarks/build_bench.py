@@ -29,6 +29,11 @@ ENGINE_MODULES = (
     ("ip_detect.cpp", "ip_detect.obj"),
 )
 
+# The embedded model resources the link eats, compiled with rc.exe like
+# build_native.py does. Stale alongside the objects: yesterday's resources
+# behind today's engine would benchmark the wrong vocabulary.
+RESOURCE = ("resources.rc", "resources.res")
+
 
 def _stale(obj: Path, src: Path) -> bool:
     """A missing object, or one older than its source, would make the link stale."""
@@ -58,6 +63,13 @@ def main() -> None:
     env["LIB"] = ";".join(str(p) for p in [tc["vc_lib"], tc["sdk_lib"] / "ucrt" / "x64", tc["sdk_lib"] / "um" / "x64"])
     cl = str(tc["vc_bin"] / "cl.exe")
     link = str(tc["vc_bin"] / "link.exe")
+    res = out_dir.parent / RESOURCE[1]
+    if _stale(res, native / RESOURCE[0]):
+        rc = str(tc["sdk_bin"] / "rc.exe")
+        code, text = run_tool([rc, "/nologo", f"/fo{res}", str(native / RESOURCE[0])], env)
+        if code != 0:
+            print(text)
+            raise SystemExit("resource compile failed")
     common = [cl, "/nologo", "/c", "/O2", "/EHsc", "/std:c++17", "/D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS", "/MT", "/W3", "/utf-8", f"/I{native}"]
     jobs = []
     for src, obj in ENGINE_MODULES:
@@ -76,7 +88,7 @@ def main() -> None:
     objs = [str(out_dir / obj) for _, obj in ENGINE_MODULES]
     code, text = run_tool([link, "/nologo", "/SUBSYSTEM:CONSOLE", f"/OUT:{out_dir / 'bench_eval.exe'}",
                            str(out_dir / "bench_eval.obj"), *objs,
-                           str(ROOT / "build" / "resources.res"),
+                           str(res),
                            "kernel32.lib", "user32.lib", "gdi32.lib", "ole32.lib", "gdiplus.lib", "windowsapp.lib"], env)
     if code != 0:
         print(text)

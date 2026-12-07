@@ -146,6 +146,11 @@ class GLiNERLayoutPIIClassifier:
         # `label_origin` proves which words were one printed word. A page the
         # split would grow past the token limit stays whole - a refused page
         # loses every redaction, a missed claim loses one.
+        #
+        # Unlike the engine this reference runs no knowledge pack, so no
+        # structural regex keeps a word whole here; the split's keep_whole
+        # parameter exists for the day a pack loader lands. Default-config
+        # parity with the engine is exact - the parity suite proves it.
         raw_tokens = tokens
         tokens, label_origin = split_glued_label_tokens(tokens, clean_word)
         if len(tokens) > MAX_TOKENS:
