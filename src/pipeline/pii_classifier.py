@@ -25,6 +25,7 @@ import numpy as np
 import onnxruntime as ort
 
 from src.models.features import CLASS_LABELS
+from src.pipeline.key_rescue import detect_garbled_secret_word
 from src.pipeline.layout_graph import MAX_TOKENS, build_layout_graph
 from src.pipeline.model_manifest import (
     ModelManifestError,
@@ -235,6 +236,7 @@ class GLiNERLayoutPIIClassifier:
             )
 
         regions.extend(self._file_name_regions(tokens, consumed))
+        regions.extend(self._key_rescue_regions(tokens, consumed))
         for position, region in enumerate(regions):
             region.region_id = position
         return regions
@@ -278,6 +280,39 @@ class GLiNERLayoutPIIClassifier:
                             else "Personenname im Dateinamen (Wort gesichert geschwaerzt)"),
                     token_ids=[index],
                     sub_token=sub,
+                )
+            )
+        return regions
+
+    def _key_rescue_regions(
+        self, tokens: List[OCRToken], consumed: set[int]
+    ) -> List[RedactionRegion]:
+        """An API key the OCR read with a garbled body: the prefix came back exactly,
+        the random body carries confusion glyphs, and the clean-read secret regex
+        never matched - so the classifier produced no region and the key stayed
+        readable. A word with a provider key prefix and a long, mostly token-charset
+        body is a key: the whole word box is covered, too much is a cosmetic loss,
+        a leaked credential is worse.
+        """
+        regions: List[RedactionRegion] = []
+        for index, tok in enumerate(tokens):
+            if index in consumed:
+                continue
+            if not detect_garbled_secret_word(tok.text):
+                continue
+            regions.append(
+                RedactionRegion(
+                    region_id=-1,
+                    x=tok.x,
+                    y=tok.y,
+                    w=max(1, tok.w),
+                    h=max(1, tok.h),
+                    text=tok.text,
+                    data_type="API_KEY_SECRET",
+                    confidence=0.90,
+                    action="REDACT",
+                    reason="API-Schluessel mit entstelltem OCR-Text (Praefix-Anker)",
+                    token_ids=[index],
                 )
             )
         return regions

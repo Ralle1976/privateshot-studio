@@ -163,17 +163,28 @@ class Erwartungen:
             eintrag["hinweis"] = hinweis
         self.bleibt_lesbar[datei].append(eintrag)
 
-    def add_teil(self, datei: str, typ: str, text: str, teil: tuple[int, int, int, int], hinweis: str = "") -> None:
+    def add_teil(
+        self, datei: str, typ: str, text: str, teil: tuple[int, int, int, int],
+        hinweis: str = "", praefix_anker: str = "",
+    ) -> None:
         """Register an item that is only a PART of a printed word.
 
         A name inside a file name ('Anna-Lena_Fuchs' in 'Bewerbung_Anna-Lena_Fuchs.pdf')
         is one word for the OCR, so the item cannot be found by reading a word. The pixel
-        box is measured with the same text engine that draws the scene, so the ground
+        box is measured with the same text engine that prints the scene, so the ground
         truth does not depend on the detector that has to be measured.
+
+        With `praefix_anker` the item additionally names the provider prefix its OCR
+        word starts with ('ghp_', 'sk_live_', ...). The OCR garbles random key bodies,
+        so no token will ever carry the exact text: the anchor is the positive control
+        (the front-end demonstrably saw the word) and the pixel box is the proof
+        standard (a REDACT region covering the box plus no surviving ink there).
         """
         eintrag = {"typ": typ, "text": text, "teil": [int(wert) for wert in teil]}
         if hinweis:
             eintrag["hinweis"] = hinweis
+        if praefix_anker:
+            eintrag["praefix_anker"] = praefix_anker
         self.dateien[datei].append(eintrag)
 
     def add_bleibt_lesbar_teil(self, datei: str, text: str, teil: tuple[int, int, int, int], hinweis: str = "") -> None:

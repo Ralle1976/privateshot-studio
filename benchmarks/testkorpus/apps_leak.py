@@ -73,7 +73,7 @@ def s16_ide_terminal(erw: Erwartungen, ordner: Path, datei: str) -> None:
         ("Dienst-Endpunkt: 192.0.2.17:8443 (Dokumentationsadresse)", (160, 165, 175), None),
         ("Build ausgeloest von: " + MAX.name, (225, 225, 232), (NAME, MAX.name)),
         ("Fehlermelde-Kanal: " + PETRA.mail, (225, 225, 232), (EMAIL, PETRA.mail)),
-        ("Artefakt-Schluessel: " + SCHLUESSEL[1], (225, 225, 232), (SCHLUESSEL_TYP, SCHLUESSEL[1])),
+        ("Artefakt-Schluessel: " + SCHLUESSEL[1], (225, 225, 232), None),
     ]
     y = 104
     for text, farbe, eintrag in zeilen:
@@ -84,6 +84,19 @@ def s16_ide_terminal(erw: Erwartungen, ordner: Path, datei: str) -> None:
     for ip in ("1.2.3.4", "127.0.0.1", "192.0.2.17"):
         erw.add_bleibt_lesbar(datei, ip, "IP-Ebene ist opt-in; die Adresse muss lesbar bleiben")
     speichern(b, ordner / datei)
+
+    # The key is registered with its pixel box, not with its text: both front-ends
+    # read the 'ghp_' prefix exactly and garble the random body (measured), so no
+    # token ever carries the key text. The prefix anchors the positive control, the
+    # box - measured with the engine that drew the sheet - is the proof standard.
+    zeilen_y = 104 + (len(zeilen) - 1) * 42
+    etikett = "Artefakt-Schluessel: "
+    x0 = 20 + text_breite(etikett, SEGOE14)
+    x1 = 20 + text_breite(etikett + SCHLUESSEL[1], SEGOE14)
+    y0, y1 = tinten_zeilen(ordner / datei, 20, x1, zeilen_y, zeilen_y + 20)
+    erw.add_teil(datei, SCHLUESSEL_TYP, SCHLUESSEL[1], (x0, x1, y0, y1),
+                 "Der Body wird entstellt gelesen - das ganze Wort muss geschwaerzt werden",
+                 praefix_anker=SCHLUESSEL[1][:4])
 
 
 def s17_banking_portal(erw: Erwartungen, ordner: Path, datei: str) -> None:

@@ -27,6 +27,7 @@
 #include "privateshot_inference.h"
 
 #include "ip_detect.h"
+#include "key_rescue.h"
 #include "name_in_filename.h"
 #include "redaction_ops.h"
 #include "resource.h"
@@ -7840,6 +7841,31 @@ std::vector<PS_Region> InferenceEngine::ClassifyTokensInternal(
         r.action = "REDACT";
         r.reason = proven ? "Personenname im Dateinamen (Sub-Token-Region)"
                           : "Personenname im Dateinamen (Wort gesichert geschwaerzt)";
+        r.token_ids = { static_cast<int>(i) };
+        regions.push_back(r);
+    }
+
+    // An API key whose OCR word garbled the body: the provider prefix still proves
+    // it. Scene S16 measured the shape on both front-ends - the key stayed readable
+    // in the redacted screenshot because the clean-read secret regex never matches a
+    // punctured body. The structural rule re-claims the word (prefix exact, body
+    // long, mostly token charset and with a digit). Whole word box: too much is a
+    // cosmetic loss, a readable credential is a leak.
+    for (size_t i = 0; i < n; ++i) {
+        const PS_Token& tok = tokens[i];
+        if (consumed.count(static_cast<int>(i))) continue;
+        if (!DetectGarbledSecretWord(tok.text)) continue;
+        PS_Region r;
+        r.id = reg_id++;
+        r.x = tok.x;
+        r.y = tok.y;
+        r.w = std::max(1, tok.w);
+        r.h = std::max(1, tok.h);
+        r.text = tok.text;
+        r.data_type = "API_KEY_SECRET";
+        r.confidence = 0.90f;
+        r.action = "REDACT";
+        r.reason = "API-Schluessel mit entstelltem OCR-Text (Praefix-Anker)";
         r.token_ids = { static_cast<int>(i) };
         regions.push_back(r);
     }

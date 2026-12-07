@@ -116,6 +116,17 @@ def deckt_teil(region: dict, box: list[int]) -> bool:
             and region["y"] <= y0 and region["y"] + region["h"] >= y1)
 
 
+def ueberlappt(region: dict, box: list[int]) -> bool:
+    """Does the region's area intersect the box (anchored key items)?
+
+    Part-of-word and anchored items are claimed by area intersection, not by
+    exact box containment: the proof is the surviving ink over the measured box.
+    """
+    x0, x1, y0, y1 = box
+    return (region["x"] < x1 and region["x"] + region["w"] > x0
+            and region["y"] < y1 and region["y"] + region["h"] > y0)
+
+
 def traegt(token: dict, text: str) -> bool:
     """Does this word carry the item?
 
@@ -127,8 +138,15 @@ def traegt(token: dict, text: str) -> bool:
     return bool(ziel) and (gefunden == ziel or ziel in gefunden)
 
 
-def teil_tragende(tokens: list[dict], text: str, x0: int, x1: int) -> list[dict]:
-    """The words that carry a name inside a file name - and hold its pixel range."""
+def teil_tragende(tokens: list[dict], text: str, x0: int, x1: int, anker: str = "") -> list[dict]:
+    """The words that carry a part-of-word item - a name inside a file name, or a
+    key whose word the OCR only reads up to the provider prefix (the anchor).
+
+    Anchored items locate by the anchor: a token that starts with the prefix is
+    the positive control that the front-end demonstrably saw the word.
+    """
+    if anker:
+        return [t for t in tokens if t["text"].startswith(anker)]
     treffer = [t for t in tokens if traegt(t, text)]
     if not treffer:
         return []
@@ -193,12 +211,20 @@ def befunde(items: list[dict], tokens: list[dict], regionen: list[dict],
         teil = eintrag.get("teil")
         if teil:
             box = [int(wert) for wert in teil]
-            treffer = teil_tragende(tokens, text, box[0], box[1])
+            anker = str(eintrag.get("praefix_anker", ""))
+            treffer = teil_tragende(tokens, text, box[0], box[1], anker)
             if not treffer:
                 ergebnis.append({"text": text, "zustand": UNLESBAR})
                 continue
-            gedeckt = any(deckt_teil(r, box) for r in redact)
-            zweifel = any(deckt_teil(r, box) for r in review)
+            if anker:
+                # Anchored: OCR token box and font-metric box are measured
+                # independently - box arithmetic is not the proof standard,
+                # surviving ink is.
+                gedeckt = any(ueberlappt(r, box) for r in redact)
+                zweifel = any(ueberlappt(r, box) for r in review)
+            else:
+                gedeckt = any(deckt_teil(r, box) for r in redact)
+                zweifel = any(deckt_teil(r, box) for r in review)
             rest = sum(
                 ueberlebende_ink(source, written,
                                  {"x": box[0], "y": box[2], "w": box[1] - box[0], "h": box[3] - box[2]})
@@ -269,7 +295,8 @@ def pruefe_szene(name: str, renden, exe: Path, arbeits: Path) -> dict:
     for eintrag in items:
         teil = eintrag.get("teil")
         if teil:
-            positionen.append(teil_tragende(tokens, str(eintrag["text"]), int(teil[0]), int(teil[1])))
+            positionen.append(teil_tragende(tokens, str(eintrag["text"]), int(teil[0]), int(teil[1]),
+                                            str(eintrag.get("praefix_anker", ""))))
         else:
             positionen.append([t for t in tokens if norm(t["text"]) in set(item_wort_normen(eintrag))])
     unzugeordnet = sorted({

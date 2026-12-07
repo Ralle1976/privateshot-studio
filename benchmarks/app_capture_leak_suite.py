@@ -61,6 +61,7 @@ from app_capture_detector_axis import (
     detektor_achse,
     pruefe_kontrolle,
 )
+from app_capture_ink_gate import anker_regionen, ueberlebende_ink
 from PIL import Image
 from testkorpus import apps_leak
 from testkorpus.daten import Erwartungen
@@ -165,20 +166,29 @@ def pruefe_szene(name: str, funktion, modelle: Path, arbeits: Path,
     items = erw.dateien[name]
     tokens_vor = lesen(png, engine)
     gelesen_normen: set[str] = set()
+    anker_items: list[dict] = []
     ungedeckt: list[str] = []
+    gelesen_tokens = {norm(t.text) for t in tokens_vor}
     for eintrag in items:
+        anker = eintrag.get("praefix_anker")
+        if anker:
+            if any(t.text.startswith(anker) for t in tokens_vor):
+                anker_items.append(eintrag)
+            else:
+                ungedeckt.append(str(eintrag["text"]))
+            continue
         normen = item_normen(eintrag)
-        if normen & {norm(t.text) for t in tokens_vor}:
+        if normen & gelesen_tokens:
             gelesen_normen |= normen
         else:
             ungedeckt.append(str(eintrag["text"]))
 
-    if not gelesen_normen:
+    if not gelesen_normen and not anker_items:
         return {"szene": name, "status": "VOID", "erwartet": len(items),
                 "gelesen_vor": 0, "regionen": 0, "leaks": [], "ungedeckt": ungedeckt}
 
     vor = lesbare_worte(tokens_vor, gelesen_normen)
-    regionen = brenn_regionen(tokens_vor, gelesen_normen)
+    regionen = brenn_regionen(tokens_vor, gelesen_normen) + anker_regionen(tokens_vor, anker_items)
     arr = np.asarray(Image.open(png).convert("RGBA"))
     zweiter_puffer = SecurePixelBuffer.from_rgba_array(np.array(arr, copy=True))
     ablage = arbeits / ("redacted_" + name)
@@ -188,7 +198,18 @@ def pruefe_szene(name: str, funktion, modelle: Path, arbeits: Path,
     nach = lesbare_worte(tokens_nach, gelesen_normen)
     survivors = sorted({w for w in nach if norm(w) in {norm(v) for v in vor}})
     kaputt = regionen_schwarz(ablage, regionen)
-    status = "FAIL" if (survivors or kaputt) else ("PARTIAL" if ungedeckt else "PASS")
+    # Anchored items: the burn box is the OCR token, the truth box is the
+    # font-measured range of the key. No surviving ink there is the proof that
+    # the key pixels are destroyed, independently of any OCR re-read.
+    geschrieben = np.asarray(Image.open(ablage).convert("RGB"))
+    quelle = arr[:, :, :3]
+    anker_lecks = []
+    for eintrag in anker_items:
+        x0, x1, y0, y1 = (int(w) for w in eintrag["teil"])
+        kasten = {"x": x0, "y": y0, "w": x1 - x0, "h": y1 - y0}
+        if ueberlebende_ink(quelle, geschrieben, kasten):
+            anker_lecks.append(str(eintrag["text"]))
+    status = "FAIL" if (survivors or kaputt or anker_lecks) else ("PARTIAL" if ungedeckt else "PASS")
     return {
         "szene": name, "status": status,
         "erwartet": len(items), "gelesen_vor": len(vor), "regionen": len(regionen),

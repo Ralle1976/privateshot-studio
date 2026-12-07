@@ -36,7 +36,7 @@ from app_capture_leak_suite import (
 )
 
 from benchmarks.testkorpus import apps_leak, bilder
-from benchmarks.testkorpus.daten import Erwartungen
+from benchmarks.testkorpus.daten import SCHLUESSEL, Erwartungen
 from src.pipeline.ocr_engine import Stage1LayoutOCREngine
 
 MODELS = ROOT / "models"
@@ -153,6 +153,9 @@ def test_detector_axis_removes_the_readable_pii(engine, tmp_path: Path):
     entfernt = {b["text"] for b in bericht["befunde"] if b["zustand"] == ENTFERNT}
     assert "Maximilian von Bergmann" in entfernt, bericht
     assert "petra.nowak@beispielhandel.example" in entfernt, bericht
+    # The rescued key: the OCR garbles its body, so only the structural
+    # prefix rule claims it - and the whole word box gets burned.
+    assert SCHLUESSEL[1] in entfernt, bericht
     assert not bericht["fehlalarme"], bericht
 
 

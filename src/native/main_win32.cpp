@@ -15,6 +15,7 @@
 #include "privateshot_inference.h"
 #include "file_guard_ui.h"
 #include "diag_pipe.h"
+#include "key_rescue.h"
 #include "name_list.h"
 #include "name_in_filename.h"
 #include "monitor_geometry.h"
@@ -7227,6 +7228,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
 int RunSelfTest(const std::wstring& out_png) {
     if (RunNameListSelfTest() != 0) return 12;
     if (RunFileNameNameSelfTest() != 0) return 21;
+    if (privateshot::RunKeyRescueSelfTest() != 0) return 22;
     if (RunIpDetectSelfTest() != 0) return 20;
     // Learned custom regexes must not carry a catastrophic-backtracking shape.
     if (InferenceEngine::IsSafeCustomStructuralRegex("(\\d+)+") ||

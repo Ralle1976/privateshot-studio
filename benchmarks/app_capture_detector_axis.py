@@ -27,6 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import numpy as np
+from app_capture_ink_gate import ueberlebende_ink
 from PIL import Image
 from testkorpus.daten import Erwartungen
 
@@ -86,8 +87,36 @@ def deckt(region: RedactionRegion, token: OCRToken) -> bool:
     return region.x <= cx <= region.x + region.w and region.y <= cy <= region.y + region.h
 
 
+def ueberlappen(region: RedactionRegion, box) -> bool:
+    """Does the region's area intersect the item's pixel box?
+
+    Part-of-word items are claimed by area intersection, not by exact box
+    containment: a few pixels of drift between the engine that drew the sheet
+    and the recogniser's glyph box must not turn into a fake leak. The
+    surviving-ink check carries the proof: a region that misses part of the item
+    leaves glyph strokes behind and those count as surviving ink.
+    """
+    x0, x1, y0, y1 = box
+    return (region.x < x1 and region.x + region.w > x0
+            and region.y < y1 and region.y + region.h > y0)
+
+
 def lokalisieren(tokens: List[OCRToken], eintrag: dict) -> List[OCRToken]:
-    """The OCR tokens that carry this ground-truth item."""
+    """The OCR tokens that carry this ground-truth item.
+
+    Word items: norm word match. Part-of-word items: the tokens whose boxes
+    overlap the measured pixel box. Anchored items (a key the OCR reads only up
+    to the provider prefix): the tokens that start with the prefix - the anchor
+    is the positive control that the front-end demonstrably saw the word.
+    """
+    anker = eintrag.get("praefix_anker")
+    if anker:
+        return [t for t in tokens if t.text.startswith(anker)]
+    teil = eintrag.get("teil")
+    if teil:
+        x0, x1, y0, y1 = (int(w) for w in teil)
+        return [t for t in tokens if t.x <= x1 and t.x + t.w >= x0
+                and t.y <= y1 and t.y + t.h >= y0]
     normen = set(item_wort_normen(eintrag))
     return [t for t in tokens if norm(t.text) in normen]
 
@@ -141,10 +170,31 @@ def detektor_achse(
     tokens_nach = engine.run_on_buffer(
         SecurePixelBuffer.from_rgba_array(np.asarray(Image.open(ablage).convert("RGBA")))
     )
+    quelle = np.asarray(bild)[:, :, :3]
+    geschrieben = np.asarray(Image.open(ablage).convert("RGB"))
 
     befunde: List[dict] = []
     for eintrag, token_liste in zip(items, positionen):
         text = str(eintrag["text"])
+        teil = eintrag.get("teil")
+        if teil:
+            box = [int(w) for w in teil]
+            kasten = {"x": box[0], "y": box[2], "w": box[1] - box[0], "h": box[3] - box[2]}
+            # Part-of-word items are claimed by area intersection, not by exact
+            # box containment: the proof is the surviving ink over the measured
+            # box, not the box arithmetic of a second, independently measured
+            # engine (drawing font metrics vs. recogniser glyph boxes).
+            gedeckt = any(ueberlappen(r, box) for r in redact)
+            zweifel = any(ueberlappen(r, box) for r in review)
+            rest = ueberlebende_ink(quelle, geschrieben, kasten)
+            if gedeckt and not rest:
+                zustand = ENTFERNT
+            elif not gedeckt and zweifel and not rest:
+                zustand = ZWEIFEL
+            else:
+                zustand = LECK
+            befunde.append({"text": text, "zustand": zustand, "rest": rest})
+            continue
         if not token_liste:
             befunde.append({"text": text, "zustand": UNLESBAR})
             continue
@@ -172,10 +222,18 @@ def detektor_achse(
             for r in redact:
                 if deckt(r, t):
                     fehlalarme.append(f"{r.text!r} deckt {eintrag['text']!r}")
-    unzugeordnet = sorted({
-        r.text for r in redact
-        if not any(any(deckt(r, t) for t in token_liste) for token_liste in positionen)
-    })
+    def attribuiert(r: RedactionRegion) -> bool:
+        """A region is attributed when it covers a located token of an item or
+        intersects a part-of-word item's measured box."""
+        for eintrag, token_liste in zip(items, positionen):
+            if any(deckt(r, t) for t in token_liste):
+                return True
+            teil = eintrag.get("teil")
+            if teil and ueberlappen(r, [int(w) for w in teil]):
+                return True
+        return False
+
+    unzugeordnet = sorted({r.text for r in redact if not attribuiert(r)})
 
     zustaende = [b["zustand"] for b in befunde]
     if LECK in zustaende or fehlalarme:
