@@ -106,6 +106,13 @@ int main(int argc, char** argv) {
         size_t a = line.find('\t'), b = line.find('\t', a + 1);
         if (a == std::string::npos || b == std::string::npos) continue;
         std::string mode = line.substr(0, a), in = line.substr(a + 1, b - a - 1), out = line.substr(b + 1);
+        // The layer mask belongs to "tok" alone. Without this check 'img@63' is not an image job
+        // but a PNG handed to the token reader, which ends the process instead of the job.
+        if (mode != "learn" && mode != "img" && mode != "s1dump_img" && mode != "s1dump_tok" && mode != "tok" &&
+            mode != "need" && mode.rfind("tok@", 0) != 0) {
+            std::cerr << "unknown mode '" << mode << "', line skipped: " << line << "\n";
+            continue;
+        }
         std::vector<PS_Token> toks;
         if (mode == "learn") {
             wchar_t envp[MAX_PATH];
