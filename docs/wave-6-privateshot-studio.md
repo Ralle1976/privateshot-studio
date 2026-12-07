@@ -285,8 +285,12 @@ an denselben Szenen gegen die Basis gemessen (letzte Zeile).
    und die Detektor-Achse meldet `S17`-`S20` als `UNVOLLSTAENDIG`. Die neue
    Regeln aendern daran nichts: sie sitzen in der nativen Engine, die zweite
    Lesung des Gates macht das Python-Front-End. Erster Ansatz: Front-End auf
-   grossen Szenen messen (Aufloesung, Skalierung), dann erst die 30 `void` als
-   echte Kontrollen werten.
+   grossen Szenen messen. Es ist kein Textzeilen-Detektor, dessen Skalierung
+   man aufdrehen koennte, sondern eine pixelnative Projektionszerlegung
+   (`src/pipeline/ocr_engine.py`: Vordergrundmaske ab Energie 0,34, Zeilen 5
+   bis 48 px hoch, Block-, Wort- und Zeichenlaeufe) mit einem
+   Glyphen-Klassifikator; das Bild wird nicht skaliert. Die Ursache ist nicht
+   gemessen. Erst danach die 30 `void` als echte Kontrollen werten.
 2. **Kein Korpus fuer "Geheimwert hinter Label".** Weder das Leak-Gate noch die
    30 Muster haben eine Zeile wie `Passwort: geheim123`. Fuer `a95b355` ist die
    Trefferquote deshalb nur synthetisch belegt. Szenen nachziehen: getrennt,
