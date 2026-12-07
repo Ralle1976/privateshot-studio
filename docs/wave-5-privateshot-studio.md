@@ -1,8 +1,11 @@
 # Wave 5 Handover - privateshot-studio
 
 Job: `job-mxclaewr-cd152d` ([Wave 5: Roadmap-Feature & Umsetzung]) | Branch:
-`fleet/job-mxclaewr-cd152d` | PR: #10 (merge-faehig; Merge und v3.1.0-Tag
-bleiben Owner-Schritte gemaess `docs/RELEASE-CHECKLIST.md`)
+`fleet/job-mxclaewr-cd152d` @ `d7f711d` | PR: #10 (merge-faehig; Merge und
+v3.1.0-Tag bleiben Owner-Schritte gemaess `docs/RELEASE-CHECKLIST.md`).
+Parallel lief auf demselben Branch der Windows-PR-Fix-Job
+`job-mxcnyh1a-ebc4fb` (Root-Cause-Fixes in `553625b`, per fleet_steer
+koordiniert - keine Doppelfixes).
 
 ## Ergebnis: die API-Key-Rettung - ein entstellter Key-Body wird geschwaerzt
 
@@ -37,40 +40,62 @@ zu viel ist ein kosmetischer Verlust, ein lesbarer Key ist ein Leck.
 
 ## Gemessen (nicht behauptet)
 
-- **Linux-ONNX-Lauf, reproduziert (2x):** Detektor-Achse `S16` **PASS** -
-  entfernt=3 (Name, Mailbox, Key), 0 Lecks, 0 Fehlalarme; Kontrolle `C6`
-  0 Regionen. Die Regressions-Assertion
-  `tests/test_app_capture_leak_suite.py::test_detector_axis_removes_the_readable_pii`
-  verlangt `SCHLUESSEL[1] in entfernt` - die Rettung ist eine harte Probe.
-- **Gates:** pytest 379 passed / 1 failed / 33 skipped - der eine Fail
-  (`test_rendered_file_name_places_the_name_exactly`, 97 != 96) existiert
-  **identisch an HEAD** (1px Font-Metrik-Drift des Linux-PIL-Renderings,
-  Wave-4-Exaktheit auf Windows unberuehrt; der windows-latest-Lauf ist
-  die entscheidende Messung). ruff: 0. mypy: 30 Fehler vor und nach der
-  Welle (0 neue). `scripts/check_public_hygiene.py`: PASS.
+- **Windows-CI, Run auf `e8e6b6f` (47739300588):** pytest **411 passed /
+  2 skipped**; ClearType-Gate S16 `UNVOLLSTAENDIG` regionen=2 (Key
+  UNLESBAR, `***`-maskiert - `Windows.Media.Ocr` liest den Body gar
+  nicht, kein fake PASS), S17/S18/S19/S20 PASS (S18 **regionen=10** -
+  die Produkt-Engine raumt auch die Datei-Namen-Items ab), C6 PASS
+  regionen=0; Hygiene PASS. Nur der Leak-Suite-CLI-Step (Python-
+  Referenzpfad) war rot: `LECK 'Anna-Lena_Fuchs' Rest: 373 Lese:
+  ['Baverbung/nna-Lena_Fuchs.pdf']` - reines ONNX-Leselimit, s. u.
+- **Windows-CI auf `553625b`:** vom Windows-Sibling-Job verifiziert und
+  vom Orchestrator bestaetigt - **beide CI-Jobs gruen** (C++17 Build,
+  S16/S18 Leak-Gate, ClearType & Outbound Block Gate). PR #10 war damit
+  merge-faehig, bevor die eigenen Bench-Ergaenzungen aufgesetzt wurden.
+- **Root-Cause-Fixes des Siblings (`553625b`):** fuzzy Praefix-Erkennung
+  (`ghp_` mit 1 Substitution, `sk-` exakt) in `key_rescue.{cpp,py}`;
+  Fail-safe im `pii_classifier`: mehr Trenner-Balken im Bild als
+  Unterstriche im Text + name-shaped Teil -> ganzes Wort schwaerzen.
+  Genau das fixt den Windows-CLI-Rot (`Baverbung/` - ein Unterstrich
+  geht verloren, zwei Balken bleiben im Bild).
+- **Gate-Doktrin in beiden Docstrings verbindlich (`e8e6b6f`,
+  `bdfd281`):** LECK braucht einen lesbaren Traeger (ein Re-Read-Token
+  ueber der Box, dessen Norm zu einer Norm des Items passt); Pixelreste
+  allein machen keine Leck-Aussage -> `UNLESBAR` (nie sauber, Szene
+  `UNVOLLSTAENDIG`). Jeder Nicht-ENTFERNT-Befund traegt seine Diagnostik
+  (`gelesen`/`anker`, bei LECK `rest_lesbar`) - ein Gate-Urteil erklaert
+  sich selbst. Beweis-Tests in `tests/test_app_capture_leak_suite.py`.
+- **Linux-ONNX-CLI auf `d7f711d`, kombiniert mit `553625b`:** **null
+  LECKs, Exit 0** ueber alle Szenen. S16 PASS entfernt=3; S18
+  entfernt=3, fehlalarme=0 - die beiden Datei-Namen-Items sind
+  UNLESBAR mit Garble-Beweis (`Bewerbung_/nnb[ynR_Fuchs.pdf`,
+  `kJndenliste_/nja_Schroedeccsv`); C6 PASS. Der Sibling-Fail-safe
+  greift damit auch auf Linux mit echtem ONNX-Garble.
+- **Lokale Gates auf `d7f711d`:** pytest 388 passed / 33 skipped (volle
+  Suite; 27 passed in den beiden geänderten Dateien), ruff clean,
+  mypy clean (29 Dateien), `check_public_hygiene.py` PASS (0 findings,
+  Working Tree + volle History).
 - **Native Selbsttest:** `RunKeyRescueSelfTest()` mit g++ kompiliert und
-  ausgefuehrt (rc=0) - C++/Python-Paritaet empirisch; der MSVC-Build
-  folgt im windows-latest-CI.
-- **Windows-ClearType-Lauf steht aus:** ob `Windows.Media.Ocr` den
-  Key-Body ebenfalls nur bis zum Praefix entstellt liest, zeigt der
-  CI-Lauf; bis dahin meldet der native Gate `S16` ehrlich als
-  `UNVOLLSTAENDIG`.
+  ausgefuehrt (rc=0) - C++/Python-Paritaet empirisch; MSVC-Build im
+  windows-latest-CI (gruen).
+- **ONNX-Garble ist nichtdeterministisch** (ueber drei Laeufe: `(`- fuer
+  `O` im Key-Body, `Baverbung/nna-Lena_Fuchs.pdf`,
+  `Bewerbung_/nnb[ynR_Fuchs.pdf`) - deshalb traegt die Doktrin die
+  Garble-Vielfalt, statt einen einzelnen Garble zu pinnen.
 
 ## Ehrliche Grenzen und offene Punkte
 
-1. **S18 FAIL im Linux-ONNX-Lauf (vor der Welle: FAIL mit anderem Profil):**
-   die beiden Dateinamen-Sub-Token-Items sind fuer das Linux-Frontend
-   unlesbar (das ONNX-Frontend liest die GDI-Stand-in-Render von `S18`
-   schlecht; Wellen-4 hat die Windows-Messung der Regel bereits erbracht).
-   Das Gate macht die Lücke jetzt sichtbar (LECK mit Rest-Tusche statt
-   stummem `UNLESBAR`) - auf dem Windows-Runner rendert GDI und die
-   Wave-4-Regel greift; der CI-Lauf ist der Massstab.
-2. **Diakritika-Haelfte** (z. B. `Kenan Yilmaz` in `S17`): bekanntes
+1. **Diakritika-Haelfte** (z. B. `Kenan Yilmaz` in `S17`): bekanntes
    Referenz-Erkennungslimit (`UNVOLLSTAENDIG`, Exit 0) - unveraendert.
-3. **Datei-Groessen-Warnungen** (Code-Guard >300 Zeilen): benannte spaetere
-   Anlaesse - `apps_leak.py` (Szene-Erzeugung splitten), 
+2. **Datei-Groessen-Warnungen** (Code-Guard >300 Zeilen): benannte
+   spaetere Anlaesse - `apps_leak.py` (Szene-Erzeugung splitten),
    `app_capture_detector_axis.py`, `app_capture_leak_suite.py`,
    `app_capture_native_benchmark.py`, `pii_classifier.py`. Kein
    unfokussiertes Refactoring in dieser Welle.
-4. **Kein Dependents-Update, kein Version-Bump:** die Version-Kette
-   (`APP_VERSION`, PE-Ressourcen) bleibt beim Release-Workflow des Owners.
+3. **Kein Dependents-Update, kein Version-Bump:** die Version-Kette
+   (`APP_VERSION`, PE-Ressourcen) bleibt beim Release-Workflow des
+   Owners.
+4. **ONNX-Frontend bleibt der schwache Leser** gegenueber GDI-Render:
+   die Referenzpfad-Gates melden das ehrlich als `UNVOLLSTAENDIG`/Exit 0;
+   die entscheidende Messung ist die ausgelieferte Engine im
+   windows-latest-CI (gruenein).
