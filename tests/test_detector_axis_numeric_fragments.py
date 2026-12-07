@@ -21,7 +21,7 @@ if str(ROOT) not in sys.path:
 if str(ROOT / "benchmarks") not in sys.path:
     sys.path.insert(0, str(ROOT / "benchmarks"))
 
-from app_capture_detector_axis import zahl_fragment_leck
+from app_capture_gatentechnik import zahl_fragment_leck
 from testkorpus.daten import KARTEN
 
 from src.pipeline.ocr_engine import OCRToken

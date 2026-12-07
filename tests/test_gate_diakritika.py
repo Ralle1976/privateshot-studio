@@ -24,13 +24,16 @@ if str(ROOT / "benchmarks") not in sys.path:
     sys.path.insert(0, str(ROOT / "benchmarks"))
 
 from app_capture_detector_axis import (
-    ENTFERNT,
-    LECK,
-    UNLESBAR,
     classifier_fuer,
     detektor_achse,
 )
-from app_capture_leak_suite import SZENEN, norm, pruefe_szene
+from app_capture_gatentechnik import (
+    ENTFERNT,
+    LECK,
+    UNLESBAR,
+    norm,
+)
+from app_capture_leak_suite import SZENEN, pruefe_szene
 from app_capture_native_benchmark import norm as native_norm
 
 from benchmarks.testkorpus.daten import Erwartungen

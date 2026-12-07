@@ -11,13 +11,19 @@ Anchored items (a key whose OCR word only comes back up to the provider prefix)
 are located by their prefix anchor and are burned as the anchor token's box; the
 truth box then only has to show no surviving ink.
 
-Mirror note: the native gate keeps its own dict-based copy of the ink helpers
-(reading the engine's diag JSON) in `app_capture_native_benchmark.py`.
+The write axis burns the ground-truth regions and then asks whether the burned
+box is uniformly black - both halves live here, next to the ink proof they
+belong to.
+
+Mirror note: the native gate reads the engine's diag JSON and works on plain
+dicts; `ueberlebende_ink` takes the same box shape either way.
 """
 
 from __future__ import annotations
 
 import numpy as np
+from app_capture_gatentechnik import norm
+from PIL import Image
 
 from src.pipeline.ocr_engine import OCRToken
 from src.pipeline.pii_classifier import RedactionRegion
@@ -72,3 +78,30 @@ def anker_regionen(tokens: list[OCRToken], eintraege: list[dict]) -> list[Redact
                     action="REDACT", reason="app_capture_leak_suite praefix_anker",
                 ))
     return regionen
+
+
+def brenn_regionen(tokens: list[OCRToken], normen: set[str]) -> list[RedactionRegion]:
+    """One REDACT region per readable expected token, box padded like the editor does."""
+    regionen: list[RedactionRegion] = []
+    for token in tokens:
+        if norm(token.text) not in normen:
+            continue
+        regionen.append(RedactionRegion(
+            region_id=len(regionen), x=token.x, y=token.y, w=token.w, h=token.h,
+            text=token.text, data_type="CORPUS_EXPECTED", confidence=1.0,
+            action="REDACT", reason="app_capture_leak_suite ground truth",
+        ))
+    return regionen
+
+
+def regionen_schwarz(png, regionen: list[RedactionRegion]) -> list[int]:
+    """Region indices whose burned box is not uniformly black in the written file."""
+    if not regionen:
+        return []
+    arr = np.asarray(Image.open(png).convert("RGB"))
+    kaputt: list[int] = []
+    for n, region in enumerate(regionen):
+        ausschnitt = arr[region.y:region.y + region.h, region.x:region.x + region.w]
+        if ausschnitt.size == 0 or bool((ausschnitt != 0).any()):
+            kaputt.append(n)
+    return kaputt

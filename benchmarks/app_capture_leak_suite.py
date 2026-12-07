@@ -53,27 +53,34 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import numpy as np
 from app_capture_detector_axis import (
-    ENTFERNT,
-    LECK,
-    UNLESBAR,
-    ZWEIFEL,
     classifier_fuer,
     detektor_achse,
     pruefe_kontrolle,
 )
-from app_capture_ink_gate import anker_regionen, ueberlebende_ink
+from app_capture_gatentechnik import (
+    ENTFERNT,
+    LECK,
+    MIN_WORT,
+    UNLESBAR,
+    ZWEIFEL,
+    norm,
+)
+from app_capture_ink_gate import (
+    anker_regionen,
+    brenn_regionen,
+    regionen_schwarz,
+    ueberlebende_ink,
+)
 from PIL import Image
 from testkorpus import apps_leak
 from testkorpus.daten import Erwartungen
 
 from src.pipeline.memory_guard import SecurePixelBuffer
 from src.pipeline.ocr_engine import OCRToken, Stage1LayoutOCREngine
-from src.pipeline.pii_classifier import RedactionRegion
 from src.pipeline.redactor import RedactionPipeline
 from src.pipeline.text_compare import (
     traeger_der_woerter,
     unerfasste_woerter,
-    vergleichsnorm,
 )
 
 
@@ -85,7 +92,6 @@ def stelle_utf8_konsole() -> None:
 
 
 ROOT = Path(__file__).resolve().parents[1]
-MIN_WORT = 3
 SZENEN = {
     "S16_IDE_Terminal_Build.png": apps_leak.s16_ide_terminal,
     "S17_Banking_Webportal.png": apps_leak.s17_banking_portal,
@@ -96,28 +102,6 @@ SZENEN = {
 # Control screen without any personal data: every redaction here is a false alarm.
 KONTROLLE = "C6_Kreditrechner.png"
 
-# The gate compares what the front-end read with what the corpus wrote, and the two
-# write a diacritic name differently ("Yılmaz" / "Yilmaz"). One shared fold, so no
-# gate can certify a name as removed whose surname it never saw.
-norm = vergleichsnorm
-
-
-def item_normen(eintrag: dict) -> set[str]:
-    """Normalized forms of one expected item: the whole item plus each word of it."""
-    text = str(eintrag["text"])
-    normen = {norm(text)} | {norm(wort) for wort in text.split() if len(wort) >= MIN_WORT}
-    normen.discard("")
-    return normen
-
-
-def erwartete_normen(eintraege: list[dict]) -> set[str]:
-    """Normalized forms of every expected item: the whole item plus each word of it."""
-    normen: set[str] = set()
-    for eintrag in eintraege:
-        normen |= item_normen(eintrag)
-    return normen
-
-
 def lesen(png: Path, engine: Stage1LayoutOCREngine) -> list[OCRToken]:
     """One OCR pass over the given PNG, purely in RAM."""
     bild = Image.open(png).convert("RGBA")
@@ -127,33 +111,6 @@ def lesen(png: Path, engine: Stage1LayoutOCREngine) -> list[OCRToken]:
 
 def lesbare_worte(tokens: list[OCRToken], normen: set[str]) -> list[str]:
     return [t.text for t in tokens if norm(t.text) in normen]
-
-
-def brenn_regionen(tokens: list[OCRToken], normen: set[str]) -> list[RedactionRegion]:
-    """One REDACT region per readable expected token, box padded like the editor does."""
-    regionen: list[RedactionRegion] = []
-    for token in tokens:
-        if norm(token.text) not in normen:
-            continue
-        regionen.append(RedactionRegion(
-            region_id=len(regionen), x=token.x, y=token.y, w=token.w, h=token.h,
-            text=token.text, data_type="CORPUS_EXPECTED", confidence=1.0,
-            action="REDACT", reason="app_capture_leak_suite ground truth",
-        ))
-    return regionen
-
-
-def regionen_schwarz(png: Path, regionen: list[RedactionRegion]) -> list[int]:
-    """Region indices whose burned box is not uniformly black in the written file."""
-    if not regionen:
-        return []
-    arr = np.asarray(Image.open(png).convert("RGB"))
-    kaputt: list[int] = []
-    for n, region in enumerate(regionen):
-        ausschnitt = arr[region.y:region.y + region.h, region.x:region.x + region.w]
-        if ausschnitt.size == 0 or bool((ausschnitt != 0).any()):
-            kaputt.append(n)
-    return kaputt
 
 
 def pruefe_szene(name: str, funktion, modelle: Path, arbeits: Path,

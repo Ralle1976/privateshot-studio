@@ -15,11 +15,13 @@ write path and states, for every ground-truth item, what happened to it:
 A redaction that covers a string the corpus says has to stay readable is a false
 alarm. A redaction that covers no ground-truth item is only reported: it may be
 personal data the corpus does not describe.
+
+The comparison technique itself lives in `app_capture_gatentechnik.py`, shared
+with the other two corpus gates.
 """
 
 from __future__ import annotations
 
-import re
 import sys
 from pathlib import Path
 from typing import List
@@ -28,38 +30,31 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import numpy as np
+from app_capture_gatentechnik import (
+    ENTFERNT,
+    LECK,
+    UNLESBAR,
+    ZWEIFEL,
+    deckt,
+    item_normen,
+    item_wort_normen,
+    lokalisieren,
+    nicht_erfasste_woerter,
+    norm,
+    traeger,
+    ueberlappt,
+    zahl_fragment_leck,
+)
 from app_capture_ink_gate import ueberlebende_ink
 from PIL import Image
 from testkorpus.daten import Erwartungen
 
-from src.pipeline.key_rescue import praefix_treffer
 from src.pipeline.memory_guard import SecurePixelBuffer
-from src.pipeline.name_heuristics import UI_STOPWORDS
-from src.pipeline.ocr_engine import OCRToken, Stage1LayoutOCREngine
+from src.pipeline.ocr_engine import Stage1LayoutOCREngine
 from src.pipeline.pii_classifier import GLiNERLayoutPIIClassifier, RedactionRegion
-from src.pipeline.pii_patterns import fold_german
 from src.pipeline.redactor import RedactionPipeline
-from src.pipeline.text_compare import (
-    traeger_der_woerter,
-    unerfasste_woerter,
-    vergleichsnorm,
-)
-from src.pipeline.ui_vocabulary import NAME_PARTICLES
-
-MIN_WORT = 3
-
-ENTFERNT = "ENTFERNT"
-LECK = "LECK"
-ZWEIFEL = "ZWEIFEL"
-UNLESBAR = "UNLESBAR"
 
 _CLASSIFIER: dict[Path, GLiNERLayoutPIIClassifier] = {}
-
-
-# The gate compares what the front-end read with what the corpus wrote, and the two
-# write a diacritic name differently ("Yılmaz" / "Yilmaz"). One shared fold, so no
-# gate can certify a name as removed whose surname it never saw.
-norm = vergleichsnorm
 
 
 def classifier_fuer(modelle: Path) -> GLiNERLayoutPIIClassifier:
@@ -68,137 +63,6 @@ def classifier_fuer(modelle: Path) -> GLiNERLayoutPIIClassifier:
     if schluessel not in _CLASSIFIER:
         _CLASSIFIER[schluessel] = GLiNERLayoutPIIClassifier(schluessel, intra_op_threads=8)
     return _CLASSIFIER[schluessel]
-
-
-def item_wort_normen(eintrag: dict) -> List[str]:
-    """The significant words of an item, in order.
-
-    Stop words and name particles are left out. A generic word like "von" would
-    otherwise match every occurrence of it in the scene and turn an innocent
-    survivor into a false alarm.
-    """
-    normen: List[str] = []
-    for wort in str(eintrag["text"]).split():
-        if len(wort) < MIN_WORT:
-            continue
-        gefaltet = fold_german(wort.lower())
-        if gefaltet in UI_STOPWORDS or gefaltet in NAME_PARTICLES:
-            continue
-        normen.append(norm(wort))
-    return normen
-
-
-def item_normen_set(eintrag: dict) -> set:
-    """The survivor norms of an item: the whole item plus each long word.
-
-    Same rule as the write axis (item_normen in app_capture_leak_suite), so the
-    readable-survivor test is identical on both axes.
-    """
-    text = str(eintrag["text"])
-    normen = {norm(text)} | {norm(wort) for wort in text.split() if len(wort) >= MIN_WORT}
-    normen.discard("")
-    return normen
-
-
-MIN_FRAGMENT_ZIFFERN = 6
-MIN_ITEM_ZIFFERN = 12
-
-
-def zahl_fragment_leck(tokens_nach: List[OCRToken], eintrag: dict) -> List[str]:
-    """Readable numeric fragments of a long numeric item.
-
-    The exact-norm survivor test needs the whole item re-read as its own word,
-    but the recogniser glues the card onto its label ('Guthabenkar1e' plus the
-    first eight digits) and that word shares no norm with the item, so a
-    half-covered card read as removed. When the item carries 12+ digits and a
-    survivor still carries a 6+ digit run of them, the fragment is the readable
-    rest: years and page numbers (4 digits) never match, and a phone item stays
-    under the 12-digit threshold.
-    """
-    ziffern = "".join(ch for ch in norm(eintrag["text"]) if ch.isdigit())
-    if len(ziffern) < MIN_ITEM_ZIFFERN:
-        return []
-    rest: List[str] = []
-    for t in tokens_nach:
-        for lauf in re.findall(r"\d+", t.text):
-            if any(lauf[i:i + MIN_FRAGMENT_ZIFFERN] in ziffern
-                   for i in range(len(lauf) - MIN_FRAGMENT_ZIFFERN + 1)):
-                rest.append(t.text)
-                break
-    return sorted(set(rest))
-
-
-def deckt(region: RedactionRegion, token: OCRToken) -> bool:
-    """Is this token inside the region (token centre inside the box)?"""
-    cx = token.x + token.w // 2
-    cy = token.y + token.h // 2
-    return region.x <= cx <= region.x + region.w and region.y <= cy <= region.y + region.h
-
-
-def ueberlappen(region: RedactionRegion, box) -> bool:
-    """Does the region's area intersect the item's pixel box?
-
-    Part-of-word items are claimed by area intersection, not by exact box
-    containment: a few pixels of drift between the engine that drew the sheet
-    and the recogniser's glyph box must not turn into a fake leak. The
-    surviving-ink check carries the proof: a region that misses part of the item
-    leaves glyph strokes behind and those count as surviving ink.
-    """
-    x0, x1, y0, y1 = box
-    return (region.x < x1 and region.x + region.w > x0
-            and region.y < y1 and region.y + region.h > y0)
-
-
-def lokalisieren(tokens: List[OCRToken], eintrag: dict) -> List[OCRToken]:
-    """The OCR tokens that carry this ground-truth item.
-
-    Word items: norm word match. Part-of-word items: the tokens whose boxes
-    overlap the measured pixel box. Anchored items (a key the OCR reads only up
-    to the provider prefix): the tokens that start with the prefix - the anchor
-    is the positive control that the front-end demonstrably saw the word.
-    """
-    anker = eintrag.get("praefix_anker")
-    if anker:
-        return [t for t in tokens if praefix_treffer(t.text, anker)]
-    teil = eintrag.get("teil")
-    if teil:
-        x0, x1, y0, y1 = (int(w) for w in teil)
-        return [t for t in tokens if t.x <= x1 and t.x + t.w >= x0
-                and t.y <= y1 and t.y + t.h >= y0]
-    normen = set(item_wort_normen(eintrag))
-    # A token that is a MERGE of the item's words carries them all: the
-    # recogniser read "8765 4321" as one token "87654321".
-    trager = {
-        form
-        for formen in traeger_der_woerter(normen, [norm(t.text) for t in tokens]).values()
-        for form in formen
-    }
-    return [t for t in tokens if norm(t.text) in trager]
-
-
-def nicht_erfasste_woerter(eintrag: dict, tokens: List[OCRToken]) -> List[str]:
-    """The significant words of the item that the reading does not account for.
-
-    A name whose surname the front-end did not read is only partly removed -
-    and an item the gate cannot prove is never counted as clean.
-    """
-    gelesen = [norm(t.text) for t in tokens]
-    return unerfasste_woerter(item_wort_normen(eintrag), gelesen)
-
-
-def traeger(tokens: List[OCRToken], text: str) -> List[OCRToken]:
-    """Tokens that carry a given string, tolerating a recogniser that appended ink.
-
-    "192.0.2.17" is read as "192.0.2.17=8443" when the port follows; the shorter
-    string is contained in the longer one.
-    """
-    ziel = norm(text)
-    treffer = []
-    for t in tokens:
-        gefunden = norm(t.text)
-        if gefunden == ziel or (len(ziel) >= 6 and ziel in gefunden) or (len(gefunden) >= 6 and gefunden in ziel):
-            treffer.append(t)
-    return treffer
 
 
 def detektor_achse(
@@ -257,14 +121,14 @@ def detektor_achse(
             # box containment: the proof is the surviving ink over the measured
             # box, not the box arithmetic of a second, independently measured
             # engine (drawing font metrics vs. recogniser glyph boxes).
-            gedeckt = any(ueberlappen(r, box) for r in redact)
-            zweifel = any(ueberlappen(r, box) for r in review)
+            gedeckt = any(ueberlappt(r, box) for r in redact)
+            zweifel = any(ueberlappt(r, box) for r in review)
             rest = ueberlebende_ink(quelle, geschrieben, kasten)
             # The readable-survivor test, same as the write axis: a token over
             # the box that re-reads as one of the item's norms. Pixels left
             # behind are not a leak claim by themselves - a leak needs
             # something readable of the item left behind.
-            normen = item_normen_set(eintrag)
+            normen = item_normen(eintrag)
             lesbar = sorted({t.text for t in tokens_nach
                              if t.x <= box[1] and t.x + t.w >= box[0]
                              and t.y <= box[3] and t.y + t.h >= box[2]
@@ -339,6 +203,7 @@ def detektor_achse(
             for r in redact:
                 if deckt(r, t):
                     fehlalarme.append(f"{r.text!r} deckt {eintrag['text']!r}")
+
     def attribuiert(r: RedactionRegion) -> bool:
         """A region is attributed when it covers a located token of an item or
         intersects a part-of-word item's measured box."""
@@ -346,7 +211,7 @@ def detektor_achse(
             if any(deckt(r, t) for t in token_liste):
                 return True
             teil = eintrag.get("teil")
-            if teil and ueberlappen(r, [int(w) for w in teil]):
+            if teil and ueberlappt(r, [int(w) for w in teil]):
                 return True
         return False
 

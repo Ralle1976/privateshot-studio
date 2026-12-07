@@ -19,19 +19,21 @@ if str(ROOT / "benchmarks") not in sys.path:
     sys.path.insert(0, str(ROOT / "benchmarks"))
 
 from app_capture_detector_axis import (
+    classifier_fuer,
+    detektor_achse,
+)
+from app_capture_gatentechnik import (
     ENTFERNT,
     LECK,
     UNLESBAR,
     ZWEIFEL,
-    classifier_fuer,
-    detektor_achse,
+    erwartete_normen,
+    norm,
 )
 from app_capture_leak_suite import (
     SZENEN,
-    erwartete_normen,
     lesbare_worte,
     lesen,
-    norm,
     pruefe_szene,
 )
 
