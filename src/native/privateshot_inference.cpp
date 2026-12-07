@@ -30,6 +30,7 @@
 #include "key_rescue.h"
 #include "credential_label.h"
 #include "card_glue.h"
+#include "label_glue.h"
 #include "name_in_filename.h"
 #include "redaction_ops.h"
 #include "resource.h"
@@ -3441,13 +3442,35 @@ std::vector<PS_S1CandidateSample> InferenceEngine::ExtractS1Candidates(const std
 }
 
 std::vector<PS_Region> InferenceEngine::ClassifyTokensInternal(
-    const std::vector<PS_Token>& tokens,
+    const std::vector<PS_Token>& raw_tokens,
     std::vector<PS_S1CandidateSample>* out_s1_samples
 ) {
     std::vector<PS_Region> regions;
+    std::lock_guard<std::mutex> state_lock(impl_->state_mu);
+
+    // Persisted user structural code regexes (%APPDATA%\PrivateShot\privateshot_heuristics.json)
+    std::vector<std::regex> compiled_custom_rx;
+    for (size_t ri = 0; ri < impl_->custom_structural_regexes.size() && compiled_custom_rx.size() < kMaxCustomStructuralRegexes; ++ri) {
+        const auto& rx_s = impl_->custom_structural_regexes[ri];
+        if (rx_s.rfind(kShapeRulePrefix, 0) == 0) continue; // shape rules are applied by the number scanner
+        if (rx_s.size() > kMaxCustomRegexLength) continue;
+        try {
+            compiled_custom_rx.emplace_back(rx_s, std::regex_constants::ECMAScript | std::regex_constants::icase);
+        } catch (...) {}
+    }
+
+    // A label printed without a space is one OCR word ('Telefon:0176 12345678'), and every rule
+    // starts at the value word. The word is split here; the regions are folded back at the end.
+    std::vector<int> label_origin;
+    const std::vector<PS_Token> tokens = SplitGluedLabelTokens(raw_tokens, CleanWord, [&](const std::string& word) {
+        const std::string norm_cw = NormalizeStructuralDashes(word);
+        for (const auto& rx : compiled_custom_rx) {
+            if (std::regex_match(norm_cw, rx)) return true;
+        }
+        return false;
+    }, label_origin);
     const size_t n = tokens.size();
     if (n == 0) return regions;
-    std::lock_guard<std::mutex> state_lock(impl_->state_mu);
 
     std::vector<float> tok_feats(n * 24, 0.0f);
     std::vector<float> nbr_feats(n * 16, 0.0f);
@@ -4204,27 +4227,11 @@ std::vector<PS_Region> InferenceEngine::ClassifyTokensInternal(
     }
 
     // Apply persisted user structural code regexes (%APPDATA%\PrivateShot\privateshot_heuristics.json)
-    std::vector<std::regex> compiled_custom_rx;
-    for (size_t ri = 0; ri < impl_->custom_structural_regexes.size() && compiled_custom_rx.size() < kMaxCustomStructuralRegexes; ++ri) {
-        const auto& rx_s = impl_->custom_structural_regexes[ri];
-        if (rx_s.rfind(kShapeRulePrefix, 0) == 0) continue; // shape rules are applied by the number scanner
-        if (rx_s.size() > kMaxCustomRegexLength) continue;
-        try {
-            compiled_custom_rx.emplace_back(rx_s, std::regex_constants::ECMAScript | std::regex_constants::icase);
-        } catch (...) {}
-    }
     if (!compiled_custom_rx.empty()) {
         for (size_t i = 0; i < n; ++i) {
             if (!meta[i].forced_type.empty() || UIStopwords().count(low_words[i])) continue;
             if (clean_words[i].size() > 64) continue;
-            std::string norm_cw = clean_words[i];
-            for (const char* dash : { "\xE2\x80\x93", "\xE2\x80\x94" }) {
-                size_t dp = 0;
-                while ((dp = norm_cw.find(dash, dp)) != std::string::npos) {
-                    norm_cw.replace(dp, 3, "-");
-                    ++dp;
-                }
-            }
+            const std::string norm_cw = NormalizeStructuralDashes(clean_words[i]);
             for (const auto& rx : compiled_custom_rx) {
                 if (std::regex_match(norm_cw, rx)) {
                     meta[i].forced_type = "CUSTOM_PATTERN_REGEX";
@@ -7904,6 +7911,9 @@ std::vector<PS_Region> InferenceEngine::ClassifyTokensInternal(
         r.token_ids = { static_cast<int>(i) };
         regions.push_back(r);
     }
+
+    // The caller's tokens are the ones it will show and index: back into their space.
+    FoldGluedLabelRegions(regions, raw_tokens, label_origin);
     return regions;
 }
 

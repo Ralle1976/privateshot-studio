@@ -155,6 +155,18 @@ def build_all(root: Path) -> dict:
         env,
         root,
     )
+    # Any label glued to its value (phone, IBAN, date of birth, mail, ...): the rules start
+    # inside the word (pure string logic, no network DLLs)
+    run_tool(
+        [
+            cl, "/nologo", "/c", "/O2", "/EHsc", "/std:c++17", "/D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS", "/MT", "/W3", "/utf-8",
+            f"/I{native_dir}",
+            f"/Fo{build_dir / 'label_glue.obj'}",
+            str(native_dir / "label_glue.cpp"),
+        ],
+        env,
+        root,
+    )
     # IP literal recogniser (opt-in protection layer): pure string logic, no network DLLs
     run_tool(
         [
@@ -187,6 +199,7 @@ def build_all(root: Path) -> dict:
             str(build_dir / "key_rescue.obj"),
             str(build_dir / "credential_label.obj"),
             str(build_dir / "card_glue.obj"),
+            str(build_dir / "label_glue.obj"),
             str(build_dir / "ip_detect.obj"),
             str(build_dir / "export_policy.obj"),
         ],

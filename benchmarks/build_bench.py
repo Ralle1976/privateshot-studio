@@ -45,6 +45,7 @@ def main() -> None:
             ("key_rescue.cpp", "key_rescue.obj"),
             ("credential_label.cpp", "credential_label.obj"),
             ("card_glue.cpp", "card_glue.obj"),
+            ("label_glue.cpp", "label_glue.obj"),
             ("redaction_ops.cpp", "redaction_ops.obj"),
             ("ip_detect.cpp", "ip_detect.obj"),
         ):
@@ -63,6 +64,7 @@ def main() -> None:
                            str(out_dir / "name_list.obj"), str(out_dir / "name_in_filename.obj"),
                            str(out_dir / "key_rescue.obj"), str(out_dir / "credential_label.obj"),
                            str(out_dir / "card_glue.obj"),
+                           str(out_dir / "label_glue.obj"),
                            str(out_dir / "redaction_ops.obj"),
                            str(out_dir / "ip_detect.obj"),
                            str(ROOT / "build" / "resources.res"),
