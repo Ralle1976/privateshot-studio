@@ -215,3 +215,13 @@
 | **ONNX Runtime (`onnxruntime.dll`)** | **MIT** | Uneingeschränkt erlaubt | Keine Umsatzgrenze, Telemetrie deaktiviert (`DisableTelemetryEvents`) |
 | **Optionaler lokaler Tiefenscan (`LiquidAI/d1-2B-ONNX`)** | **LFM Open License v1.0** | Kommerzielle Nutzung nur unter 10 Mio. USD Jahresumsatz des nutzenden Unternehmens; darüber ist eine kommerzielle Lizenz von Liquid AI nötig | Rein optionale lokale Zusatzschicht im Arbeitsspeicher |
 | **PrivateShot C++17 App & Python-Tooling** | **MIT** | Uneingeschränkt erlaubt | Vollständig intern & offline betreibbar (`SHA-256` signiert) |
+
+---
+
+## 6. UI-Glyphen-Vertrag (`src/native/ui_text.cpp`, `tests/test_ui_glyph_contract.py`)
+
+**Regel:** Jede im UI sichtbare Zeichenkette wird nur aus Glyphen gebaut, die die deklarierte UI-Schrift (`Segoe UI`, 11–22 px) selbst traegt — oder aus den Statusmarken, fuer die `privateshot::ui::DrawText` explizit die Familie `Segoe UI Symbol` waehlt. Es gibt keine dritte Quelle.
+
+- **Gemessener Befund (Windows 10/11, `segoeui.ttf`/`segoeuib.ttf`):** `✓` (U+2713), `✕` (U+2715), `⚠` (U+26A0), `⚡` (U+26A1), `⊘` (U+2298), `⌨` (U+2328), `⇧`/`⇩` (U+21E7/E9), `↺`/`↻` (U+21BA/BB), `▶`/`◀`/`▾` (U+25B6/C0/BE) und `①②③` (U+2460–62) fehlen in Segoe UI; nur `seguisym.ttf` traegt sie. GDI+ loest sie ueber Font-Linking auf — und **welche Glyphe** dabei herauskommt, haengt vom installierten Fontsatz ab: auf dem Release-Knoten zeichnete U+2298 den durchgestrichenen Kreis, auf dem Wave-14-Knoten bei 12 px fett eine Tastatur (`⊘ Hotkey Aus` wurde zum Tastatur-Symbol). Das oeffentliche Showcase hat den Drift angezeigt (`check_showcase_freshness.py`: 4/4 PNGs).
+- **Entscheidung:** `ui::DrawText` zeichnet eine Zeichenkette, die eine dieser Marken enthaelt, komplett in `Segoe UI Symbol` (gleiche Groesse, gleicher Schnitt) — ein einziger `DrawString`-Aufruf, also unveraenderte Ausrichtung, Truncation und Umbruch; die lateinischen Woerter bleiben in der Segoe-UI-Anmutung, weil die Symbol-Familie auf demselben Entwurf basiert. Fehlt die Familie, faellt der Aufruf auf die alte Font-Linking-Verhaltensweise zurueck (kein Tofu).
+- **Geprueft:** `tests/test_ui_glyph_contract.py` — (1) kein `DrawString`-Aufruf erhaelt ein String-Literal mit einer der 16 Marken, (2) die Laufzeit-Traeger (Status-Banner, Status-Badge, Hotkey-Pills, Toast, Statusleiste, Knowledge-Hub-Meldung, Ebenen-Titel) sind an `ui::DrawText` verdrahtet, (3) die Marken-Menge in `ui_text.cpp` ist exakt die gemessene Schriftluecke. Dazu die gerenderten Showcase-PNGs als visueller Beweis (4/4 byte-identisch zum Binary, `⊘` und `✓` korrekt).

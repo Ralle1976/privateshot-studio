@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "studio_ui.h"
+#include "ui_text.h"
 
 namespace privateshot {
 namespace dialogs {
@@ -167,7 +168,7 @@ void PaintAboutDialog(HWND hwnd, HDC hdc, AboutDialogState* st) {
                       Gdiplus::Color(st->hover_id == 2 ? t.btn_hover : t.btn_bg));
         DrawRoundRect(gr, st->rc_copy.X, st->rc_copy.Y, st->rc_copy.Width, st->rc_copy.Height, 6.0f * s,
                       Gdiplus::Color(t.btn_border), 1.0f);
-        gr.DrawString(st->copied ? L"\u2713 GitHub-Link kopiert" : L"GitHub-Link kopieren", -1, &fBtn, st->rc_copy, &sfC, &mainBr);
+        ui::DrawText(gr, st->copied ? L"\u2713 GitHub-Link kopiert" : L"GitHub-Link kopieren", fBtn, st->rc_copy, &sfC, &mainBr);
 
         FillRoundRect(gr, st->rc_close.X, st->rc_close.Y, st->rc_close.Width, st->rc_close.Height, 6.0f * s,
                       Gdiplus::Color(st->hover_id == 3 ? t.primary_hover : t.primary_bg));
@@ -489,8 +490,8 @@ void PaintShortcutsAiDialogToDC(HDC hdc, int cw, int ch, ShortcutsAiDialogState*
         DrawRoundRect(gr, pad + 12.0f * s, st_pill_y, inner_w - 24.0f * s, st_pill_h, 5.0f * s,
                       Gdiplus::Color(175, (pill_col >> 16) & 0xFF, (pill_col >> 8) & 0xFF, pill_col & 0xFF), 1.0f);
         Gdiplus::SolidBrush stPillBr{Gdiplus::Color(pill_col)};
-        gr.DrawString(status_txt.c_str(), -1, &fBold,
-                      Gdiplus::RectF(pad + 20.0f * s, st_pill_y, inner_w - 36.0f * s, st_pill_h), &sfVC, &stPillBr);
+        ui::DrawText(gr, status_txt.c_str(), fBold,
+                     Gdiplus::RectF(pad + 20.0f * s, st_pill_y, inner_w - 36.0f * s, st_pill_h), &sfVC, &stPillBr);
 
         struct PresetDef { const wchar_t* label; UINT mods; UINT vk; bool is_record; };
         const PresetDef presets[7] = {
@@ -517,7 +518,7 @@ void PaintShortcutsAiDialogToDC(HDC hdc, int cw, int ch, ShortcutsAiDialogState*
             const uint32_t brd = is_sel ? t.accent_cyan : (hov ? t.accent_cyan : t.surface_border);
             FillRoundRect(gr, bx, pb_y, pb_w, pb_h, 5.0f * s, Gdiplus::Color(bg));
             DrawRoundRect(gr, bx, pb_y, pb_w, pb_h, 5.0f * s, Gdiplus::Color(brd), is_sel ? 1.4f : 1.0f);
-            gr.DrawString(presets[i].label, -1, &fBold, st->rc_presets[i], &sfC, is_sel ? &whiteBr : &mainBr);
+            ui::DrawText(gr, presets[i].label, fBold, st->rc_presets[i], &sfC, is_sel ? &whiteBr : &mainBr);
         }
 
         const float ref_y = c1_y + 87.0f * s;
@@ -661,8 +662,8 @@ void PaintShortcutsAiDialogToDC(HDC hdc, int cw, int ch, ShortcutsAiDialogState*
             bottom_line = L"Gelernte \\d-Code-Muster: " + rx_list;
         }
         Gdiplus::SolidBrush botBr(Gdiplus::Color(!st->test_status_msg.empty() && st->test_passed ? t.safe_col : t.text_sub));
-        gr.DrawString(bottom_line.c_str(), -1, &fSmall,
-                      Gdiplus::RectF(pad + 18.0f * s, info_y, inner_w - 36.0f * s, info_h), &sfVC, &botBr);
+        ui::DrawText(gr, bottom_line.c_str(), fSmall,
+                     Gdiplus::RectF(pad + 18.0f * s, info_y, inner_w - 36.0f * s, info_h), &sfVC, &botBr);
 
         // =================================================================
         // CARD 4 (Wave P3): System-1 Wissens-Hub (Zero-PII)
@@ -701,7 +702,7 @@ void PaintShortcutsAiDialogToDC(HDC hdc, int cw, int ch, ShortcutsAiDialogState*
             FillRoundRect(gr, pr.X, pr.Y, pr.Width, pr.Height, 5.0f * s, Gdiplus::Color(bg));
             DrawRoundRect(gr, pr.X, pr.Y, pr.Width, pr.Height, 5.0f * s, Gdiplus::Color(brd), 1.0f);
             Gdiplus::SolidBrush pBr{Gdiplus::Color(fg)};
-            gr.DrawString(txt, -1, &fMicro, pr, &sfC, &pBr);
+            ui::DrawText(gr, txt, fMicro, pr, &sfC, &pBr);
             bx_cur += w + b_gap;
         };
 
@@ -735,13 +736,13 @@ void PaintShortcutsAiDialogToDC(HDC hdc, int cw, int ch, ShortcutsAiDialogState*
                       Gdiplus::Color(st->hover_id == 20 ? t.primary_hover : t.primary_bg));
         DrawRoundRect(gr, st->rc_kh_export.X, st->rc_kh_export.Y, st->rc_kh_export.Width, st->rc_kh_export.Height, 6.0f * s,
                       Gdiplus::Color(t.accent_cyan), st->hover_id == 20 ? 1.5f : 1.0f);
-        gr.DrawString(L"\u21E9 Wissens-Pack exportieren (Zero-PII)", -1, &fBold, st->rc_kh_export, &sfC, &whiteBr);
+        ui::DrawText(gr, L"\u21E9 Wissens-Pack exportieren (Zero-PII)", fBold, st->rc_kh_export, &sfC, &whiteBr);
 
         FillRoundRect(gr, st->rc_kh_import.X, st->rc_kh_import.Y, st->rc_kh_import.Width, st->rc_kh_import.Height, 6.0f * s,
                       Gdiplus::Color(st->hover_id == 21 ? t.surface_hover : t.surface_bg));
         DrawRoundRect(gr, st->rc_kh_import.X, st->rc_kh_import.Y, st->rc_kh_import.Width, st->rc_kh_import.Height, 6.0f * s,
                       Gdiplus::Color(st->hover_id == 21 ? t.accent_cyan : t.surface_border), 1.2f);
-        gr.DrawString(L"\u21E7 Wissens-Pack importieren & mergen", -1, &fBold, st->rc_kh_import, &sfC, &mainBr);
+        ui::DrawText(gr, L"\u21E7 Wissens-Pack importieren & mergen", fBold, st->rc_kh_import, &sfC, &mainBr);
 
         // Tinted status strip anchored cleanly at bottom of Card 4
         const float kh_st_h = 24.0f * s;
@@ -753,8 +754,8 @@ void PaintShortcutsAiDialogToDC(HDC hdc, int cw, int ch, ShortcutsAiDialogState*
             : st->kh_status_msg;
         Gdiplus::SolidBrush khMsgBr(Gdiplus::Color(
             st->kh_status_msg.empty() ? t.text_sub : (st->kh_status_ok ? t.safe_col : t.redact_col)));
-        gr.DrawString(kh_msg.c_str(), -1, &fSmall,
-                      Gdiplus::RectF(pad + 20.0f * s, kh_st_y, inner_w - 40.0f * s, kh_st_h), &sfVC, &khMsgBr);
+        ui::DrawText(gr, kh_msg.c_str(), fSmall,
+                     Gdiplus::RectF(pad + 20.0f * s, kh_st_y, inner_w - 40.0f * s, kh_st_h), &sfVC, &khMsgBr);
 
         // =================================================================
         // Footer buttons
@@ -770,13 +771,13 @@ void PaintShortcutsAiDialogToDC(HDC hdc, int cw, int ch, ShortcutsAiDialogState*
                       Gdiplus::Color(st->hover_id == 1 ? t.surface_hover : t.surface_bg));
         DrawRoundRect(gr, st->rc_test.X, st->rc_test.Y, st->rc_test.Width, st->rc_test.Height, 6.0f * s,
                       Gdiplus::Color(t.accent_cyan), 1.2f);
-        gr.DrawString(L"\u26A1 Live-Messung testen (Scan 1 \u2192 2)", -1, &fBold, st->rc_test, &sfC, &cyanBr);
+        ui::DrawText(gr, L"\u26A1 Live-Messung testen (Scan 1 \u2192 2)", fBold, st->rc_test, &sfC, &cyanBr);
 
         FillRoundRect(gr, st->rc_reset.X, st->rc_reset.Y, st->rc_reset.Width, st->rc_reset.Height, 6.0f * s,
                       Gdiplus::Color(st->hover_id == 2 ? t.surface_hover : t.surface_bg));
         DrawRoundRect(gr, st->rc_reset.X, st->rc_reset.Y, st->rc_reset.Width, st->rc_reset.Height, 6.0f * s,
                       Gdiplus::Color(t.surface_border), 1.0f);
-        gr.DrawString(L"\u21BA Lernspeicher zur\u00FCcksetzen", -1, &fBold, st->rc_reset, &sfC, &mainBr);
+        ui::DrawText(gr, L"\u21BA Lernspeicher zur\u00FCcksetzen", fBold, st->rc_reset, &sfC, &mainBr);
 
         FillRoundRect(gr, st->rc_help.X, st->rc_help.Y, st->rc_help.Width, st->rc_help.Height, 6.0f * s,
                       Gdiplus::Color(st->hover_id == 3 ? t.surface_hover : t.surface_bg));

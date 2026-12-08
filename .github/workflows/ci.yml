@@ -64,7 +64,9 @@ jobs:
         run: python benchmarks/build_bench.py
 
       - name: Run full offline pytest suite
-        run: python -m pytest tests/ -v
+        # JUnit XML so a red run names its test in the failure artifact: the job log
+        # needs repository admin rights, the artifact does not.
+        run: python -m pytest tests/ -v --junitxml=build/pytest-junit.xml
 
       - name: ClearType engine gate (shipped engine over the GDI corpus renders)
         run: python benchmarks/app_capture_native_benchmark.py --json build/native_cleartype/bericht.json
@@ -92,6 +94,7 @@ jobs:
             build/native_cleartype
             build/app_capture_leak
             build/shared_blindspot
+            build/pytest-junit.xml
           if-no-files-found: ignore
           retention-days: 14
 

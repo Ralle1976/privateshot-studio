@@ -23,7 +23,6 @@ and judges a run.
 from __future__ import annotations
 
 import json
-import subprocess
 import sys
 from pathlib import Path
 
@@ -33,13 +32,14 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from benchmarks.binary_spawn import starte
 from benchmarks.torture.catalogue import build_all_30_scenes
 from benchmarks.torture.evaluate import (
     EXE,
     OUT,
     build_contact_sheet,
     check_post_redaction_ocr_leaks,
-    ensure_bench_exe,
+    engine_bereit,
     eval_and_redact,
 )
 from benchmarks.torture.scene import TortureScene
@@ -50,7 +50,7 @@ __all__ = ["TortureScene", "build_all_30_scenes", "check_post_redaction_ocr_leak
 
 def main() -> int:
     sys.stdout.reconfigure(encoding="utf-8")
-    ensure_bench_exe()
+    engine_bereit()
     scenes = build_all_30_scenes()
     assert len(scenes) == 30, f"Expected 30 scenes, got {len(scenes)}"
 
@@ -63,7 +63,7 @@ def main() -> int:
         jobs1.append(f"img\t{raw_p}\t{js1_p}")
     tsv1 = OUT / "jobs_pass1.tsv"
     tsv1.write_text("\n".join(jobs1) + "\n", encoding="utf-8")
-    subprocess.run([str(EXE), str(tsv1)], cwd=str(OUT), check=True)
+    starte(EXE, tsv1, bei_fehler="Playwright-Pass 1 (30 Szenen)")
 
     # Evaluate Pass 1 & write actual blacked-out redacted PNGs for Pass 2 leak verification
     jobs2 = []
@@ -82,7 +82,7 @@ def main() -> int:
     # Pass 2: Re-run Windows.Media.Ocr on the 30 REDACTED PNGs to prove 0 readable name leaks!
     tsv2 = OUT / "jobs_pass2.tsv"
     tsv2.write_text("\n".join(jobs2) + "\n", encoding="utf-8")
-    subprocess.run([str(EXE), str(tsv2)], cwd=str(OUT), check=True)
+    starte(EXE, tsv2, bei_fehler="Playwright-Pass 2 (Leak-Re-Read)")
 
     grid_path = OUT / "presentation_30_proof_grid.png"
     build_contact_sheet(redacted_gallery, grid_path)

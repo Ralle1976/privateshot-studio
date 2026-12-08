@@ -11,6 +11,7 @@
 
 #include "file_guard_ui.h"
 #include "export_policy.h"
+#include "ui_text.h"
 
 #include <algorithm>
 #include <cmath>
@@ -1359,7 +1360,7 @@ void FileGuardView::Paint(
     bool hov_ref = (hover_zone_ == HZ_REFRESH_DRIVES);
     FillRRect(gr, hit_refresh_drives_, 5.0f * s, Gdiplus::Color(hov_ref ? t.btn_hover : t.btn_bg));
     DrawRRect(gr, hit_refresh_drives_, 5.0f * s, Gdiplus::Color(hov_ref ? t.primary_bg : t.btn_border), 1.0f);
-    gr.DrawString(L"\u21BB", -1, &fBtn, hit_refresh_drives_, &sfC, &subBr);
+    ui::DrawText(gr, L"\u21BB", fBtn, hit_refresh_drives_, &sfC, &subBr);
 
     ly += 24.0f * s;
     gr.DrawString(L"Schnellwahl erkannter Laufwerke:", -1, &fSmall, Gdiplus::PointF(lx, ly), &mutedBr);
@@ -1394,8 +1395,8 @@ void FileGuardView::Paint(
         } else if (!drives_[i].is_fixed) {
             dlbl += L" USB";
         }
-        gr.DrawString(
-            dlbl.c_str(), -1, &fSecTitle,
+        ui::DrawText(
+            gr, dlbl.c_str(), fSecTitle,
             Gdiplus::RectF(drc.X + 6.0f * s, drc.Y, drc.Width - 12.0f * s, drc.Height),
             &sfVC, is_watched ? &whiteBr : &mainBr
         );
@@ -1625,9 +1626,10 @@ void FileGuardView::Paint(
               Gdiplus::Color(scanning ? t.btn_disabled : (hov_start ? t.primary_hover : t.primary_bg)));
     DrawRRect(gr, hit_scan_start_, 6.5f * s,
               Gdiplus::Color(scanning ? t.divider : t.primary_bg), 1.0f);
-    gr.DrawString(
+    ui::DrawText(
+        gr,
         scanning ? L"Pr\u00FCfung l\u00E4uft\u2026" : L"\u25B6 Bestand jetzt pr\u00FCfen",
-        -1, &fBtn, hit_scan_start_, &sfC, scanning ? &mutedBr : &whiteBr
+        fBtn, hit_scan_start_, &sfC, scanning ? &mutedBr : &whiteBr
     );
 
     bool hov_stop = (scanning && hover_zone_ == HZ_SCAN_STOP);
@@ -1911,7 +1913,7 @@ void FileGuardView::Paint(
                 FillRRect(gr, stRc, 4.0f * s, AlphaTint(st_col, t.dark_mode ? 52 : 24));
                 DrawRRect(gr, stRc, 4.0f * s, AlphaTint(st_col, 130), 1.0f);
                 Gdiplus::SolidBrush stBr{Gdiplus::Color(st_col)};
-                gr.DrawString(StatusBadgeLabel(f.status), -1, &fBadge, stRc, &sfC, &stBr);
+                ui::DrawText(gr, StatusBadgeLabel(f.status), fBadge, stRc, &sfC, &stBr);
 
                 // Concise Context Badge explaining WHY the file matched
                 uint32_t ctx_col = t.text_muted;
@@ -1936,8 +1938,8 @@ void FileGuardView::Paint(
                 } else if (f.total_pages > 1) {
                     title_line += L"  (" + std::to_wstring(f.total_pages) + L" Seiten)";
                 }
-                gr.DrawString(
-                    title_line.c_str(), -1, &fCardName,
+                ui::DrawText(
+                    gr, title_line.c_str(), fCardName,
                     Gdiplus::RectF(crc.X + 12.0f * s, crc.Y + 27.0f * s, crc.Width - 20.0f * s, 19.0f * s),
                     &sfVC, &mainBr
                 );
@@ -2006,8 +2008,8 @@ void FileGuardView::Paint(
         FillRRect(gr, banRc, 5.5f * s, AlphaTint(bcol, t.dark_mode ? 52 : 24));
         DrawRRect(gr, banRc, 5.5f * s, Gdiplus::Color(bcol), 1.0f);
         Gdiplus::SolidBrush banBr(Gdiplus::Color(t.dark_mode ? 0xFFF3F4F6 : bcol));
-        gr.DrawString(
-            status_banner_.c_str(), -1, &fSmall,
+        ui::DrawText(
+            gr, status_banner_.c_str(), fSmall,
             Gdiplus::RectF(banRc.X + 8.0f * s, banRc.Y, banRc.Width - 16.0f * s, banRc.Height),
             &sfPath, &banBr
         );
@@ -2199,11 +2201,11 @@ void FileGuardView::Paint(
 
         FillRRect(gr, hit_page_prev_, 5.0f * s, Gdiplus::Color(!can_prev ? t.btn_disabled : (hov_prev ? t.btn_hover : t.btn_bg)));
         DrawRRect(gr, hit_page_prev_, 5.0f * s, Gdiplus::Color(!can_prev ? t.divider : t.btn_border), 1.0f);
-        gr.DrawString(L"\u25C0 Zur\u00FCck", -1, &fSecTitle, hit_page_prev_, &sfC, can_prev ? &mainBr : &mutedBr);
+        ui::DrawText(gr, L"\u25C0 Zur\u00FCck", fSecTitle, hit_page_prev_, &sfC, can_prev ? &mainBr : &mutedBr);
 
         FillRRect(gr, hit_page_next_, 5.0f * s, Gdiplus::Color(!can_next ? t.btn_disabled : (hov_next ? t.btn_hover : t.btn_bg)));
         DrawRRect(gr, hit_page_next_, 5.0f * s, Gdiplus::Color(!can_next ? t.divider : t.btn_border), 1.0f);
-        gr.DrawString(L"Weiter \u25B6", -1, &fSecTitle, hit_page_next_, &sfC, can_next ? &mainBr : &mutedBr);
+        ui::DrawText(gr, L"Weiter \u25B6", fSecTitle, hit_page_next_, &sfC, can_next ? &mainBr : &mutedBr);
 
         wchar_t pg_txt[256];
         swprintf_s(pg_txt, L"Seite %d / %d   \u2022   %s", selected_page_ + 1, nav_pages, cur_page_lbl.c_str());
@@ -2263,7 +2265,7 @@ void FileGuardView::Paint(
     DrawRRect(gr, hit_act_delete_, 6.5f * s,
               Gdiplus::Color(!file_usable ? t.divider : t.redact_col), 1.2f);
     Gdiplus::SolidBrush delTxtBr(Gdiplus::Color(!file_usable ? t.text_muted : (hov_del ? 0xFFFFFFFF : t.redact_col)));
-    gr.DrawString(L"3. Datei l\u00F6schen\u2026 \u25BE", -1, &fBtn, hit_act_delete_, &sfC, &delTxtBr);
+    ui::DrawText(gr, L"3. Datei l\u00F6schen\u2026 \u25BE", fBtn, hit_act_delete_, &sfC, &delTxtBr);
 
     bool hov_ign = (file_usable && hover_zone_ == HZ_ACT_IGNORE);
     FillRRect(gr, hit_act_ignore_, 6.5f * s,

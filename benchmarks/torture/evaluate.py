@@ -2,48 +2,37 @@
 
 from __future__ import annotations
 
-import os
-import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
-from build_native import find_toolchain, run_tool
 from src.pipeline.text_compare import vergleichsnorm
 
 from .scene import FONTS, TortureScene
 
+try:  # imported as `benchmarks.torture.evaluate` (the suite does it that way) ...
+    from ..binary_spawn import pruefe
+except ImportError:  # ... or with benchmarks/ on sys.path
+    from binary_spawn import pruefe
+
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "build" / "bench_30"
-EXE = OUT / "bench_eval.exe"
+# The one bench binary. This suite used to compile its own copy and link it against
+# build/*.obj, so a stale redaction_ops.obj was measured as today's product.
+EXE = ROOT / "build" / "bench" / "bench_eval.exe"
 
 
-def ensure_bench_exe() -> None:
-    OUT.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(ROOT / "build" / "onnxruntime.dll", OUT / "onnxruntime.dll")
-    tc = find_toolchain()
-    env = os.environ.copy()
-    env["PATH"] = f"{tc['vc_bin']};{tc['sdk_bin']};{env.get('PATH', '')}"
-    env["INCLUDE"] = ";".join([str(tc["vc_inc"]), str(tc["sdk_inc"] / "ucrt"), str(tc["sdk_inc"] / "um"), str(tc["sdk_inc"] / "shared")])
-    env["LIB"] = ";".join([str(tc["vc_lib"]), str(tc["sdk_lib"] / "ucrt" / "x64"), str(tc["sdk_lib"] / "um" / "x64")])
-    run_tool(
-        [
-            str(tc["vc_bin"] / "cl.exe"), "/nologo", "/c", "/O2", "/EHsc", "/std:c++17", "/MT", "/utf-8",
-            f"/I{ROOT / 'src' / 'native'}", f"/Fo{OUT / 'bench_eval.obj'}", str(ROOT / "benchmarks" / "bench_eval.cpp"),
-        ],
-        env,
-        ROOT,
-    )
-    run_tool(
-        [
-            str(tc["vc_bin"] / "link.exe"), "/nologo", "/SUBSYSTEM:CONSOLE", f"/OUT:{EXE}",
-            str(OUT / "bench_eval.obj"), str(ROOT / "build" / "redaction_ops.obj"),
-            str(ROOT / "build" / "privateshot_inference.lib"), str(ROOT / "build" / "resources.res"),
-            "kernel32.lib", "user32.lib", "gdi32.lib", "ole32.lib", "gdiplus.lib", "windowsapp.lib",
-        ],
-        env,
-        ROOT,
-    )
+def engine_bereit() -> Path:
+    """The shared bench binary, rebuilt through the one builder when the shared rule says it is stale.
+
+    The question is the same one `testkorpus/seiten.py` asks: the plan in
+    `binary_freshness.py`, not a second copy of the build flags.
+    """
+    if pruefe(EXE, ROOT):
+        subprocess.run([sys.executable, str(ROOT / "benchmarks" / "build_bench.py")], cwd=ROOT, check=True)
+    return EXE
 
 
 def eval_and_redact(sc: TortureScene, res: dict) -> tuple[int, int, list[str], list[str], Image.Image]:

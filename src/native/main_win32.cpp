@@ -31,6 +31,7 @@
 #include "studio_ui.h"
 #include "dialogs_ui.h"
 #include "v2_ui.h"
+#include "ui_text.h"
 #include "v2_selftest.h"
 #include "export_policy_selftest.h"
 #include "ink_growth_selftest.h"
@@ -1864,7 +1865,7 @@ LRESULT CALLBACK CountdownWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPa
                 FillRoundRect(gr, st->rc_cancel.X, st->rc_cancel.Y, st->rc_cancel.Width, st->rc_cancel.Height, 5.0f,
                               Gdiplus::Color(st->hover_btn == 3 ? 0xFF991B1B : 0xFF262930));
                 DrawRoundRect(gr, st->rc_cancel.X, st->rc_cancel.Y, st->rc_cancel.Width, st->rc_cancel.Height, 5.0f, Gdiplus::Color(0xFF64748B), 1.0f);
-                gr.DrawString(L"\u2715", -1, &fMini, st->rc_cancel, &sfC, &txtBr);
+                ui::DrawText(gr, L"\u2715", fMini, st->rc_cancel, &sfC, &txtBr);
             }
 
             double sec = st ? (st->remaining_ms / 1000.0) : 0.0;
@@ -2593,12 +2594,12 @@ void PaintMonitorPicker(MonitorPickerState* mp, HDC hdc, int cw, int ch) {
         gr.DrawLine(&delSepPen, del_split_x, mp->btn_delay.Y + 7.0f * s, del_split_x, mp->btn_delay.Y + mp->btn_delay.Height - 7.0f * s);
         wchar_t del_txt[64];
         swprintf_s(del_txt, mp->use_delay_3s ? L"\u2713 Mit %ds Timer aktiv" : L"Mit %ds Timer (aus)", dsec);
-        gr.DrawString(del_txt, -1, &fBtn,
-                      Gdiplus::RectF(mp->btn_delay.X, mp->btn_delay.Y, del_split_x - mp->btn_delay.X, mp->btn_delay.Height),
-                      &sfC, mp->use_delay_3s ? &whiteBr : &mainBr);
-        gr.DrawString(L"\u25BE", -1, &fBtn,
-                      Gdiplus::RectF(del_split_x, mp->btn_delay.Y, 28.0f * s, mp->btn_delay.Height),
-                      &sfC, mp->use_delay_3s ? &whiteBr : &mutedBr);
+        ui::DrawText(gr, del_txt, fBtn,
+                     Gdiplus::RectF(mp->btn_delay.X, mp->btn_delay.Y, del_split_x - mp->btn_delay.X, mp->btn_delay.Height),
+                     &sfC, mp->use_delay_3s ? &whiteBr : &mainBr);
+        ui::DrawText(gr, L"\u25BE", fBtn,
+                     Gdiplus::RectF(del_split_x, mp->btn_delay.Y, 28.0f * s, mp->btn_delay.Height),
+                     &sfC, mp->use_delay_3s ? &whiteBr : &mutedBr);
 
         // Active monitor (the one under the mouse cursor)
         bool h_act = (mp->hover_idx == -5);
@@ -5097,9 +5098,9 @@ void PaintMainWindow(HWND hwnd, HDC hdc, int cw, int ch) {
                     if (g_app->lfm_scanning) {
                         wchar_t progBuf[240];
                         swprintf_s(progBuf, L"LFM3 d1-2B-ONNX Tiefenscan l\u00E4uft lokal im RAM (0 Sockets) \u2014 %.1f s ...", g_app->lfm_elapsed_sec);
-                        gr.DrawString(progBuf, -1, &fBan, Gdiplus::RectF(bx + 12.0f, by, bw - 24.0f, bh), &sfVC, &banFg);
+                        ui::DrawText(gr, progBuf, fBan, Gdiplus::RectF(bx + 12.0f, by, bw - 24.0f, bh), &sfVC, &banFg);
                     } else {
-                        gr.DrawString(g_app->last_learn_banner.c_str(), -1, &fBan, Gdiplus::RectF(bx + 12.0f, by, bw - 24.0f, bh), &sfVC, &banFg);
+                        ui::DrawText(gr, g_app->last_learn_banner.c_str(), fBan, Gdiplus::RectF(bx + 12.0f, by, bw - 24.0f, bh), &sfVC, &banFg);
                     }
                 }
 
@@ -5278,8 +5279,8 @@ void PaintMainWindow(HWND hwnd, HDC hdc, int cw, int ch) {
                         Gdiplus::SolidBrush bBr(Gdiplus::Color(st_theme.text_muted));
                         Gdiplus::StringFormat sfR;
                         sfR.SetAlignment(Gdiplus::StringAlignmentFar);
-                        gr.DrawString(hc.badge.c_str(), -1, &fBadge,
-                                      Gdiplus::RectF(hc.rect.X + 50.0f, hc.rect.Y + 20.0f, std::max(20.0f, hc.rect.Width - 62.0f), 18.0f), &sfR, &bBr);
+                        ui::DrawText(gr, hc.badge.c_str(), fBadge,
+                                     Gdiplus::RectF(hc.rect.X + 50.0f, hc.rect.Y + 20.0f, std::max(20.0f, hc.rect.Width - 62.0f), 18.0f), &sfR, &bBr);
                     }
                     gr.DrawString(hc.title.c_str(), -1, &fCardT,
                                   Gdiplus::RectF(hc.rect.X + 14.0f, hc.rect.Y + 54.0f, hc.rect.Width - 28.0f, 22.0f), nullptr, &mainBr);
@@ -5323,7 +5324,7 @@ void PaintMainWindow(HWND hwnd, HDC hdc, int cw, int ch) {
             Gdiplus::StringFormat sfToast;
             sfToast.SetAlignment(Gdiplus::StringAlignmentCenter);
             sfToast.SetLineAlignment(Gdiplus::StringAlignmentCenter);
-            gr.DrawString(g_app->toast.text.c_str(), -1, &fToast, Gdiplus::RectF(tx + 12.0f, ty, tw - 24.0f, th), &sfToast, &toastFg);
+            ui::DrawText(gr, g_app->toast.text.c_str(), fToast, Gdiplus::RectF(tx + 12.0f, ty, tw - 24.0f, th), &sfToast, &toastFg);
         }
     }
 
@@ -5455,8 +5456,8 @@ void RenderEdgeSlider(EdgeSliderWindow* sw) {
                     DrawVectorIcon(gr, sb.id, bx + 15.0f, by + bh * 0.5f, 13.0f, Gdiplus::Color(sb.acc_argb));
                     Gdiplus::StringFormat sfL;
                     sfL.SetLineAlignment(Gdiplus::StringAlignmentCenter);
-                    gr.DrawString(sb.label.c_str(), -1, &fLbl,
-                                  Gdiplus::RectF(bx + 25.0f, by, bw - 27.0f, bh), &sfL, &txtBr);
+                    ui::DrawText(gr, sb.label.c_str(), fLbl,
+                                 Gdiplus::RectF(bx + 25.0f, by, bw - 27.0f, bh), &sfL, &txtBr);
                 }
             }
         }
@@ -8966,8 +8967,8 @@ int RunRenderStudioProof(const std::wstring& out_dir) {
     st.color_picker_open = true;
     st.force_show_loupe = true;
     st.cursor_on_image = true;
-    st.cursor_img_x = 898; // Crisp colorful boundary on KPI / Callout edge!
-    st.cursor_img_y = 446;
+    st.cursor_img_x = 586; // Crisp solid green KPI accent bar - clear of the IBAN callout pill,
+    st.cursor_img_y = 120; // whose label the loupe must not hide (wave 14)
     {
         v3::EnsureStudioPreviewBuffer(st, g_app->raw_bgra, g_app->img_w, g_app->img_h, g_app->regions);
         uint32_t s_col = 0xFF06B6D4u;

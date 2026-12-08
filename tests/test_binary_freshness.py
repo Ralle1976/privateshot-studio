@@ -63,13 +63,18 @@ def _gebaut(tmp_path: Path) -> Path:
     (wurzel / "benchmarks" / "bench_eval.cpp").write_text("// stub\n", encoding="utf-8")
     produkte = [ziel for ziel, _ in frische.bench_plan(wurzel)]
     produkte += [wurzel / frische.BENCH_EXE, wurzel / frische.APP_EXE, wurzel / frische.SETUP_EXE]
+    # One clock reading and a per-file offset: "now - 100" evaluated per file
+    # produced identical mtimes where time.time() is coarse (Windows up to Python
+    # 3.12: 15.6 ms ticks), and the rule counts equal mtimes as stale.
+    jetzt = time.time()
     for pfad in wurzel.rglob("*"):
         if pfad.is_file():
-            _alt(pfad, 300)
-    for pfad in produkte:
+            os.utime(pfad, (jetzt - 300, jetzt - 300))
+    for index, pfad in enumerate(produkte):
         pfad.parent.mkdir(parents=True, exist_ok=True)
         pfad.write_bytes(b"")
-        _alt(pfad, 100)
+        stamp = jetzt - 100 + index * 0.05
+        os.utime(pfad, (stamp, stamp))
     return wurzel
 
 

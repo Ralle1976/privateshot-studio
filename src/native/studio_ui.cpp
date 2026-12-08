@@ -1,5 +1,7 @@
 #include "studio_ui.h"
 
+#include "ui_text.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -1177,7 +1179,7 @@ void PaintStudioHeader(
                 text_rc.Width -= 22.0f;
             }
             const Gdiplus::Font& useF = (b.primary || b.active) ? fBtn : fBtnReg;
-            gr.DrawString(b.label.c_str(), -1, &useF, text_rc, &sfC, &txtBr);
+            ui::DrawText(gr, b.label.c_str(), useF, text_rc, &sfC, &txtBr);
 
             if (b.badge_count > 0) {
                 const float bw = (b.badge_count >= 10) ? 22.0f : 18.0f;
@@ -1238,7 +1240,7 @@ void PaintStudioContextBar(
 
         if (cp.is_info) {
             Gdiplus::SolidBrush infoBr{Gdiplus::Color(t.text_sub)};
-            gr.DrawString(cp.label.c_str(), -1, &fPill, cp.rect, &sfL, &infoBr);
+            ui::DrawText(gr, cp.label.c_str(), fPill, cp.rect, &sfL, &infoBr);
             continue;
         }
 
@@ -1276,7 +1278,7 @@ void PaintStudioContextBar(
             gr.DrawString(cp.label.c_str(), -1, &fMono, lbl_rc, &sfL, &txtBr);
             Gdiplus::SolidBrush carBr{Gdiplus::Color(t.text_muted)};
             Gdiplus::RectF car_rc(cp.rect.X + cp.rect.Width - 16.0f, cp.rect.Y, 14.0f, cp.rect.Height);
-            gr.DrawString(L"\u25BE", -1, &fPill, car_rc, &sfC, &carBr);
+            ui::DrawText(gr, L"\u25BE", fPill, car_rc, &sfC, &carBr);
         } else if (cp.is_pipette) {
             DrawStudioToolIcon(gr, StudioTool::Eyedropper, cp.rect.X + 14.0f, cp.rect.Y + cp.rect.Height * 0.5f, 14.0f, Gdiplus::Color(fg));
             Gdiplus::SolidBrush txtBr{Gdiplus::Color(fg)};
@@ -1284,7 +1286,7 @@ void PaintStudioContextBar(
             gr.DrawString(cp.label.c_str(), -1, cp.active ? &fPillBold : &fPill, lbl_rc, &sfL, &txtBr);
         } else {
             Gdiplus::SolidBrush txtBr{Gdiplus::Color(fg)};
-            gr.DrawString(cp.label.c_str(), -1, (cp.active || cp.is_primary) ? &fPillBold : &fPill, cp.rect, &sfC, &txtBr);
+            ui::DrawText(gr, cp.label.c_str(), (cp.active || cp.is_primary) ? fPillBold : fPill, cp.rect, &sfC, &txtBr);
         }
     }
 
@@ -1369,7 +1371,7 @@ void PaintStudioToolRail(
         Gdiplus::StringFormat sfC;
         sfC.SetAlignment(Gdiplus::StringAlignmentCenter);
         sfC.SetLineAlignment(Gdiplus::StringAlignmentCenter);
-        gr.DrawString(hovered_rb->tooltip, -1, &fTip, trc, &sfC, &tbr);
+        ui::DrawText(gr, hovered_rb->tooltip, fTip, trc, &sfC, &tbr);
     }
 }
 
@@ -1583,8 +1585,8 @@ void PaintStudioSidebar(
             const float tw = std::max(24.0f, lr.eye_rect.X - tx - 4.0f);
             Gdiplus::SolidBrush tBr{Gdiplus::Color(is_visible ? t.text_main : t.text_muted)};
             Gdiplus::SolidBrush sBr{Gdiplus::Color(t.text_muted)};
-            gr.DrawString(title.c_str(), -1, &fRowTitle, Gdiplus::RectF(tx, lr.row_rect.Y + 4.0f, tw, 17.0f), &sfEl, &tBr);
-            gr.DrawString(subtitle.c_str(), -1, &fRowSub, Gdiplus::RectF(tx, lr.row_rect.Y + 21.0f, tw, 15.0f), &sfEl, &sBr);
+            ui::DrawText(gr, title.c_str(), fRowTitle, Gdiplus::RectF(tx, lr.row_rect.Y + 4.0f, tw, 17.0f), &sfEl, &tBr);
+            ui::DrawText(gr, subtitle.c_str(), fRowSub, Gdiplus::RectF(tx, lr.row_rect.Y + 21.0f, tw, 15.0f), &sfEl, &sBr);
 
             // Eye toggle button
             const bool eye_hov = (is_hov_row && st.hover_layer_sub == 1);
