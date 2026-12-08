@@ -29,6 +29,11 @@ that gap on the app-capture corpus (S16..S21 plus control C6):
                         for: no available reader sees it, so no OCR gate column can
                         flag it as a survivor. Distinct from GETEILT-UNLESBAR
                         (fallback ∩ native).
+- OHNE-LESUNG-BESITZ  for every item in geteilt or py+indep, which detector owns it
+                        WITHOUT reading: the shipped engine's REDACT-over-box verdict
+                        with the surviving-ink proof, and the reference classifier's
+                        area claim. Measured by `blindstelle_besitz.py` with the gates'
+                        own verdict rules - the blind spot is explained, not left open.
 - Pass II: the multilingual NER (`mbert_pass.py`) classifies the words the fallback
   reading produced, per line, against the items it could account for. A person tag
   that fuzzy-matches a covered item is classification evidence (the second model
@@ -43,9 +48,6 @@ gates stay `leak_check_suite.py` and `app_capture_leak_suite.py`.
 from __future__ import annotations
 
 import argparse
-import json
-import os
-import subprocess
 import sys
 from pathlib import Path
 
@@ -55,6 +57,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from app_capture_gatentechnik import MIN_WORT, norm
 from app_capture_leak_suite import KONTROLLE, SZENEN, stelle_utf8_konsole
 from app_capture_schreib_achse import lesen
+from blindstelle_besitz import (
+    besitz_zusammenfassung,
+    drucke_besitz,
+    native_diagnose,
+    ohne_lesung_besitz,
+)
 from independent_ocr import IndependentOcr, require_indep_ocr
 from mbert_pass import MbertPass
 from testkorpus import apps_leak
@@ -93,27 +101,6 @@ def item_match(eintrag: dict, texte: list[str]) -> tuple[set[str], bool]:
     return trager, bool(trager) and not fehlend
 
 
-def native_diagnose(exe: Path, png: Path, json_out: Path) -> dict:
-    """One --dev-diag run with a fresh heuristics file, same hygiene as the leak gate.
-
-    The heuristics DB is per-run fresh, so no learned state leaks across scenes or
-    into the numbers; `leak_check_suite` applies the same hygiene to its engine runs.
-    """
-    env = os.environ.copy()
-    env["PRIVATESHOT_HEURISTICS_PATH"] = str(json_out.with_suffix(".heuristics.json"))
-    redact_out = json_out.with_suffix(".redacted.png")
-    proc = subprocess.run(
-        [str(exe), "--dev-diag", str(png), str(json_out), "--redact-png", str(redact_out)],
-        capture_output=True,
-        text=True,
-        cwd=str(exe.parent),
-        env=env,
-    )
-    if proc.returncode != 0:
-        raise SystemExit(f"--dev-diag failed ({proc.returncode}): {proc.stderr[-600:]}")
-    return json.loads(json_out.read_text(encoding="utf-8"))
-
-
 def geteilte_blindstelle(py_unlesbar: list[str], native_unlesbar: list[str] | None) -> list[str]:
     """What BOTH readers miss - the shared blind spot.
 
@@ -149,7 +136,8 @@ def blindstellen_befund(exe: Path | None, py_total: int, geteilt_total: int, erw
 
 
 def szene_blindstelle(name: str, funktion, arbeits: Path, engine, mbert: MbertPass,
-                      exe: Path | None, unabhaengig: IndependentOcr | None = None) -> dict:
+                      exe: Path | None, unabhaengig: IndependentOcr | None = None,
+                      modelle: Path | None = None) -> dict:
     """Render one stem, read it with both readers, quantify the gap, run Pass II."""
     erw = Erwartungen()
     funktion(erw, arbeits, name)
@@ -172,8 +160,11 @@ def szene_blindstelle(name: str, funktion, arbeits: Path, engine, mbert: MbertPa
     native_unlesbar: list[str] | None = None
     geteilt_unlesbar: list[str] = []
     nur_native_unlesbar: list[str] = []
+    diag: dict | None = None
+    json_out: Path | None = None
     if exe:
-        diag = native_diagnose(exe, png, arbeits / f"{Path(name).stem}_dev_diag.json")
+        json_out = arbeits / f"{Path(name).stem}_dev_diag.json"
+        diag = native_diagnose(exe, png, json_out)
         texte_native = [t["text"] for t in diag.get("tokens", [])]
         native_unlesbar = [str(e["text"]) for e in items if not item_match(e, texte_native)[1]]
         geteilt_unlesbar = geteilte_blindstelle(py_unlesbar, native_unlesbar)
@@ -188,6 +179,12 @@ def szene_blindstelle(name: str, funktion, arbeits: Path, engine, mbert: MbertPa
         texte_indep = unabhaengig.words(png)
         indep_unlesbar = [str(e["text"]) for e in items if not item_match(e, texte_indep)[1]]
         beide_unlesbar = [t for t in py_unlesbar if t in set(indep_unlesbar)]
+
+    # Detector ownership for the items no reader sees: the blind spot stops
+    # being an open line and becomes a measured claim on both detector sides.
+    keine_lesung = sorted(set(geteilt_unlesbar) | set(beide_unlesbar))
+    redacted = json_out.with_suffix(".redacted.png") if json_out else None
+    ohne_lesung = ohne_lesung_besitz(items, keine_lesung, modelle, tokens_py, diag, png, redacted)
 
     zeilen: dict[int, list[str]] = {}
     for t in tokens_py:
@@ -206,6 +203,7 @@ def szene_blindstelle(name: str, funktion, arbeits: Path, engine, mbert: MbertPa
         "nur_native_unlesbar": nur_native_unlesbar,
         "indep_unlesbar": indep_unlesbar,
         "beide_unlesbar": beide_unlesbar,
+        "ohne_lesung": ohne_lesung,
         "pass2": pass2,
     }
 
@@ -244,7 +242,8 @@ def main() -> int:
         if name not in funktionen:
             print(f"unbekannte Szene: {name} (verfuegbar: {', '.join(sorted(funktionen))})")
             return 2
-        bericht = szene_blindstelle(name, funktionen[name], args.ausgabe, engine, mbert, exe, unabhaengig)
+        bericht = szene_blindstelle(name, funktionen[name], args.ausgabe, engine, mbert, exe,
+                                    unabhaengig, args.models_dir)
         berichte.append(bericht)
         py_liest = bericht["erwartet"] - len(bericht["py_unlesbar"])
         nativ_liest = "-" if bericht["native_unlesbar"] is None else bericht["erwartet"] - len(bericht["native_unlesbar"])
@@ -262,6 +261,8 @@ def main() -> int:
             print(f"   indep-unlesbar (RapidOCR): {bericht['indep_unlesbar']}")
         if bericht["beide_unlesbar"]:
             print(f"   py+indep-unlesbar (kein verfuegbarer Leser sieht sie mehr): {bericht['beide_unlesbar']}")
+        if bericht["ohne_lesung"]:
+            drucke_besitz(bericht["ohne_lesung"])
         pass2 = bericht["pass2"]
         if not pass2["verfuegbar"]:
             print("   Pass II nicht gelaufen (Gewichte fehlen)")
@@ -275,6 +276,9 @@ def main() -> int:
     erwartet_total = sum(b["erwartet"] for b in berichte)
     print()
     print(blindstellen_befund(exe, py_total, geteilt_total, erwartet_total))
+    zusammenfassung = besitz_zusammenfassung([b["ohne_lesung"] for b in berichte], exe, args.models_dir)
+    if zusammenfassung:
+        print(zusammenfassung)
     if unabhaengig.verfuegbar:
         indep_total = sum(len(b["indep_unlesbar"]) for b in berichte)
         beide_total = sum(
