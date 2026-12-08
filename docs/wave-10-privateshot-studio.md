@@ -172,3 +172,58 @@ Binary-Verifikation bleibt offen.
    wirklich eigenes OCR-Modell fehlt weiter.
 3. **Lauf-Abhaengigkeit des `Stage1LayoutOCREngine`** klaeren (Wave-9-Punkt 4).
 4. **v3.1.0 Release-Tag** bleibt `waiting_go` (Owner-Schritt).
+
+## 9. PR-Readiness-Abschluss (Fleet `job-mxdy456g-57a98f`)
+
+Die dritte Etappe der Fleet-Wave hat den Zweig auf merge-Fertigkeit gegen
+`main` geprueft und dabei einen echten Release-Blocker geschlossen. Die
+Aufteilung: `job-mxdumq6m` und `job-mxdx4vc1` lieferten die Nachbarzeilen-Regel,
+den Post-Pass-Split und den Windows-Cross-Audit; diese Etappe beweist den
+Zweig und raumt den letzten Gate-Blocker weg.
+
+### Gemessen (Windows-Entwicklerknoten, kein MSVC)
+
+- **Der rote CI-Schritt ist geschlossen.** Via GitHub-API gemessen: auf `main`
+  endet der CI-Schritt „App-capture corpus leak gate (write path and detector
+  axis)" an `65ec661` mit failure. Die lokale Reproduktion des exakten
+  CI-Kommandos (`python benchmarks/app_capture_leak_suite.py`) auf diesem Zweig
+  endet **Exit 0** — leck=0, fehlalarme=0, RAM-Nullung verifiziert, Pass II
+  (NER) mit geladenen Gewichten, C6 bei 0 Regionen. S18 ist in der Schreib-Achse
+  `PARTIAL` ohne Gate-Anspruch, nicht mehr `FAIL`. Der Schreib-Achsen-Umbau
+  dieser Welle ist damit der Fix fuer den roten CI-Schritt; der Merge dieses
+  Zweigs ist der naechste Schritt, der erste gruenen CI-Lauf auf
+  `windows-latest` ist der Beleg.
+- **Volle Suite 636 gruen / 52 uebersprungen** (die nativen Tests springen ohne
+  `bench_eval`-Binary; auf dem MSVC-Knoten des Cross-Audits laufen sie, dort 687
+  gruen), `ruff check .` und `mypy src/` sauber,
+  `scripts/check_public_hygiene.py` [PASS] 0 Funde (Arbeitsbaum + volle
+  Historie), `scripts/release_readiness.py --skip-slow` Exit 1 allein wegen der
+  beiden erwarteten NO-GO-Posten (Arbeitsbaum vor dem Commit;
+  `build/PrivateShot.exe` ohne MSVC auf diesem Knoten nicht baubar).
+- **Neuer Fix dieser Etappe: der Lint-Job war eine ruff-Versions-Lotterie.**
+  CI installiert ruff unversioniert; mit ruff 0.14.11 meldet `ruff check .`
+  vier RUF012-Befunde an ctypes-`_fields_`-Zuweisungen (zwei in
+  `benchmarks/testkorpus/gdi.py`, je einer in `src/pipeline/memory_guard.py`
+  und `tools/diag_client.py`) — drei der vier Stellen liegen seit dem
+  Initial-Release unveraendert im Baum. Geschlossen mit der `ClassVar`-Annotation,
+  die ruff fuer diese Regel vorsieht; ctypes liest den Attributwert wie vorher,
+  RUF012 bleibt fuer echte mutable Klassenattribute scharf.
+
+### Aktualisierte offene Punkte (Nachfolge-Welle)
+
+1. **Merge dieses Zweigs nach `main`** — macht den roten CI-Schritt gruen;
+   danach den CI-Lauf auf `windows-latest` beobachten und den gruenen Lauf als
+   Nachweis festhalten.
+2. **v3.1.0 Tag + Release-Notes mit v3.0.0-Offenlegung** — `waiting_go`
+   (Owner-Schritt; die menschlichen Schritte stehen in
+   `docs/RELEASE-CHECKLIST.md`).
+3. **Leseseitige Unabhaengigkeit des zweiten Frontends** (ein wirklich eigenes
+   OCR-Modell) — weiterhin offen, groesste verbleibende Verifikations-Luecke
+   des Leak-Gates.
+4. **Lauf-Abhaengigkeit des `Stage1LayoutOCREngine`** — weiterhin ungeklaert
+   (Wave-9-Punkt 4).
+5. **`tools/diag_client.py` 434 Zeilen** (Warn-Grenze 300) — beim naechsten
+   Anlass teilen.
+6. **Native Binary-Verifikation** bleibt an Knoten mit MSVC gebunden; der
+   Cross-Audit-Lauf (`job-mxdx4vc1`) ist der letzte Nachweis und erneuert sich
+   mit jedem Eingriff in den nativen Spiegel.
