@@ -14,6 +14,11 @@ from pathlib import Path
 import fitz
 from PIL import Image, ImageDraw, ImageFont
 
+try:  # imported as `benchmarks.testkorpus.seiten` (the corpus eval does it that way) ...
+    from ..binary_spawn import pruefe, starte
+except ImportError:  # ... or with benchmarks/ on sys.path
+    from binary_spawn import pruefe, starte
+
 ROOT = Path(__file__).resolve().parents[2]
 BILD = (".png", ".jpg", ".jpeg")
 # what the automatic report cannot read: no page image, or a type the guard does not read at all
@@ -28,10 +33,14 @@ class Seite:
 
 
 def engine_bereit() -> Path:
-    """Builds build/bench/bench_eval.exe when it is missing or older than the engine source."""
+    """Builds build/bench/bench_eval.exe when the one staleness rule says it is stale or absent.
+
+    This module used to carry its own, weaker rule (one source file's timestamp) and
+    a second auto-build. The builder is still the answer here - a corpus run may
+    build - but the question is the shared one: the same plan, the same inputs.
+    """
     exe = ROOT / "build" / "bench" / "bench_eval.exe"
-    quell = ROOT / "src" / "native" / "privateshot_inference.cpp"
-    if not exe.is_file() or exe.stat().st_mtime < quell.stat().st_mtime:
+    if pruefe(exe, ROOT):
         subprocess.run([sys.executable, str(ROOT / "benchmarks" / "build_bench.py")], cwd=ROOT, check=True)
     return exe
 
@@ -97,5 +106,5 @@ def engine_laufen(exe: Path, seiten: list[Seite], arbeits: Path) -> list[dict]:
     with jobs.open("w", encoding="utf-8") as f:
         for n, s in enumerate(seiten):
             f.write(f"img\t{s.png}\t{ausgabe / (str(n) + '.json')}\n")
-    subprocess.run([str(exe), str(jobs)], cwd=exe.parent, check=True, capture_output=True)
+    starte(exe, jobs, bei_fehler="bench_eval img", root=ROOT)
     return [json.loads((ausgabe / f"{n}.json").read_text(encoding="utf-8")) for n in range(len(seiten))]

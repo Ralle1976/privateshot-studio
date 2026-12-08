@@ -13,10 +13,10 @@ from __future__ import annotations
 
 import json
 import os
-import subprocess
 import tempfile
 from pathlib import Path
 
+import binary_spawn as bsp
 from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -108,18 +108,14 @@ def run_50_entry_bulk_test(tmp: Path) -> dict:
 
     # Pull ONE single giant vertical rectangle spanning all 50 rows (x=105..520, y=56..1268)
     big_box = "105,56,415,1212"
-    r1 = subprocess.run(
-        [str(EXE), "--dev-diag", str(in_png), str(out_exact), "--learn-boxes", big_box],
-        env=env, capture_output=True, text=True, check=True,
-    )
+    r1 = bsp.starte(EXE, "--dev-diag", in_png, out_exact, "--learn-boxes", big_box,
+                    env=env, bei_fehler="PrivateShot.exe --dev-diag", root=ROOT)
     _ = r1
     j_exact = json.loads(out_exact.read_text(encoding="utf-8"))
 
     # Rescan shifted crop (+7, +4) using the already-learned DB WITHOUT re-learning
-    subprocess.run(
-        [str(EXE), "--dev-diag", str(shift_png), str(out_shift)],
-        env=env, capture_output=True, text=True, check=True,
-    )
+    bsp.starte(EXE, "--dev-diag", shift_png, out_shift,
+               env=env, bei_fehler="PrivateShot.exe --dev-diag", root=ROOT)
     j_shift = json.loads(out_shift.read_text(encoding="utf-8"))
 
     init_names, init_codes = _score_50(j_exact["stage1_regions"], row_coords, f)
@@ -174,10 +170,8 @@ def run_lfm_deepscan_test(tmp: Path) -> dict:
     out_lfm = tmp / "dev_lfm_diag.json"
     env = dict(os.environ, PRIVATESHOT_HEURISTICS_PATH=str(db_path))
 
-    subprocess.run(
-        [str(EXE), "--dev-diag", str(in_png), str(out_lfm), "--run-lfm"],
-        env=env, capture_output=True, text=True, check=True,
-    )
+    bsp.starte(EXE, "--dev-diag", in_png, out_lfm, "--run-lfm",
+               env=env, bei_fehler="PrivateShot.exe --dev-diag --run-lfm", root=ROOT)
     j = json.loads(out_lfm.read_text(encoding="utf-8"))
 
     # Check distractors stay SAFE (no Hotel / Nordwerk / Abteilung FP in rescan_regions or lfm >= 0.48)
@@ -215,8 +209,7 @@ def run_lfm_deepscan_test(tmp: Path) -> dict:
 
 
 def main() -> int:
-    if not EXE.is_file():
-        raise SystemExit(f"Missing binary: {EXE}")
+    bsp.verlange_frisch(EXE, ROOT)
     with tempfile.TemporaryDirectory() as td:
         tmp = Path(td)
         res50 = run_50_entry_bulk_test(tmp)

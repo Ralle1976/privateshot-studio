@@ -17,11 +17,11 @@ from __future__ import annotations
 import json
 import os
 import re
-import subprocess
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import binary_spawn as bsp
 from PIL import ImageFont
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -292,8 +292,7 @@ def evaluate(scene: Scene, res: dict) -> dict:
 
 
 def run(exe: Path = DEFAULT_EXE) -> dict:
-    if not exe.exists():
-        raise SystemExit(f"{exe} fehlt - zuerst `python benchmarks/build_bench.py` ausf\u00fchren")
+    exe = bsp.verlange_frisch(exe, ROOT)
     OUT.mkdir(parents=True, exist_ok=True)
     scenes = [b() for b in SCENES]
     jobs = []
@@ -304,9 +303,7 @@ def run(exe: Path = DEFAULT_EXE) -> dict:
         jobs.append(f"tok\t{tsv}\t{js}")
     jobs_path = OUT / "jobs.tsv"
     jobs_path.write_text("\n".join(jobs) + "\n", encoding="utf-8")
-    p = subprocess.run([str(exe), str(jobs_path)], capture_output=True, text=True, cwd=str(exe.parent))
-    if p.returncode != 0:
-        raise SystemExit(f"bench_eval exit {p.returncode}: {p.stderr[-800:]}")
+    bsp.starte(exe, jobs_path, bei_fehler="bench_eval", root=ROOT)
     results = [evaluate(s, json.loads((OUT / f"{s.name}.json").read_text(encoding="utf-8"))) for s in scenes]
     total = sum(r["n_phones"] for r in results)
     summary = {
@@ -326,9 +323,7 @@ def main() -> int:
         sys.stdout.reconfigure(encoding="utf-8")
     except Exception:
         pass
-    exe = DEFAULT_EXE
-    if "--exe" in sys.argv:
-        exe = Path(sys.argv[sys.argv.index("--exe") + 1])
+    exe = bsp.startpfad(DEFAULT_EXE, root=ROOT)
     summary = run(exe)
     if "--json" in sys.argv:
         print(json.dumps(summary, ensure_ascii=False, indent=2))

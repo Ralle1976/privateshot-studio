@@ -36,13 +36,13 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import subprocess
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+import binary_spawn as bsp
 import numpy as np
 from app_capture_bewertung import befunde, fehlalarme
 from app_capture_gatentechnik import (
@@ -79,22 +79,16 @@ KONTROLLE = "C6_Kreditrechner.png"
 
 
 def engine_durchlauf(exe: Path, png: Path, json_out: Path, redacted: Path) -> dict:
-    """Let the shipped binary read, detect and burn the picture."""
+    """Let the shipped binary read, detect and burn the picture.
+
+    A failed run is a measurement that did not happen: it ends on exit 2, never on
+    the leak's code 1 (a crash used to read exactly like a finding).
+    """
     env = os.environ.copy()
     env["PRIVATESHOT_HEURISTICS_PATH"] = str(json_out.parent / "heuristics.json")
-    proc = subprocess.run(
-        [str(exe), "--dev-diag", str(png), str(json_out), "--redact-png", str(redacted)],
-        capture_output=True,
-        text=True,
-        cwd=str(exe.parent),
-        env=env,
-    )
-    if proc.returncode != 0:
-        raise SystemExit(
-            f"--dev-diag failed ({proc.returncode}) on {png.name} "
-            f"({png.stat().st_size if png.is_file() else 'fehlt'} bytes): "
-            f"{proc.stderr[-800:]} {proc.stdout[-400:]}"
-        )
+    bsp.starte(exe, "--dev-diag", png, json_out, "--redact-png", redacted, env=env,
+               bei_fehler=f"--dev-diag auf {png.name} ({png.stat().st_size if png.is_file() else 'fehlt'} bytes)",
+               root=ROOT)
     return json.loads(json_out.read_text(encoding="utf-8"))
 
 

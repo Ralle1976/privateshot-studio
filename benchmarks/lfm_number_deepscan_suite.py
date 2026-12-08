@@ -17,10 +17,10 @@ from __future__ import annotations
 
 import json
 import os
-import subprocess
 import sys
 from pathlib import Path
 
+import binary_spawn as bsp
 from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -55,14 +55,12 @@ def main() -> int:
         sys.stdout.reconfigure(encoding="utf-8")
     except Exception:
         pass
-    exe = Path(sys.argv[sys.argv.index("--exe") + 1]) if "--exe" in sys.argv else DEFAULT_EXE
-    if not exe.exists():
-        raise SystemExit(f"{exe} fehlt")
+    exe = bsp.startpfad(DEFAULT_EXE, root=ROOT)
     OUT.mkdir(parents=True, exist_ok=True)
     png, js = OUT / "numbers.png", OUT / "numbers.json"
     render(png)
     js.unlink(missing_ok=True)
-    subprocess.run([str(exe.resolve()), "--dev-diag", str(png), str(js), "--run-lfm"], cwd=str(exe.resolve().parent), check=False)
+    bsp.starte(exe, "--dev-diag", png, js, "--run-lfm", root=ROOT)
     if not js.exists():
         print("Kein Ergebnis geschrieben")
         return 2

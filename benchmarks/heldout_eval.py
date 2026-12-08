@@ -11,10 +11,10 @@ from __future__ import annotations
 
 import json
 import os
-import subprocess
 import sys
 from pathlib import Path
 
+import binary_spawn as bsp
 from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -143,6 +143,7 @@ def score(c, res):
 
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
+    exe = bsp.verlange_frisch(EXE, ROOT)
     cases = {"H1": h1(), "H2": h2(), "H3": h3(), "H4": h4()}
     jobs = []
     for k, c in cases.items():
@@ -150,7 +151,7 @@ def main():
         c.img.save(p)
         jobs.append(f"img\t{p}\t{OUT / f'heldout_{k}.json'}")
     (OUT / "heldout_jobs.tsv").write_text("\n".join(jobs) + "\n", encoding="utf-8")
-    subprocess.run([str(EXE), str(OUT / "heldout_jobs.tsv")], cwd=str(OUT), capture_output=True, text=True)
+    bsp.starte(exe, OUT / "heldout_jobs.tsv", bei_fehler="bench_eval img", root=ROOT)
     for k, c in cases.items():
         res = json.loads((OUT / f"heldout_{k}.json").read_text(encoding="utf-8"))
         hits, tot, fps, missed = score(c, res)

@@ -16,11 +16,11 @@ from __future__ import annotations
 import json
 import os
 import re
-import subprocess
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import binary_spawn as bsp
 from phone_fixture_suite import DEFAULT_EXE, ROOT, Scene, evaluate, s06_negatives_table, s07_negatives_prose
 
 OUT = ROOT / "build" / "bench_learn"
@@ -60,14 +60,11 @@ def run_engine(exe: Path, jobs: list[str], db: Path) -> None:
     jp.write_text("\n".join(jobs) + "\n", encoding="utf-8")
     env = os.environ.copy()
     env["PRIVATESHOT_HEURISTICS_PATH"] = str(db)
-    p = subprocess.run([str(exe), str(jp)], capture_output=True, text=True, cwd=str(exe.parent), env=env)
-    if p.returncode != 0:
-        raise SystemExit(f"bench_eval exit {p.returncode}: {p.stderr[-800:]}")
+    bsp.starte(exe, jp, env=env, bei_fehler="bench_eval", root=ROOT)
 
 
 def run(exe: Path = DEFAULT_EXE) -> dict:
-    if not exe.exists():
-        raise SystemExit(f"{exe} fehlt - zuerst `python benchmarks/build_bench.py` ausführen")
+    exe = bsp.verlange_frisch(exe, ROOT)
     OUT.mkdir(parents=True, exist_ok=True)
     db = OUT / "isolated_heuristics.json"
     db.unlink(missing_ok=True)
@@ -132,7 +129,7 @@ def main() -> int:
         sys.stdout.reconfigure(encoding="utf-8")
     except Exception:
         pass
-    exe = Path(sys.argv[sys.argv.index("--exe") + 1]) if "--exe" in sys.argv else DEFAULT_EXE
+    exe = bsp.startpfad(DEFAULT_EXE, root=ROOT)
     s = run(exe)
     print(f"Vor dem Lernen erkannt : {s['before_found']}/{s['targets']} (erwartet 0)")
     print(f"Neue Regeln            : {s['new_rules']} (gespeichert: {s['rules_saved']})  Formregeln in DB: {s['shape_rules_in_db']}")

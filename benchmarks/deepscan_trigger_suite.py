@@ -12,11 +12,11 @@ Usage:  python benchmarks/deepscan_trigger_suite.py [--exe <bench_eval.exe>]
 from __future__ import annotations
 
 import json
-import subprocess
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import binary_spawn as bsp
 import phone_fixture_suite as pf
 from number_learning_suite import rescan_scene
 
@@ -56,7 +56,7 @@ def main() -> int:
         sys.stdout.reconfigure(encoding="utf-8")
     except Exception:
         pass
-    exe = Path(sys.argv[sys.argv.index("--exe") + 1]) if "--exe" in sys.argv else pf.DEFAULT_EXE
+    exe = bsp.startpfad(pf.DEFAULT_EXE, root=pf.ROOT)
     OUT.mkdir(parents=True, exist_ok=True)
     scenes = [(b(), want) for b, want in CASES]
     jobs = []
@@ -65,9 +65,7 @@ def main() -> int:
         (OUT / f"{s.name}.json").unlink(missing_ok=True)
         jobs.append(f"need\t{OUT / (s.name + '.tsv')}\t{OUT / (s.name + '.json')}")
     (OUT / "jobs.tsv").write_text("\n".join(jobs) + "\n", encoding="utf-8")
-    p = subprocess.run([str(exe), str(OUT / "jobs.tsv")], capture_output=True, text=True, cwd=str(exe.parent))
-    if p.returncode != 0:
-        raise SystemExit(f"bench_eval exit {p.returncode}: {p.stderr[-600:]}")
+    bsp.starte(exe, OUT / "jobs.tsv", bei_fehler="bench_eval", root=pf.ROOT)
     bad = 0
     for s, want in scenes:
         r = json.loads((OUT / f"{s.name}.json").read_text(encoding="utf-8"))

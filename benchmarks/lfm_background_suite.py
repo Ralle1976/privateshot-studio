@@ -14,11 +14,11 @@ Usage:  python benchmarks/lfm_background_suite.py [--exe <PrivateShot.exe>]   (e
 from __future__ import annotations
 
 import json
-import subprocess
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import binary_spawn as bsp
 import lfm_number_deepscan_suite as ln
 
 MAX_APPLIED_SCAN_S = 30.0
@@ -29,14 +29,12 @@ def main() -> int:
         sys.stdout.reconfigure(encoding="utf-8")
     except Exception:
         pass
-    exe = Path(sys.argv[sys.argv.index("--exe") + 1]) if "--exe" in sys.argv else ln.DEFAULT_EXE
-    if not exe.exists():
-        raise SystemExit(f"{exe} fehlt")
+    exe = bsp.startpfad(ln.DEFAULT_EXE, root=ln.ROOT)
     ln.OUT.mkdir(parents=True, exist_ok=True)
     png, js = ln.OUT / "numbers.png", ln.OUT / "background.json"
     ln.render(png)
     js.unlink(missing_ok=True)
-    subprocess.run([str(exe.resolve()), "--test-lfm-background", str(png), str(js)], cwd=str(exe.resolve().parent), check=False)
+    bsp.starte(exe, "--test-lfm-background", png, js, root=ln.ROOT)
     if not js.exists():
         print("Kein Ergebnis geschrieben")
         return 2

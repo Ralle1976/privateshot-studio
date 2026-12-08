@@ -33,14 +33,15 @@ ROOT = Path(__file__).resolve().parent
 # (binary, fixture): a module gets a binary's guard when it names the binary or
 # names a module that does - the shared spawn helpers count, a list cannot be forgotten.
 BINARIES = ((BENCH_EXE, "frischer_bench_eval"), (APP_EXE, "frische_app_exe"), (SETUP_EXE, "frisches_setup"))
-# The guard's own tests run on tmp layouts; a stale real binary must not stop them.
-GUARD_TEST = "test_binary_freshness"
+# The guard's and the spawn helper's own tests run on tmp layouts with stub
+# binaries; a stale real binary must not stop them.
+GUARD_TESTS = ("test_binary_freshness", "test_binary_spawn")
 
 
 def bewachte_module(items) -> dict[Path, set[str]]:
     """Module path -> the freshness fixtures its text calls for."""
     texte = {item.path: item.path.read_text(encoding="utf-8") for item in items if isinstance(item, pytest.Function)}
-    texte = {pfad: text for pfad, text in texte.items() if pfad.stem != GUARD_TEST}
+    texte = {pfad: text for pfad, text in texte.items() if pfad.stem not in GUARD_TESTS}
     bewacht = {pfad: {fixture for exe, fixture in BINARIES if exe.name in text} for pfad, text in texte.items()}
     # A module naming a guarded one (a shared spawn helper) shares its guard, whichever order collection has.
     while True:

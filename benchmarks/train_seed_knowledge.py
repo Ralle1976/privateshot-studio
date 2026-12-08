@@ -26,10 +26,10 @@ import json
 import math
 import os
 import re
-import subprocess
 import sys
 from pathlib import Path
 
+import binary_spawn as bsp
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
@@ -676,17 +676,7 @@ def run_bench_jobs(jobs: list[str], extra_env: dict[str, str] | None = None) -> 
     env = os.environ.copy()
     if extra_env:
         env.update(extra_env)
-    res = subprocess.run(
-        [str(BENCH_EXE), str(jp)],
-        cwd=str(BENCH_EXE.parent),
-        env=env,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-    )
-    if res.returncode != 0:
-        raise RuntimeError(f"bench_eval failed ({res.returncode}): {res.stderr[-800:]}")
+    bsp.starte(BENCH_EXE, jp, env=env, bei_fehler="bench_eval", root=ROOT)
 
 
 def label_sample(scene: SynthScene, sample: dict) -> float | None:
@@ -917,8 +907,7 @@ def main() -> int:
         sys.stdout.reconfigure(encoding="utf-8")
     except Exception:
         pass
-    if not BENCH_EXE.is_file():
-        raise SystemExit(f"Missing {BENCH_EXE}; run `python benchmarks/build_bench.py` first.")
+    bsp.verlange_frisch(BENCH_EXE, ROOT)
     OUT.mkdir(parents=True, exist_ok=True)
     eval_only = "--eval-only" in sys.argv
 
@@ -1003,15 +992,8 @@ def main() -> int:
 
         # Hard Zero-PII CLI validation gate via PrivateShot.exe
         if APP_EXE.is_file():
-            val = subprocess.run(
-                [str(APP_EXE), "--validate-knowledge-pack", str(SEED_OUT)],
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-            )
-            if val.returncode != 0:
-                raise SystemExit(f"Seed knowledge pack failed Zero-PII validator:\n{val.stdout}\n{val.stderr}")
+            val = bsp.starte(APP_EXE, "--validate-knowledge-pack", SEED_OUT,
+                             bei_fehler="PrivateShot.exe --validate-knowledge-pack", root=ROOT)
             print("[PASS] Zero-PII validator:", val.stdout.strip().replace("\n", " "))
     else:
         # Eval-only mode evaluates the currently embedded seed pack in bench_eval.exe

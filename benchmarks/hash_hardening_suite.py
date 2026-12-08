@@ -17,11 +17,11 @@ from __future__ import annotations
 import json
 import os
 import re
-import subprocess
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import binary_spawn as bsp
 import phone_fixture_suite as pf
 
 OUT = pf.ROOT / "build" / "bench_hash"
@@ -82,9 +82,7 @@ def run_engine(exe: Path, jobs: list[str], db: Path) -> None:
     env = os.environ.copy()
     env["PRIVATESHOT_HEURISTICS_PATH"] = str(db)
     env["PRIVATESHOT_BENCH_LOAD_HEURISTICS"] = "1"
-    p = subprocess.run([str(exe), str(jp)], capture_output=True, text=True, cwd=str(exe.parent), env=env)
-    if p.returncode != 0:
-        raise SystemExit(f"bench_eval exit {p.returncode}: {p.stderr[-600:]}")
+    bsp.starte(exe, jp, env=env, bei_fehler="bench_eval", root=pf.ROOT)
 
 
 def main() -> int:
@@ -92,7 +90,7 @@ def main() -> int:
         sys.stdout.reconfigure(encoding="utf-8")
     except Exception:
         pass
-    exe = Path(sys.argv[sys.argv.index("--exe") + 1]) if "--exe" in sys.argv else pf.DEFAULT_EXE
+    exe = bsp.startpfad(pf.DEFAULT_EXE, root=pf.ROOT)
     OUT.mkdir(parents=True, exist_ok=True)
     train, rescan, force = train_scene(), rescan_scene(), number_scene()
     for s in (train, rescan, force):

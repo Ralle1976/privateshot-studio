@@ -13,11 +13,11 @@ Usage:  python benchmarks/category_policy_suite.py [--exe <bench_eval.exe>]
 from __future__ import annotations
 
 import json
-import subprocess
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import binary_spawn as bsp
 import phone_fixture_suite as pf
 
 OUT = pf.ROOT / "build" / "bench_policy"
@@ -55,7 +55,7 @@ def main() -> int:
     except Exception:
         pass
     import os
-    exe = Path(sys.argv[sys.argv.index("--exe") + 1]) if "--exe" in sys.argv else pf.DEFAULT_EXE
+    exe = bsp.startpfad(pf.DEFAULT_EXE, root=pf.ROOT)
     OUT.mkdir(parents=True, exist_ok=True)
     db = OUT / "policy_heuristics.json"
     db.unlink(missing_ok=True)
@@ -71,9 +71,7 @@ def main() -> int:
     env["PRIVATESHOT_HEURISTICS_PATH"] = str(db)
     env["PRIVATESHOT_BENCH_LOAD_HEURISTICS"] = "1"
     (OUT / "learn_job.tsv").write_text(f"learn\t{t_tsv}\t{OUT / 'learn.json'}\n", encoding="utf-8")
-    p_lrn = subprocess.run([str(exe), str(OUT / "learn_job.tsv")], capture_output=True, text=True, cwd=str(exe.parent), env=env)
-    if p_lrn.returncode != 0:
-        raise SystemExit(f"bench_eval learn exit {p_lrn.returncode}: {p_lrn.stderr[-600:]}")
+    bsp.starte(exe, OUT / "learn_job.tsv", env=env, bei_fehler="bench_eval learn", root=pf.ROOT)
 
     s = mixed_scene()
     tsv = OUT / f"{s.name}.tsv"
@@ -89,9 +87,7 @@ def main() -> int:
         "all_plus_ip": f"tok@{ALL | IP}",
     }
     (OUT / "jobs.tsv").write_text("\n".join(f"{m}\t{tsv}\t{OUT / (k + '.json')}" for k, m in modes.items()) + "\n", encoding="utf-8")
-    p = subprocess.run([str(exe), str(OUT / "jobs.tsv")], capture_output=True, text=True, cwd=str(exe.parent), env=env)
-    if p.returncode != 0:
-        raise SystemExit(f"bench_eval exit {p.returncode}: {p.stderr[-600:]}")
+    bsp.starte(exe, OUT / "jobs.tsv", env=env, bei_fehler="bench_eval", root=pf.ROOT)
     res = {k: json.loads((OUT / f"{k}.json").read_text(encoding="utf-8"))["regions"] for k in modes}
 
     def view(regs):

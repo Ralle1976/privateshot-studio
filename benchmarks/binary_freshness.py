@@ -183,3 +183,17 @@ def messfehler(binary: Path, root: Path) -> str | None:
     if not meldung:
         return None
     return f"[MESSFEHLER] {meldung} Ein Urteil ueber ein veraltetes Binary sagt nichts ueber den aktuellen Stand."
+
+
+def fehlt_meldung(binary: Path, root: Path) -> str | None:
+    """The `[MESSFEHLER]` line for an absent build output of `root`; None for a foreign path or one that is there.
+
+    A missing binary is not a finding either: a benchmark script that starts it
+    anyway dies on the spawn (or, worse, scores an empty run). The gates said so
+    already; the scripts that measure with it had no rule to ask.
+    """
+    name = baum_name(binary)
+    if name is None or binary.is_file() or not any(_gleich(binary, root / p) for p in BAUM_KOPIEN[name]):
+        return None
+    return (f"[MESSFEHLER] {name} fehlt. Erst `{_REMEDIY[name]}` ausfuehren, dann wiederholen. "
+            "Ein Lauf ohne Binary hat nichts gemessen.")

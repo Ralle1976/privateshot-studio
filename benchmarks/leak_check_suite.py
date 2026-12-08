@@ -39,13 +39,13 @@ from __future__ import annotations
 
 import json
 import os
-import subprocess
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+import binary_spawn as bsp
 import numpy as np
 from binary_freshness import messfehler
 from independent_ocr import IndependentOcr, require_indep_ocr
@@ -86,18 +86,15 @@ def _surviving_ink(source: np.ndarray, written: np.ndarray) -> int:
 
 
 def _redact_with_app(exe: Path, raw_png: Path, json_out: Path, redacted_png: Path) -> dict:
-    """Let the shipped engine detect and burn, writing the PNG through the app's path."""
+    """Let the shipped engine detect and burn, writing the PNG through the app's path.
+
+    A failed run is a measurement that did not happen: it ends on exit 2, never on
+    the leak's code 1 (a crash used to read exactly like a finding).
+    """
     env = os.environ.copy()
     env["PRIVATESHOT_HEURISTICS_PATH"] = str(OUT / "leak_heuristics.json")
-    proc = subprocess.run(
-        [str(exe), "--dev-diag", str(raw_png), str(json_out), "--redact-png", str(redacted_png)],
-        capture_output=True,
-        text=True,
-        cwd=str(exe.parent),
-        env=env,
-    )
-    if proc.returncode != 0:
-        raise SystemExit(f"--dev-diag failed ({proc.returncode}): {proc.stderr[-600:]}")
+    bsp.starte(exe, "--dev-diag", raw_png, json_out, "--redact-png", redacted_png,
+               env=env, bei_fehler=f"--dev-diag auf {raw_png.name}", root=ROOT)
     return json.loads(json_out.read_text(encoding="utf-8"))
 
 
