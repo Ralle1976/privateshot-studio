@@ -1,7 +1,7 @@
 """Zero-leak public-repository hygiene gate for PrivateShot Studio.
 
-Scans both the working tree (tracked or non-ignored files) AND the complete Git
-history (`git log --all -p` + commit headers when `.git` exists) for:
+Scans both the working tree (tracked or non-ignored files) AND the Git history of
+the checked-out branch (`git log HEAD -p` + commit headers when `.git` exists) for:
   1. Secrets, private keys, tokens, and `.env*` files (except `.env.example`/`.env.sample`)
   2. Generic absolute local machine/user paths (Windows user/drive paths, Unix home paths)
   3. Private RFC-1918 IPv4 literals
@@ -317,7 +317,7 @@ def check_git_history(root: Path, extra_denylist: list[str]) -> list[str]:
 
     # 1. Check commit headers (author/committer name, email, subject, body)
     hdr = subprocess.run(
-        ["git", "log", "--all", "--format=COMMIT %H%nAUTHOR %an <%ae>%nCOMMITTER %cn <%ce>%n%B"],
+        ["git", "log", "HEAD", "--format=COMMIT %H%nAUTHOR %an <%ae>%nCOMMITTER %cn <%ce>%n%B"],
         cwd=str(root),
         capture_output=True,
         text=True,
@@ -333,9 +333,15 @@ def check_git_history(root: Path, extra_denylist: list[str]) -> list[str]:
     )
     _scan_text_lines("git-log-headers", hdr.stdout, findings, extra_denylist=extra_denylist)
 
-    # 2. Check full patch history across all refs (including this script itself)
+    # 2. Check the full patch history of HEAD (including this script itself).
+    #    The scope is HEAD, never --all: CI checks out with fetch-depth 0, so
+    #    every sibling branch exists as a remote-tracking ref there. Scanning
+    #    those would make this gate's verdict depend on which fleet branches
+    #    happen to be pushed - a leak on an unmerged branch would turn main's
+    #    CI red without ever being merged. A pull request checks out its own
+    #    head, so a branch still fails at the merge boundary, where it counts.
     diff = subprocess.run(
-        ["git", "log", "--all", "-p"],
+        ["git", "log", "HEAD", "-p"],
         cwd=str(root),
         capture_output=True,
         text=True,
@@ -371,7 +377,7 @@ def check_git_history(root: Path, extra_denylist: list[str]) -> list[str]:
 
 def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Zero-leak public-repository hygiene gate (working tree + optional full Git history)."
+        description="Zero-leak public-repository hygiene gate (working tree + HEAD git history)."
     )
     parser.add_argument(
         "--history",
@@ -400,7 +406,7 @@ def main(argv: list[str] | None = None) -> int:
     if scan_history:
         findings.extend(check_git_history(ROOT, extra_denylist))
 
-    mode = "working tree + full git history" if scan_history else "working tree only"
+    mode = "working tree + HEAD history" if scan_history else "working tree only"
     if extra_denylist:
         mode += f" (+{len(extra_denylist)} local denylist entries)"
 

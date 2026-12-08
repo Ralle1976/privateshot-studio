@@ -74,8 +74,14 @@ def baum_name(binary: Path) -> str | None:
 
 
 def stale(binary: Path, quelle: Path) -> bool:
-    """A missing binary, or one older than an input, would carry yesterday's code."""
-    return not binary.exists() or binary.stat().st_mtime < quelle.stat().st_mtime
+    """A missing binary, or one not provably younger than an input, would carry yesterday's code.
+
+    Equal mtimes count as stale: two writes inside one clock tick (or on a
+    filesystem with coarse mtime resolution) cannot be ordered, and the
+    module's own doctrine prices the error direction - a false "stale" costs
+    one recompile, a false "fresh" costs a wrong verdict.
+    """
+    return not binary.exists() or binary.stat().st_mtime <= quelle.stat().st_mtime
 
 
 def rc_eingaenge(rc: Path) -> list[Path]:

@@ -22,7 +22,7 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Run zero-leak public hygiene gate (working tree + full git history)
+      - name: Run zero-leak public hygiene gate (working tree + HEAD history)
         run: python scripts/check_public_hygiene.py
 
       - name: Install lint & typecheck tools

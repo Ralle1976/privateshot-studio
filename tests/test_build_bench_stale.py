@@ -58,6 +58,20 @@ def test_fresh_object_is_kept(paths):
     assert not binary_freshness.stale(obj, src)
 
 
+def test_equal_mtime_is_stale(paths):
+    """Two writes inside one clock tick cannot be ordered; equal counts as stale.
+
+    The cross-family audit (subq-savant-1.4, finding D) caught the strict `<`:
+    it priced a false "fresh" below a false "stale", against the module's own
+    doctrine. A recompile is cheap, a verdict over an unprovable binary is not.
+    """
+    src, obj = paths
+    obj.write_bytes(b"")
+    _touch(obj, 2000)
+    _touch(src, 2000)
+    assert binary_freshness.stale(obj, src)
+
+
 def _main_body() -> str:
     body = (ROOT / "benchmarks" / "build_bench.py").read_text(encoding="utf-8")
     return body[body.index("def main"):]

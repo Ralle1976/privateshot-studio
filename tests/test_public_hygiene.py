@@ -1,6 +1,6 @@
-"""Regression tests for the commit-email rule of the public hygiene gate.
+"""Regression tests for the public hygiene gate.
 
-The gate scans the full git history and rejects every commit whose author or committer used an
+The gate scans the history of HEAD and rejects every commit whose author or committer used an
 address that is not a GitHub noreply address. Two commits on main were rewritten by the platform's
 rebase-merge, which set a private primary address as their committer. The gate therefore carries a
 SHA-pinned baseline that exempts exactly these commits - and only their committer role. A new
@@ -105,3 +105,37 @@ def test_baseline_does_not_cover_other_commits(repo: Path, monkeypatch: pytest.M
 def test_repository_history_is_clean() -> None:
     findings = hygiene.check_git_history(REPO_ROOT, [])
     assert not any("[COMMIT_EMAIL" in f for f in findings), findings
+
+
+def test_history_scope_is_head_not_all_refs(repo: Path) -> None:
+    """The history scan reads HEAD's ancestry, not every fetched ref.
+
+    CI checks out with fetch-depth 0, so every sibling branch exists as a
+    remote-tracking ref on the runner. The scan must not depend on which fleet
+    branches happen to be pushed: a leak on an unmerged branch must not fail
+    main's gate, and the same leak must still fail on the branch itself, where
+    a pull request would scan it before the merge.
+    """
+    _commit(repo, "clean main", NOREPLY, NOREPLY)
+    _git(repo, "checkout", "-b", "sibling")
+    env = dict(os.environ)
+    env.update(
+        {
+            "GIT_AUTHOR_NAME": "Test Author",
+            "GIT_AUTHOR_EMAIL": NOREPLY,
+            "GIT_COMMITTER_NAME": "Test Committer",
+            "GIT_COMMITTER_EMAIL": NOREPLY,
+        }
+    )
+    leak = repo / "leak.txt"
+    leak.write_text('FONT_DIR = Path(r"C:\\Windows\\Fonts")\n', encoding="utf-8")
+    _git(repo, "add", "-A")
+    _git(repo, "-c", "commit.gpgsign=false", "commit", "-m", "sibling leak", env=env)
+    _git(repo, "checkout", "main")
+
+    findings = hygiene.check_git_history(repo, [])
+    assert findings == [], findings
+
+    _git(repo, "checkout", "sibling")
+    findings = hygiene.check_git_history(repo, [])
+    assert any("[PATH:win_user_or_drive_path]" in f for f in findings), findings
