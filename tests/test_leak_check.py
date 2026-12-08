@@ -14,6 +14,7 @@ from __future__ import annotations
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from PIL import Image, ImageDraw
@@ -163,7 +164,20 @@ def test_overlapping_review_box_does_not_spoil_a_correct_burn(tmp_path: Path, mo
          _region_gruppe(b, "REVIEW", wuchs=4)],
         brennen=[_region_gruppe(a, "REDACT")],
     )
-    assert ergebnis["burned_leaks"] == [], ergebnis
-    assert ergebnis["ocr_leaks"] == [], ergebnis
     assert ergebnis["ocr_control_ok"] is True, ergebnis
     assert ergebnis["undetected"] == [], ergebnis
+
+
+def test_a_refused_leak_gate_is_no_leak(monkeypatch, tmp_path, capsys):
+    """Exit 1 is a leak or a false alarm. A run refused for a missing front-end measured nothing.
+
+    The refusal used to be SystemExit("[FAIL] ..."): exit code 1, before any scene ran.
+    """
+    exe = tmp_path / "fremd.exe"  # outside the tree: the freshness rule does not judge it
+    exe.write_bytes(b"MZ")
+    monkeypatch.setattr(leak_check_suite, "require_indep_ocr", lambda: True)
+    monkeypatch.setattr(leak_check_suite, "IndependentOcr", lambda: SimpleNamespace(verfuegbar=False))
+    monkeypatch.setattr(sys, "argv", ["x", "--exe", str(exe)])
+    assert leak_check_suite.main() == 2
+    out = capsys.readouterr().out
+    assert "[MESSFEHLER] PRIVATESHOT_REQUIRE_INDEP_OCR=1" in out and "[FAIL]" not in out

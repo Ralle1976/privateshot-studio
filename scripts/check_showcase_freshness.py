@@ -34,6 +34,10 @@ import sys
 import tempfile
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "benchmarks"))
+
+from binary_freshness import messfehler
+
 # The showcase contract: file name -> (width, height). The renderer writes
 # exactly these four files; the README links exactly these four files.
 SHOWCASE_SPEC: dict[str, tuple[int, int]] = {
@@ -192,7 +196,13 @@ def main(argv: list[str] | None = None) -> int:
         if args.json:
             print(json.dumps({"ok": False, "error": message}, indent=2))
         else:
-            print(f"[FAIL] {message}")
+            print(f"[MESSFEHLER] {message}")
+        return 2
+    if zeile := messfehler(exe, root):
+        if args.json:
+            print(json.dumps({"ok": False, "error": zeile}, indent=2))
+        else:
+            print(zeile)
         return 2
 
     with tempfile.TemporaryDirectory(prefix="privateshot-showcase-") as tmp:

@@ -3,9 +3,10 @@
 `benchmarks/build_bench.py` used to skip the engine objects entirely on
 `--bench-only` and link whatever .obj files happened to sit in build/bench - so
 an engine change left the benchmark reporting yesterday's engine, silently.
-Now every object is rebuilt when its source is newer (or missing), and the
-link line is built from the same module list, so a module can no longer be
-compiled but forgotten at the link.
+Now every target is rebuilt when an input is newer (or missing), and the link
+line is built from the same module list, so a module can no longer be compiled
+but forgotten at the link. The plan of targets and inputs lives in
+benchmarks/binary_freshness.py; the test guard reads the same plan.
 """
 from __future__ import annotations
 
@@ -20,6 +21,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 sys.path.insert(0, str(ROOT / "benchmarks"))
+import binary_freshness
 import build_bench
 
 
@@ -37,7 +39,7 @@ def paths(tmp_path):
 
 def test_missing_object_is_stale(paths):
     src, obj = paths
-    assert build_bench._stale(obj, src)
+    assert binary_freshness.stale(obj, src)
 
 
 def test_object_older_than_source_is_stale(paths):
@@ -45,7 +47,7 @@ def test_object_older_than_source_is_stale(paths):
     obj.write_bytes(b"")
     _touch(obj, 1000)
     _touch(src, 2000)
-    assert build_bench._stale(obj, src)
+    assert binary_freshness.stale(obj, src)
 
 
 def test_fresh_object_is_kept(paths):
@@ -53,7 +55,12 @@ def test_fresh_object_is_kept(paths):
     obj.write_bytes(b"")
     _touch(obj, 3000)
     _touch(src, 2000)
-    assert not build_bench._stale(obj, src)
+    assert not binary_freshness.stale(obj, src)
+
+
+def _main_body() -> str:
+    body = (ROOT / "benchmarks" / "build_bench.py").read_text(encoding="utf-8")
+    return body[body.index("def main"):]
 
 
 def test_link_line_is_built_from_the_module_list():
@@ -62,22 +69,34 @@ def test_link_line_is_built_from_the_module_list():
     The object names appear only once (in ENGINE_MODULES); a hard-coded link
     line like the old one would repeat them and fail here.
     """
-    body = (ROOT / "benchmarks" / "build_bench.py").read_text(encoding="utf-8")
-    main_body = body[body.index("def main"):]
+    main_body = _main_body()
     for _, obj in build_bench.ENGINE_MODULES:
         assert main_body.count(obj) == 0, f"{obj} is hard-coded in main() again"
 
 
-def test_resource_res_gets_the_stale_treatment():
-    """The .res the link eats is rebuilt with its source, not linked stale.
-
-    The resource name appears only once (in RESOURCE); a hard-coded path in
-    the link line like the old one would bypass the staleness check.
-    """
-    body = (ROOT / "benchmarks" / "build_bench.py").read_text(encoding="utf-8")
-    main_body = body[body.index("def main"):]
+def test_main_compiles_the_plan_and_keeps_no_rule_of_its_own():
+    """A second staleness rule in main() would drift from the one the test guard reads."""
+    main_body = _main_body()
+    assert "bench_plan(ROOT)" in main_body
+    assert main_body.count("stale(") == 1
     assert main_body.count(build_bench.RESOURCE[1]) == 0
-    assert "_stale(res," in main_body
+
+
+def test_every_object_is_planned_with_the_headers():
+    """A header-only change recompiles: the builder used to be blind to it."""
+    plan = build_bench.bench_plan(ROOT)
+    assert [ziel.name for ziel, _ in plan] == [obj for _, obj in build_bench.ENGINE_MODULES] + ["bench_eval.obj", build_bench.RESOURCE[1]]
+    kopfdateien = sorted((ROOT / "src" / "native").glob("*.h"))
+    for ziel, eingaenge in plan[:-1]:
+        assert eingaenge[0].is_file() and eingaenge[1:] == kopfdateien, ziel
+
+
+def test_the_res_is_planned_with_what_it_embeds():
+    """The .res the link eats is rebuilt with its script, its header and the models - not linked stale."""
+    ziel, eingaenge = build_bench.bench_plan(ROOT)[-1]
+    assert ziel == ROOT / "build" / build_bench.RESOURCE[1]
+    assert ROOT / "src" / "native" / "resource.h" in eingaenge
+    assert ROOT / "models" / "model_manifest.json" in eingaenge
 
 
 def test_engine_modules_match_the_native_sources():

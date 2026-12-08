@@ -1,16 +1,22 @@
-"""Test-wide freshness guard for the native benchmark binary.
+"""Freshness guard for the native binaries the tests run.
 
 Wave-11 handover finding: the native tests skip only when build/bench/bench_eval.exe
 is MISSING, not when it is STALE - 14 tests failed cryptically across five modules
 until the builder ran again. This guard fails LOUDLY instead of testing yesterday's
-engine: every test module that runs the binary gets a session fixture that fails
-with the exact rebuild command when the binary is older than any source the builder
-compiles. The staleness rule is the builder's own (build_bench._stale over the
-builder's own source list), so there is no second staleness dialect. A missing
-binary stays a skip: nodes without an MSVC toolchain keep working. CI is unaffected
-- the workflow builds the binary just before pytest, so the guard is a no-op there.
-No auto-rebuild: test runs stay deterministic and never compile. The parity test
-(tests/test_bench_freshness_guard.py) pins the module list against reality.
+engine: every test module that names one of the build binaries gets a session
+fixture that fails with the exact rebuild command. The rule is the builders' own
+(benchmarks/binary_freshness.py), so there is no second staleness dialect. A
+missing binary stays a skip: nodes without an MSVC toolchain keep working. CI is
+unaffected - the workflow builds just before pytest. No auto-rebuild: test runs
+stay deterministic and never compile.
+
+The modules are found by what they name, not by a hand-kept list, and the wiring
+is not read but run: tests/test_binary_freshness.py drives this conftest through a
+real nested pytest. (The first guard injected `usefixtures` during collection,
+which pytest ignores - it read correct and did nothing.) Naming over-approximates
+on purpose: a module that only mentions a binary (a docstring, a path in a stub)
+is guarded too and fails once, with the remedy in the message. A missed module
+would test yesterday's engine.
 """
 from __future__ import annotations
 
@@ -19,70 +25,69 @@ from pathlib import Path
 
 import pytest
 
+sys.path.insert(0, str(Path(__file__).resolve().parent / "benchmarks"))
+
+from binary_freshness import APP_EXE, BAUM_KOPIEN, BENCH_EXE, SETUP_EXE, stale_meldung
+
 ROOT = Path(__file__).resolve().parent
-BENCH_EXE = ROOT / "build" / "bench" / "bench_eval.exe"
-
-BENCH_TESTMODULES = frozenset({
-    "tests/test_bench_jobs.py",
-    "tests/test_native_card_glue.py",
-    "tests/test_native_fixes.py",
-    "tests/test_native_ip_address.py",
-    "tests/test_native_label_split.py",
-    "tests/test_native_label_value.py",
-})
+# (binary, fixture): a module gets a binary's guard when it names the binary or
+# names a module that does - the shared spawn helpers count, a list cannot be forgotten.
+BINARIES = ((BENCH_EXE, "frischer_bench_eval"), (APP_EXE, "frische_app_exe"), (SETUP_EXE, "frisches_setup"))
+# The guard's own tests run on tmp layouts; a stale real binary must not stop them.
+GUARD_TEST = "test_binary_freshness"
 
 
-def stale_quellen(exe: Path, root: Path) -> list[Path]:
-    """Which sources are newer than the binary - by the builder's own rule.
-
-    Same sources, same _stale predicate the builder checks per object, so the
-    link is stale exactly when the builder would have rebuilt something.
-    """
-    pfad = str(root / "benchmarks")
-    if pfad not in sys.path:
-        sys.path.insert(0, pfad)
-    from build_bench import ENGINE_MODULES, RESOURCE, _stale
-
-    native = root / "src" / "native"
-    quellen = [native / src for src, _obj in ENGINE_MODULES]
-    quellen.append(native / RESOURCE[0])
-    quellen.append(root / "benchmarks" / "bench_eval.cpp")
-    return [q for q in quellen if q.is_file() and _stale(exe, q)]
-
-
-def stale_fehler(exe: Path, root: Path) -> str | None:
-    """None when the binary is fresh or absent; the remedy message when stale."""
-    if not exe.is_file():
-        return None
-    stale = stale_quellen(exe, root)
-    if not stale:
-        return None
-    return (
-        "bench_eval.exe ist aelter als seine Native-Quellen ("
-        + ", ".join(q.relative_to(root).as_posix() for q in stale)
-        + "). Erst `python benchmarks/build_bench.py` ausfuehren, dann die Tests erneut "
-        "- genau das war die kryptische 14-Test-Fail-Kaskade aus Wave 11."
-    )
+def bewachte_module(items) -> dict[Path, set[str]]:
+    """Module path -> the freshness fixtures its text calls for."""
+    texte = {item.path: item.path.read_text(encoding="utf-8") for item in items if isinstance(item, pytest.Function)}
+    texte = {pfad: text for pfad, text in texte.items() if pfad.stem != GUARD_TEST}
+    bewacht = {pfad: {fixture for exe, fixture in BINARIES if exe.name in text} for pfad, text in texte.items()}
+    # A module naming a guarded one (a shared spawn helper) shares its guard, whichever order collection has.
+    while True:
+        wuchs = False
+        for pfad, text in texte.items():
+            geerbt = {fixture for other, fixtures in bewacht.items() if other.stem in text for fixture in fixtures}
+            if not geerbt <= bewacht[pfad]:
+                bewacht[pfad] |= geerbt
+                wuchs = True
+        if not wuchs:
+            return bewacht
 
 
 @pytest.fixture(scope="session")
 def frischer_bench_eval():
-    """Loud fail on a stale binary, skip without one - never test yesterday's engine."""
-    exe = BENCH_EXE
-    if not exe.is_file():
-        pytest.skip("bench_eval.exe fehlt - Knoten ohne MSVC-Toolchain (Skip wie bisher)")
-    meldung = stale_fehler(exe, ROOT)
-    if meldung:
-        pytest.fail(meldung)
-    return exe
+    """Loud fail on a stale benchmark binary - never test yesterday's engine."""
+    return _verlange_frisch(BENCH_EXE)
+
+
+@pytest.fixture(scope="session")
+def frische_app_exe():
+    """Loud fail on a stale PrivateShot.exe - never test yesterday's app."""
+    return _verlange_frisch(APP_EXE)
+
+
+@pytest.fixture(scope="session")
+def frisches_setup():
+    """Loud fail on a stale PrivateShot-Setup.exe."""
+    return _verlange_frisch(SETUP_EXE)
+
+
+def _verlange_frisch(exe: Path) -> Path:
+    """Fail loudly on a stale binary, in build/ or as the copy in the repo root.
+
+    Without a copy nothing happens here: the modules skip themselves.
+    """
+    for kopie in BAUM_KOPIEN[exe.name]:
+        meldung = stale_meldung(ROOT / kopie, ROOT)
+        if meldung:
+            pytest.fail(f"{meldung} Ohne MSVC-Toolchain: `{kopie.as_posix()}` entfernen, dann "
+                        "ueberspringen die Module wie bisher.")
+    return ROOT / exe
 
 
 def pytest_collection_modifyitems(config, items):
-    """Inject the freshness fixture into the modules that run the binary."""
+    """Attach the freshness fixtures to the modules that run a build binary."""
+    bewacht = bewachte_module(items)
     for item in items:
-        try:
-            rel = item.path.relative_to(ROOT).as_posix()
-        except ValueError:
-            continue
-        if rel in BENCH_TESTMODULES:
-            item.add_marker(pytest.mark.usefixtures("frischer_bench_eval"))
+        for fixture in bewacht.get(item.path, ()):
+            item.fixturenames.append(fixture)

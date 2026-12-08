@@ -42,8 +42,10 @@ that gap on the app-capture corpus (S16..S21 plus control C6):
   (Rdchuld, Lau&eit) are person-like to the NER (per 0.894 and 0.769) but stay
   findings, because nothing they match was ever a name.
 
-Report-only: exit code is always 0. The suite claims nothing about pixels; the hard
-gates stay `leak_check_suite.py` and `app_capture_leak_suite.py`.
+Exit codes follow the gate convention. 0: the report is the finding; the suite
+claims nothing about readable pixels, the hard gates stay `leak_check_suite.py` and
+`app_capture_leak_suite.py`. 2: a measurement that did not happen (unknown scene,
+stale binary, missing binary).
 """
 from __future__ import annotations
 
@@ -57,6 +59,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from app_capture_gatentechnik import MIN_WORT, norm
 from app_capture_leak_suite import KONTROLLE, SZENEN, stelle_utf8_konsole
 from app_capture_schreib_achse import lesen
+from binary_freshness import messfehler
 from blindstelle_besitz import (
     besitz_zusammenfassung,
     drucke_besitz,
@@ -218,24 +221,34 @@ def main() -> int:
     parser.add_argument("--szenen", nargs="*", default=[*sorted(SZENEN), KONTROLLE])
     args = parser.parse_args()
 
+    funktionen = {**SZENEN, KONTROLLE: KONTROLLE_FUNKTION}
+    if args.exe and not args.exe.is_file():
+        # Requested and not there: the native reading did not happen, and a report
+        # over the fallback alone would not say so on its own.
+        print(f"[MESSFEHLER] {args.exe} nicht gefunden - die native Lesung wurde verlangt und hat "
+              "nicht stattgefunden. Erst `python build_native.py`, dann wiederholen.")
+        return 2
+    exe = args.exe
+    if exe and (zeile := messfehler(exe, ROOT)):
+        print(zeile)
+        return 2
+
     # The gate's fixed start: single-threaded inference has no parallel reduction
     # order, so the fallback's blind-spot reading cannot depend on the run's
     # sequence (the wave-10 order-dependence hit exactly this reading).
-    engine = Stage1LayoutOCREngine(args.models_dir, intra_op_threads=1)
-    mbert = MbertPass(args.models_dir)
     unabhaengig = IndependentOcr()
     if not unabhaengig.verfuegbar and require_indep_ocr():
-        raise SystemExit(
-            "[FAIL] PRIVATESHOT_REQUIRE_INDEP_OCR=1 but rapidocr-onnxruntime is not installed - "
-            "refusing to run without the independent front-end."
-        )
+        # Refused before the models load, and on the measurement-error code: an
+        # exit on its own text used to end on 1, the code of a leak.
+        print("[MESSFEHLER] PRIVATESHOT_REQUIRE_INDEP_OCR=1 but rapidocr-onnxruntime is not "
+              "installed - the independent front-end is required, and its column is not "
+              "measurable without it.")
+        return 2
+    engine = Stage1LayoutOCREngine(args.models_dir, intra_op_threads=1)
+    mbert = MbertPass(args.models_dir)
     if not unabhaengig.verfuegbar:
         print("[NOTE] independent front-end (RapidOCR) unavailable - indep columns degrade to '-'.")
     args.ausgabe.mkdir(parents=True, exist_ok=True)
-    funktionen = {**SZENEN, KONTROLLE: KONTROLLE_FUNKTION}
-    exe = args.exe if args.exe and Path(args.exe).is_file() else None
-    if args.exe and not exe:
-        print(f"[NOTE] {args.exe} nicht gefunden - nur die Fallback-Lesung wird verglichen.")
 
     berichte = []
     for name in args.szenen:

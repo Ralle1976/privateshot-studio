@@ -1,7 +1,10 @@
 """Builds build/bench/bench_eval.exe (engine obj + embedded model resources) for headless benchmarking.
 
-An object is rebuilt when its source is newer or the object is missing - a
-bench-only run must never link yesterday's engine over today's sources.
+A target is rebuilt when an input is newer or the target is missing - a bench-only
+run must never link yesterday's engine over today's sources. The plan of targets
+and inputs lives in benchmarks/binary_freshness.py; the test guard reads the same
+plan, so the benchmark is stale exactly when this builder would compile again (it
+links on every run).
 `tests/test_build_bench_stale.py` holds that line.
 """
 from __future__ import annotations
@@ -15,30 +18,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from build_native import find_toolchain
 
-# The engine objects the benchmark links, in link order.
-ENGINE_MODULES = (
-    ("privateshot_inference.cpp", "psi.obj"),
-    ("name_list.cpp", "name_list.obj"),
-    ("name_in_filename.cpp", "name_in_filename.obj"),
-    ("key_rescue.cpp", "key_rescue.obj"),
-    ("credential_label.cpp", "credential_label.obj"),
-    ("card_glue.cpp", "card_glue.obj"),
-    ("label_glue.cpp", "label_glue.obj"),
-    ("label_value.cpp", "label_value.obj"),
-    ("fragment_anchor.cpp", "fragment_anchor.obj"),
-    ("redaction_ops.cpp", "redaction_ops.obj"),
-    ("ip_detect.cpp", "ip_detect.obj"),
-)
-
-# The embedded model resources the link eats, compiled with rc.exe like
-# build_native.py does. Stale alongside the objects: yesterday's resources
-# behind today's engine would benchmark the wrong vocabulary.
-RESOURCE = ("resources.rc", "resources.res")
-
-
-def _stale(obj: Path, src: Path) -> bool:
-    """A missing object, or one older than its source, would make the link stale."""
-    return not obj.exists() or obj.stat().st_mtime < src.stat().st_mtime
+sys.path.insert(0, str(ROOT / "benchmarks"))
+from binary_freshness import ENGINE_MODULES, RESOURCE, bench_plan, stale
 
 
 def run_tool(cmd: list[str], env: dict[str, str]) -> tuple[int, str]:
@@ -49,6 +30,16 @@ def run_tool(cmd: list[str], env: dict[str, str]) -> tuple[int, str]:
         return res.returncode, raw.decode("utf-8")
     except UnicodeDecodeError:
         return res.returncode, raw.decode("cp1252", errors="replace")
+
+
+def build_step(cmd: list[str], env: dict[str, str], fehler: str) -> None:
+    code, text = run_tool(cmd, env)
+    if code != 0:
+        print(text)
+        raise SystemExit(fehler)
+    warn = [line for line in text.splitlines() if "warning" in line or "error" in line]
+    if warn:
+        print("\n".join(warn[:20]))
 
 
 def main() -> None:
@@ -62,30 +53,19 @@ def main() -> None:
         tc["vc_inc"], tc["sdk_inc"] / "ucrt", tc["sdk_inc"] / "um", tc["sdk_inc"] / "shared",
         tc["sdk_inc"] / "winrt", tc["sdk_inc"] / "cppwinrt"])
     env["LIB"] = ";".join(str(p) for p in [tc["vc_lib"], tc["sdk_lib"] / "ucrt" / "x64", tc["sdk_lib"] / "um" / "x64"])
-    cl = str(tc["vc_bin"] / "cl.exe")
+    common = [str(tc["vc_bin"] / "cl.exe"), "/nologo", "/c", "/O2", "/EHsc", "/std:c++17",
+              "/D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS", "/MT", "/W3", "/utf-8", f"/I{native}"]
+    rc = str(tc["sdk_bin"] / "rc.exe")
     link = str(tc["vc_bin"] / "link.exe")
+    for ziel, eingaenge in bench_plan(ROOT):
+        if not any(stale(ziel, q) for q in eingaenge if q.is_file()):
+            continue
+        quelle = str(eingaenge[0])
+        if ziel.suffix == ".res":
+            build_step([rc, "/nologo", f"/fo{ziel}", quelle], env, "resource compile failed")
+        else:
+            build_step([*common, f"/Fo{ziel}", quelle], env, "compile failed")
     res = out_dir.parent / RESOURCE[1]
-    if _stale(res, native / RESOURCE[0]):
-        rc = str(tc["sdk_bin"] / "rc.exe")
-        code, text = run_tool([rc, "/nologo", f"/fo{res}", str(native / RESOURCE[0])], env)
-        if code != 0:
-            print(text)
-            raise SystemExit("resource compile failed")
-    common = [cl, "/nologo", "/c", "/O2", "/EHsc", "/std:c++17", "/D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS", "/MT", "/W3", "/utf-8", f"/I{native}"]
-    jobs = []
-    for src, obj in ENGINE_MODULES:
-        if _stale(out_dir / obj, native / src):
-            jobs.append([*common, f"/Fo{out_dir / obj}", str(native / src)])
-    if _stale(out_dir / "bench_eval.obj", ROOT / "benchmarks" / "bench_eval.cpp"):
-        jobs.append([*common, f"/Fo{out_dir / 'bench_eval.obj'}", str(ROOT / "benchmarks" / "bench_eval.cpp")])
-    for cmd in jobs:
-        code, text = run_tool(cmd, env)
-        if code != 0:
-            print(text)
-            raise SystemExit("compile failed")
-        warn = [line for line in text.splitlines() if "warning" in line or "error" in line]
-        if warn:
-            print("\n".join(warn[:20]))
     objs = [str(out_dir / obj) for _, obj in ENGINE_MODULES]
     code, text = run_tool([link, "/nologo", "/SUBSYSTEM:CONSOLE", f"/OUT:{out_dir / 'bench_eval.exe'}",
                            str(out_dir / "bench_eval.obj"), *objs,

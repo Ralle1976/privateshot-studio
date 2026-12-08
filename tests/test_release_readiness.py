@@ -12,8 +12,10 @@ known tag contents instead of the live repository state.
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -215,6 +217,65 @@ def test_leak_gate_fails_when_pass_ii_did_not_run(tmp_path, monkeypatch):
     check = rc.check_leak_gate(tmp_path, skip_slow=False)
     assert check.status == rc.STATUS_FAIL
     assert "Pass II" in check.detail
+
+
+def test_binary_freshness_skips_without_the_binary(tmp_path):
+    check = rc.check_binary_freshness(tmp_path)
+    assert check.status == rc.STATUS_SKIP
+
+
+def test_binary_freshness_fails_on_a_stale_binary(tmp_path):
+    """A release gate over yesterday's binary certifies yesterday's code."""
+    (tmp_path / "build").mkdir()
+    app = tmp_path / "build" / "PrivateShot.exe"
+    app.write_bytes(b"")
+    (tmp_path / "src" / "native").mkdir(parents=True)
+    (tmp_path / "src" / "native" / "main_win32.cpp").write_text("// changed\n", encoding="utf-8")
+    # Aged on purpose: two writes inside one clock tick share a timestamp, so the
+    # order of the two writes above says nothing about which file is newer.
+    vorhin = time.time() - 60
+    os.utime(app, (vorhin, vorhin))
+    check = rc.check_binary_freshness(tmp_path)
+    assert check.status == rc.STATUS_FAIL and "python build_native.py" in check.detail
+
+
+def test_binary_freshness_passes_when_no_source_is_newer(tmp_path):
+    (tmp_path / "build").mkdir()
+    for name in ("PrivateShot.exe", "PrivateShot-Setup.exe"):
+        (tmp_path / "build" / name).write_bytes(b"")
+    check = rc.check_binary_freshness(tmp_path)
+    assert check.status == rc.STATUS_PASS, check.detail
+
+
+def test_binary_freshness_warns_over_a_shipped_binary_that_was_never_built(tmp_path):
+    """A missing installer is not judged - that is a warning, not a pass."""
+    (tmp_path / "build").mkdir()
+    (tmp_path / "build" / "PrivateShot.exe").write_bytes(b"")
+    check = rc.check_binary_freshness(tmp_path)
+    assert check.status == rc.STATUS_WARN and "PrivateShot-Setup.exe" in check.detail
+
+
+def test_binary_freshness_judges_the_copy_in_the_repo_root_too(tmp_path):
+    """build_native.py copies the app to the repo root: a stale twin there must not pass.
+
+    The checklist used to read build/ alone and called the sources fresh beside it.
+    """
+    (tmp_path / "src" / "native").mkdir(parents=True)
+    (tmp_path / "src" / "native" / "main_win32.cpp").write_text("// current\n", encoding="utf-8")
+    (tmp_path / "build").mkdir()
+    vorhin = time.time() - 60
+    for name in ("PrivateShot.exe", "PrivateShot-Setup.exe"):
+        (tmp_path / "build" / name).write_bytes(b"")  # built after the source
+        kopie = tmp_path / name
+        kopie.write_bytes(b"")
+        os.utime(kopie, (vorhin, vorhin))  # the twin in the repo root is from before it
+    check = rc.check_binary_freshness(tmp_path)
+    assert check.status == rc.STATUS_FAIL and "python build_native.py" in check.detail
+
+
+def test_binary_freshness_is_wired_into_the_checklist():
+    import inspect
+    assert "check_binary_freshness(root)" in inspect.getsource(rc.collect)
 
 
 def test_leak_gate_is_wired_into_the_checklist():

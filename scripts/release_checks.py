@@ -29,6 +29,7 @@ from release_base import (
 )
 from release_tags import check_public_tags, check_release_candidate
 
+from benchmarks.binary_freshness import APP_EXE, BAUM_KOPIEN, SETUP_EXE, stale_meldung
 from package_portable import APP_VERSION
 
 # Native self-tests the shipped build must pass. Same flags build_native.py runs.
@@ -127,6 +128,28 @@ def check_showcase(root: Path) -> Check:
     return Check("Showcase matches the binary", STATUS_PASS, f"{count}/{count} PNGs byte-identical to the shipped render")
 
 
+def check_binary_freshness(root: Path) -> Check:
+    """The shipped binaries are the ones the current sources build.
+
+    A stale binary turns the native gates into a statement about yesterday's code.
+    Every copy in the tree is judged, the ones build_native.py puts in the repo
+    root included; a binary from outside the tree is not.
+    """
+    if not (root / APP_EXE).is_file():
+        return Check("Binaries match the sources", STATUS_SKIP, f"build/{APP_EXE.name} not present - build it first")
+    stale_notes = list(dict.fromkeys(
+        meldung for name in (APP_EXE.name, SETUP_EXE.name) for pfad in BAUM_KOPIEN[name]
+        if (meldung := stale_meldung(root / pfad, root))))
+    if stale_notes:
+        return Check("Binaries match the sources", STATUS_FAIL, "; ".join(stale_notes))
+    # Not built is not judged. The checklist may not call that "matches the sources".
+    unbuilt = [pfad.name for pfad in (APP_EXE, SETUP_EXE) if not (root / pfad).is_file()]
+    if unbuilt:
+        return Check("Binaries match the sources", STATUS_WARN, f"not built, not judged: {', '.join(unbuilt)}")
+    return Check("Binaries match the sources", STATUS_PASS,
+                 "no copy in the tree is older than any of its known inputs")
+
+
 def check_native_gates(root: Path, skip_slow: bool) -> Check:
     exe = root / "build" / "PrivateShot.exe"
     if not exe.is_file():
@@ -203,6 +226,7 @@ def collect(root: Path, skip_slow: bool = False) -> list[Check]:
         check_showcase(root),
         check_release_candidate(root),
         check_public_tags(root),
+        check_binary_freshness(root),
         check_native_gates(root, skip_slow),
         check_leak_gate(root, skip_slow),
         check_pe_offline(root),

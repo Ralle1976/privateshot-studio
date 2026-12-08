@@ -47,6 +47,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import numpy as np
+from binary_freshness import messfehler
 from independent_ocr import IndependentOcr, require_indep_ocr
 from mbert_pass import MbertPass
 from PIL import Image
@@ -242,19 +243,25 @@ def main() -> int:
 
     exe = Path(sys.argv[sys.argv.index("--exe") + 1]) if "--exe" in sys.argv else DEFAULT_EXE
     if not exe.is_file():
-        raise SystemExit(f"{exe} not found - build it with `python build_native.py` first.")
+        # Exit 1 is a leak or a false alarm. Without a binary no scene ran.
+        print(f"[MESSFEHLER] {exe} not found - build it with `python build_native.py` first.")
+        return 2
+    if zeile := messfehler(exe, ROOT):
+        print(zeile)
+        return 2
 
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / "leak_heuristics.json").unlink(missing_ok=True)
 
-    ocr = SecondOcr(ROOT / "models", intra_op_threads=8)
-    mbert = MbertPass(ROOT / "models")
     unabhaengig = IndependentOcr()
     if not unabhaengig.verfuegbar and require_indep_ocr():
-        raise SystemExit(
-            "[FAIL] PRIVATESHOT_REQUIRE_INDEP_OCR=1 but rapidocr-onnxruntime is not installed - "
-            "refusing to run the gate without the independent front-end."
-        )
+        # Refused before the models load, and on the measurement-error code: an
+        # exit on its own text used to end on 1, the code of a leak.
+        print("[MESSFEHLER] PRIVATESHOT_REQUIRE_INDEP_OCR=1 but rapidocr-onnxruntime is not installed - "
+              "the independent front-end is required, and its column is not measurable without it.")
+        return 2
+    ocr = SecondOcr(ROOT / "models", intra_op_threads=8)
+    mbert = MbertPass(ROOT / "models")
     if not unabhaengig.verfuegbar:
         print("[NOTE] independent front-end (RapidOCR) unavailable - the Indep-OCR column degrades to '-'.")
     scenes = [_control_scene(), *build_all_30_scenes()]

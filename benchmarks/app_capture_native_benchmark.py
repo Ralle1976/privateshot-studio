@@ -53,6 +53,7 @@ from app_capture_gatentechnik import (
     norm,
     teil_tragende,
 )
+from binary_freshness import messfehler
 from PIL import Image
 from testkorpus import apps_leak
 from testkorpus.daten import Erwartungen
@@ -174,7 +175,16 @@ def main() -> int:
     args = parser.parse_args()
 
     if not args.exe.is_file():
-        raise SystemExit(f"{args.exe} not found - build it with `python build_native.py` first.")
+        # Exit 1 is a scene that failed. Without a binary no scene ran.
+        print(f"[MESSFEHLER] {args.exe} not found - build it with `python build_native.py` first.")
+        return 2
+    if zeile := messfehler(args.exe, ROOT):
+        print(zeile)
+        return 2
+    unbekannt = [name for name in args.szenen if name not in SZENEN]
+    if unbekannt:
+        print(f"[MESSFEHLER] unbekannte Szene: {', '.join(unbekannt)}")
+        return 2
     # The engine runs with the binary's directory as its working directory, so every
     # path it gets has to be absolute - a relative one would be looked up below
     # build/ and the engine would report a missing file.
@@ -187,8 +197,6 @@ def main() -> int:
     fehler = 0
     unvollstaendig = 0
     for name in args.szenen:
-        if name not in SZENEN:
-            raise SystemExit(f"unbekannte Szene: {name}")
         bericht = pruefe_szene(name, SZENEN[name], args.exe, args.ausgabe)
         berichte.append(bericht)
         if bericht["status"] == "FAIL":
