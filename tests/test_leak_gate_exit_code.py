@@ -8,7 +8,10 @@ axis only: a scene that failed in the write axis was printed as `[FAIL]` and the
 suite still returned 0, so CI went green over a readable name in the exported
 picture. These tests pin the exit code to the write axis - and to the one way the
 detector axis fails: a leak, including one the independent reader reads in an item
-the front-end itself made no claim on.
+the front-end itself made no claim on. They also pin the gate's fixed-start
+receipt (wave 11): a reading the detector axis cannot reproduce from the same
+bytes is a measurement error, and the suite leaves with exit 2 instead of
+quoting scene numbers.
 """
 
 from __future__ import annotations
@@ -134,5 +137,43 @@ def test_detektor_achse_ohne_anspruch_bleibt_bei_null(gate, monkeypatch: pytest.
     monkeypatch.setattr(suite, "pruefe_szene", lambda *a, **k: _szenenbericht("PASS"))
     bericht = _detektorbericht("UNVOLLSTAENDIG")
     bericht.update(befunde=[{"text": "Anja Schröder", "zustand": "UNLESBAR"}])
+    monkeypatch.setattr(suite, "detektor_achse", lambda *a, **k: bericht)
+    assert gate() == 0
+
+
+# ---------------------------------------------------------------- fixed-start receipt
+
+def test_lesungsabweichung_zwischen_achsen_ist_messfehler(gate, monkeypatch: pytest.MonkeyPatch):
+    """The gate's fixed start: the detector axis's re-read of the same bytes must
+    match the write axis's reading, token by token. A deviation means the reading
+    depends on the run's sequence position - the wave-10 finding (39 vs. 40 tokens
+    for the same picture). The suite reports a measurement error with exit 2 and
+    quotes no scene numbers."""
+    monkeypatch.setattr(suite, "pruefe_szene", lambda *a, **k: _szenenbericht(
+        "PASS", render_sha="abc", lesung_signatur=[("Token", 1, 2, 3, 4)]))
+    bericht = _detektorbericht()
+    bericht.update(render_sha="abc", lesung_signatur=[("Token", 1, 2, 3, 5)])
+    monkeypatch.setattr(suite, "detektor_achse", lambda *a, **k: bericht)
+    assert gate() == 2
+
+
+def test_render_abweichung_zwischen_achsen_ist_messfehler(gate, monkeypatch: pytest.MonkeyPatch):
+    """A renderer that does not reproduce its pixels cannot hide behind equal
+    readings: the render hash is part of the receipt, and its deviation is exit 2."""
+    monkeypatch.setattr(suite, "pruefe_szene", lambda *a, **k: _szenenbericht(
+        "PASS", render_sha="abc", lesung_signatur=[("Token", 1, 2, 3, 4)]))
+    bericht = _detektorbericht()
+    bericht.update(render_sha="fff", lesung_signatur=[("Token", 1, 2, 3, 4)])
+    monkeypatch.setattr(suite, "detektor_achse", lambda *a, **k: bericht)
+    assert gate() == 2
+
+
+def test_gleiche_lesung_beider_achsen_bleibt_bei_null(gate, monkeypatch: pytest.MonkeyPatch):
+    """Identical receipt: the detector axis read the same bytes the same way - the
+    scene numbers are quotable and the run keeps its verdict."""
+    monkeypatch.setattr(suite, "pruefe_szene", lambda *a, **k: _szenenbericht(
+        "PASS", render_sha="abc", lesung_signatur=[("Token", 1, 2, 3, 4)]))
+    bericht = _detektorbericht()
+    bericht.update(render_sha="abc", lesung_signatur=[("Token", 1, 2, 3, 4)])
     monkeypatch.setattr(suite, "detektor_achse", lambda *a, **k: bericht)
     assert gate() == 0

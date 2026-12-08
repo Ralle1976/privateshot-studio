@@ -30,12 +30,8 @@ from app_capture_gatentechnik import (
     erwartete_normen,
     norm,
 )
-from app_capture_leak_suite import (
-    SZENEN,
-    lesbare_worte,
-    lesen,
-    pruefe_szene,
-)
+from app_capture_leak_suite import SZENEN
+from app_capture_schreib_achse import lesbare_worte, lesen, pruefe_szene
 
 from benchmarks.testkorpus import apps_leak, bilder
 from benchmarks.testkorpus.daten import SCHLUESSEL, Erwartungen
@@ -111,7 +107,7 @@ def test_gate_marks_partially_read_scenes_as_partial(engine, tmp_path: Path, mon
         lese_aufrufe["n"] += 1
         return [name_token] if lese_aufrufe["n"] == 1 else []
 
-    monkeypatch.setattr(sys.modules["app_capture_leak_suite"], "lesen", _lesen)
+    monkeypatch.setattr(sys.modules["app_capture_schreib_achse"], "lesen", _lesen)
     bericht = pruefe_szene("S16_IDE_Terminal_Build.png", SZENEN["S16_IDE_Terminal_Build.png"],
                            MODELS, tmp_path, engine, mbert=_PassZweiLeer())
     assert bericht["status"] == "PARTIAL", bericht
@@ -125,7 +121,7 @@ def test_gate_marks_partially_read_scenes_as_partial(engine, tmp_path: Path, mon
 
 
 def test_gate_fails_without_burn(engine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.setattr(sys.modules["app_capture_leak_suite"], "brenn_regionen",
+    monkeypatch.setattr(sys.modules["app_capture_schreib_achse"], "brenn_regionen",
                         lambda tokens, normen, typen=None: [])
     bericht = pruefe_szene("S16_IDE_Terminal_Build.png", SZENEN["S16_IDE_Terminal_Build.png"],
                            MODELS, tmp_path, engine, mbert=_PassZweiLeer())
@@ -183,7 +179,7 @@ def _s18_write_axis(fragment_text: str, tmp_path: Path, engine, monkeypatch: pyt
         aufrufe["n"] += 1
         return tokens if aufrufe["n"] == 1 else []
 
-    monkeypatch.setattr(sys.modules["app_capture_leak_suite"], "lesen", _lesen)
+    monkeypatch.setattr(sys.modules["app_capture_schreib_achse"], "lesen", _lesen)
     return pruefe_szene("S18_Cloud_Freigabe_Dialog.png", SZENEN["S18_Cloud_Freigabe_Dialog.png"],
                         MODELS, tmp_path, engine, mbert=_PassZweiLeer(), unabhaengig=indep)
 
@@ -391,7 +387,7 @@ def test_indep_reads_a_word_of_a_burned_merged_carrier_fails_the_scene(engine, t
         aufrufe["n"] += 1
         return [merged] if aufrufe["n"] == 1 else []
 
-    monkeypatch.setattr(sys.modules["app_capture_leak_suite"], "lesen", _lesen)
+    monkeypatch.setattr(sys.modules["app_capture_schreib_achse"], "lesen", _lesen)
     fake = _IndepFake(vor=["Maximilian", "Bergmann"], nach=["Bergmann"])
     bericht = pruefe_szene("S16_IDE_Terminal_Build.png", SZENEN["S16_IDE_Terminal_Build.png"],
                            MODELS, tmp_path, engine, mbert=_PassZweiLeer(), unabhaengig=fake)

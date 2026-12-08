@@ -39,6 +39,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import numpy as np
+from app_capture_determinismus import datei_sha256, lesung_signatur
 from app_capture_gatentechnik import (
     ENTFERNT,
     LECK,
@@ -69,10 +70,13 @@ _CLASSIFIER: dict[Path, GLiNERLayoutPIIClassifier] = {}
 
 
 def classifier_fuer(modelle: Path) -> GLiNERLayoutPIIClassifier:
-    """The real classifier, loaded once per models directory."""
+    """The real classifier, loaded once per models directory.
+
+    The gate's fixed start: single-threaded inference has no parallel reduction
+    order, so a region cannot depend on the classifier's position in the run."""
     schluessel = Path(modelle)
     if schluessel not in _CLASSIFIER:
-        _CLASSIFIER[schluessel] = GLiNERLayoutPIIClassifier(schluessel, intra_op_threads=8)
+        _CLASSIFIER[schluessel] = GLiNERLayoutPIIClassifier(schluessel, intra_op_threads=1)
     return _CLASSIFIER[schluessel]
 
 
@@ -93,10 +97,17 @@ def detektor_achse(
     and the written file is read back. An item that the detector never claimed, or
     whose pixels survive the burn, is a leak. An item the front-end's own re-read
     makes no claim on gets the independent reader's reading, when one is given.
+
+    The report carries the fixed-start receipt (`render_sha`, `lesung_signatur`):
+    the suite compares it with the write axis's reading of the same bytes and
+    exits 2 on a deviation, so no scene number is quoted for an unreproducible
+    reading.
     """
+    render_sha = datei_sha256(png)
     bild = Image.open(png).convert("RGBA")
     puffer = SecurePixelBuffer.from_rgba_array(np.array(np.asarray(bild), copy=True))
     tokens_vor = engine.run_on_buffer(puffer)
+    lesung = lesung_signatur(tokens_vor)
     regionen = classifier.classify(tokens_vor)
 
     positionen = [lokalisieren(tokens_vor, eintrag) for eintrag in items]
@@ -265,6 +276,8 @@ def detektor_achse(
         "indep_recall": [b["text"] for b in befunde if b.get("indep_lesbar")],
         "ram_genullt": quittung.raw_buffer_zeroed,
         "ausgabe": ablage.name,
+        "render_sha": render_sha,
+        "lesung_signatur": lesung,
     }
 
 

@@ -134,7 +134,9 @@ class MbertPass:
 
     def leser(self) -> MbertNerReader | None:
         if not self._geladen:
-            self._leser = MbertNerReader(self._models_dir, intra_op_threads=8) if self.verfuegbar else None
+            # The gate's fixed start: single-threaded inference has no parallel
+            # reduction order, so Pass II cannot depend on the run's sequence.
+            self._leser = MbertNerReader(self._models_dir, intra_op_threads=1) if self.verfuegbar else None
             self._geladen = True
         return self._leser
 

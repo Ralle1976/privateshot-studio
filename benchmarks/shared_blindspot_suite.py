@@ -53,7 +53,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app_capture_gatentechnik import MIN_WORT, norm
-from app_capture_leak_suite import KONTROLLE, SZENEN, lesen, stelle_utf8_konsole
+from app_capture_leak_suite import KONTROLLE, SZENEN, stelle_utf8_konsole
+from app_capture_schreib_achse import lesen
 from independent_ocr import IndependentOcr, require_indep_ocr
 from mbert_pass import MbertPass
 from testkorpus import apps_leak
