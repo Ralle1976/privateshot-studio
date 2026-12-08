@@ -6,7 +6,9 @@ readable in the file the app wrote (an exact-match survivor, a broken pixel
 gate, or a Pass II leak). The failure counter used to be fed by the detector
 axis only: a scene that failed in the write axis was printed as `[FAIL]` and the
 suite still returned 0, so CI went green over a readable name in the exported
-picture. These tests pin the exit code to the write axis.
+picture. These tests pin the exit code to the write axis - and to the one way the
+detector axis fails: a leak, including one the independent reader reads in an item
+the front-end itself made no claim on.
 """
 
 from __future__ import annotations
@@ -64,7 +66,7 @@ def gate(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
     monkeypatch.setattr(suite, "MbertPass", lambda *a, **k: _PassIIStub())
     monkeypatch.setattr(
         suite, "detektor_achse",
-        lambda items, bleibt, png, engine, classifier, ausgabe, name: _detektorbericht(),
+        lambda items, bleibt, png, engine, classifier, ausgabe, name, **kwargs: _detektorbericht(),
     )
     monkeypatch.setattr(
         suite, "pruefe_kontrolle",
@@ -105,4 +107,30 @@ def test_partial_lässt_den_exit_code_bei_null(gate, monkeypatch: pytest.MonkeyP
         suite, "pruefe_szene",
         lambda *a, **k: _szenenbericht("PARTIAL", ungedeckt=["Maximilian von Bergmann"]),
     )
+    assert gate() == 0
+
+
+def test_unabhaengig_gelesenes_leck_der_detektor_achse_verlässt_den_exit_code(
+    gate, monkeypatch: pytest.MonkeyPatch
+):
+    """An item the front-end never read, read before and after the burn by the
+    independent: a leak in the detector axis that only the independent reader saw.
+    """
+    monkeypatch.setattr(suite, "pruefe_szene", lambda *a, **k: _szenenbericht("PASS"))
+    bericht = _detektorbericht("FAIL")
+    bericht.update(
+        befunde=[{"text": "Anja Schröder", "zustand": "LECK", "leser": "unabhaengig",
+                  "rest_lesbar": ["Zitat von Anja Schroder, 08:58"]}],
+        indep_leaks=["Anja Schröder"],
+    )
+    monkeypatch.setattr(suite, "detektor_achse", lambda *a, **k: bericht)
+    assert gate() == 1
+
+
+def test_detektor_achse_ohne_anspruch_bleibt_bei_null(gate, monkeypatch: pytest.MonkeyPatch):
+    """A no-claim item nobody reads is unproven, not leaked: exit 0."""
+    monkeypatch.setattr(suite, "pruefe_szene", lambda *a, **k: _szenenbericht("PASS"))
+    bericht = _detektorbericht("UNVOLLSTAENDIG")
+    bericht.update(befunde=[{"text": "Anja Schröder", "zustand": "UNLESBAR"}])
+    monkeypatch.setattr(suite, "detektor_achse", lambda *a, **k: bericht)
     assert gate() == 0

@@ -18,7 +18,9 @@ Three match tolerances live here, and they are deliberately not the same:
                                  searches its false alarms with this one.
   `traeger_einseitig`           - the token carries the expected string, from six
                                  characters up. The shipped-engine gate searches
-                                 its false alarms with this one.
+                                 its false alarms with this one; the independent
+                                 reading (`app_capture_unabhaengig.py`) matches the
+                                 words it read with it.
   `traeger_ohne_laengenschutz`  - the token carries the expected string, with no
                                  length guard at all. The shipped-engine gate
                                  locates a part-of-word item with this one: there
@@ -238,6 +240,12 @@ def nicht_erfasste_woerter(eintrag: dict, tokens: List[Any]) -> List[str]:
     return unerfasste_woerter(item_wort_normen(eintrag), gelesen)
 
 
+def item_ziffern(eintrag: dict) -> str:
+    """The item's digits, when it carries twelve or more - else empty."""
+    ziffern = "".join(ch for ch in norm(eintrag["text"]) if ch.isdigit())
+    return ziffern if len(ziffern) >= MIN_ITEM_ZIFFERN else ""
+
+
 def zahl_fragment_leck(tokens_nach: List[Any], eintrag: dict) -> List[str]:
     """Readable numeric fragments of a long numeric item.
 
@@ -249,8 +257,8 @@ def zahl_fragment_leck(tokens_nach: List[Any], eintrag: dict) -> List[str]:
     rest: years and page numbers (4 digits) never match, and a phone item stays
     under the 12-digit threshold.
     """
-    ziffern = "".join(ch for ch in norm(eintrag["text"]) if ch.isdigit())
-    if len(ziffern) < MIN_ITEM_ZIFFERN:
+    ziffern = item_ziffern(eintrag)
+    if not ziffern:
         return []
     rest: List[str] = []
     for t in tokens_nach:

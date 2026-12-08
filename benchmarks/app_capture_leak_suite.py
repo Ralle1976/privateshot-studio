@@ -36,6 +36,11 @@ and the file is re-read. Every ground-truth item then gets one state:
   UNLESBAR - the front-end reads nothing over the item, or nothing readable of the
              item survives the burn, so the suite makes no claim (never clean)
 
+The re-read is the front-end's own, so UNLESBAR is also where it is blind against
+itself. The independent reader therefore reads this axis too: a no-claim item it
+reads before AND after the burn survived readable and is a leak. It never loosens a
+verdict - without it, or where it reads nothing, the no-claim stays.
+
 A redaction that covers no ground-truth item is a false alarm and is reported as one. The
 control scene `C6` (a loan calculator without any personal data) must produce no redaction
 at all - that is where the false-alarm rate is measured.
@@ -330,8 +335,8 @@ def main() -> int:
         for szene, wort in indep_funde:
             print(f"   {szene}: {wort!r}")
     if not any(b.get("indep_verfuegbar") for b in berichte):
-        print("Leseunabhaengige Spalte nicht gelaufen - rapidocr-onnxruntime fehlt "
-              "(`python -m pip install -r requirements-dev.txt`).")
+        print("Leseunabhaengige Spalte nicht gelaufen (Schreib- und Detektor-Achse) - "
+              "rapidocr-onnxruntime fehlt (`python -m pip install -r requirements-dev.txt`).")
 
     # ---- Detector axis: what the program itself finds, not what the corpus says.
     print("\nDetektor-Achse (echter Klassifikator, eigene Regionen):")
@@ -342,7 +347,7 @@ def main() -> int:
         SZENEN[name](erw, args.ausgabe, name)
         befund = detektor_achse(
             erw.dateien[name], erw.bleibt_lesbar[name], args.ausgabe / name,
-            engine, classifier, args.ausgabe, name,
+            engine, classifier, args.ausgabe, name, unabhaengig=unabhaengig,
         )
         zustände = [b["zustand"] for b in befund["befunde"]]
         entfernt = sum(1 for z in zustände if z == ENTFERNT)
@@ -354,15 +359,18 @@ def main() -> int:
         elif befund["status"] != "PASS":
             unvollstaendig += 1
         print(f"  [{befund['status']}] {name}: entfernt={entfernt} leck={len(lecks)} "
+              f"(davon unabhaengig gelesen: {len(befund.get('indep_leaks', []))}) "
               f"zweifel={len(zweifel)} unlesbar={len(unlesbar)} "
               f"regionen={befund['regionen']} fehlalarme={len(befund['fehlalarme'])}")
         for b in befund["befunde"]:
             if b["zustand"] != ENTFERNT:
+                lesbar = (f"  Lesbar-Rest ({'unabhaengiger Leser' if b.get('leser') else 'Frontend'}): "
+                          f"{b['rest_lesbar']}") if b.get("rest_lesbar") else ""
                 print(f"      {b['zustand']:<9} {b['text']!r}"
                       + (f"  Rest: {b['rest']}" if b.get("rest") else "")
                       + (f"  Anker: {b['anker']}" if b.get("anker") else "")
                       + (f"  Lese: {b['gelesen']}" if b.get("gelesen") else "")
-                      + (f"  Lesbar-Rest: {b['rest_lesbar']}" if b.get("rest_lesbar") else ""))
+                      + lesbar)
         for treffer in befund["fehlalarme"]:
             print(f"      FEHLALARM {treffer!r}")
         for treffer in befund["unzugeordnet"]:

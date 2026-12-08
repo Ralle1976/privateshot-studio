@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+from typing import Any
 
 from src.pipeline.text_compare import vergleichsnorm
 
@@ -65,24 +66,34 @@ class IndependentOcr:
     """
 
     def __init__(self):
-        self.engine = RapidOCR() if RapidOCR is not None else None
+        # This module is not in the mypy gate and the package is optional: the
+        # engine type is the third party's, kept untyped rather than mirrored.
+        self.engine: Any = RapidOCR() if RapidOCR is not None else None
 
     @property
     def verfuegbar(self) -> bool:
         return self.engine is not None
 
-    def zeilen(self, png: Path) -> list[str]:
-        """The read text lines, in deterministic (centre-y, left-x, text) order."""
+    def zeilen_mit_kasten(self, png: Path) -> list[tuple[tuple[int, int, int, int], str]]:
+        """(box, text) per read line, in deterministic (centre-y, left-x, text) order.
+
+        The box is the line's axis-aligned (x0, y0, x1, y1) in image pixels.
+        """
         if not self.verfuegbar:
             return []
         result, _ = self.engine(str(png))
         geordnet = []
         for kasten, text, _score in (result or []):
-            ys = [p[1] for p in kasten]
             xs = [p[0] for p in kasten]
-            geordnet.append(((min(ys) + max(ys)) / 2, min(xs), str(text)))
+            ys = [p[1] for p in kasten]
+            box = (int(min(xs)), int(min(ys)), int(max(xs)), int(max(ys)))
+            geordnet.append((((box[1] + box[3]) / 2, box[0], str(text)), box))
         geordnet.sort()
-        return [text for _cy, _x0, text in geordnet]
+        return [(box, text) for (_cy, _x0, text), box in geordnet]
+
+    def zeilen(self, png: Path) -> list[str]:
+        """The read text lines, in deterministic (centre-y, left-x, text) order."""
+        return [text for _kasten, text in self.zeilen_mit_kasten(png)]
 
     def words(self, png: Path) -> list[str]:
         """Every read word, line by line in reading order."""

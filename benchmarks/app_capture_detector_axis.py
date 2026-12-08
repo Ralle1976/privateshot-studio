@@ -12,12 +12,19 @@ write path and states, for every ground-truth item, what happened to it:
   UNLESBAR - the front-end reads nothing over the item, or nothing readable of the
              item survives the burn, so the suite makes no claim (never clean)
 
+UNLESBAR is where the re-read is blind against itself: it is the front-end's own
+reading, so an item it never read can stay readable without the axis reporting it.
+The independent reader (`independent_ocr.py`, a different model family) closes that
+gap: a no-claim item it reads before AND after the burn survived readable - a leak.
+It never loosens a verdict: it finds nothing, and the no-claim stays.
+
 A redaction that covers a string the corpus says has to stay readable is a false
 alarm. A redaction that covers no ground-truth item is only reported: it may be
 personal data the corpus does not describe.
 
 The comparison technique itself lives in `app_capture_gatentechnik.py`, shared
-with the other two corpus gates.
+with the other two corpus gates; the independent reading is judged by
+`app_capture_unabhaengig.py`.
 """
 
 from __future__ import annotations
@@ -46,6 +53,8 @@ from app_capture_gatentechnik import (
     zahl_fragment_leck,
 )
 from app_capture_ink_gate import ueberlebende_ink
+from app_capture_unabhaengig import unabhaengiger_rest
+from independent_ocr import IndependentOcr
 from PIL import Image
 from testkorpus.daten import Erwartungen
 
@@ -73,13 +82,15 @@ def detektor_achse(
     classifier: GLiNERLayoutPIIClassifier,
     arbeits: Path,
     name: str,
+    unabhaengig: IndependentOcr | None = None,
 ) -> dict:
     """What the real detector does with every ground-truth item of this scene.
 
     The detector's own regions are burned through the real write path (the open
     doubts resolved, the way the native engine resolves them when the user agrees),
     and the written file is read back. An item that the detector never claimed, or
-    whose pixels survive the burn, is a leak.
+    whose pixels survive the burn, is a leak. An item the front-end's own re-read
+    makes no claim on gets the independent reader's reading, when one is given.
     """
     bild = Image.open(png).convert("RGBA")
     puffer = SecurePixelBuffer.from_rgba_array(np.array(np.asarray(bild), copy=True))
@@ -194,6 +205,18 @@ def detektor_achse(
             })
         befunde.append(eintrag_befund)
 
+    # An item the independent reader reads before AND after the burn survived
+    # readable - a leak, but only where the front-end makes no claim itself.
+    if unabhaengig is not None and unabhaengig.verfuegbar:
+        lese_vor = unabhaengig.zeilen_mit_kasten(png)
+        lese_nach = unabhaengig.zeilen_mit_kasten(ablage)
+        for eintrag, befund in zip(items, befunde):
+            if befund["zustand"] != UNLESBAR:
+                continue
+            rest = unabhaengiger_rest(eintrag, lese_vor, lese_nach)
+            if rest:
+                befund.update(zustand=LECK, rest_lesbar=rest, leser="unabhaengig")
+
     # A false alarm is a redaction that covers a string the corpus says has to
     # stay readable. A redaction that covers no ground-truth item is only
     # reported: it may be personal data the corpus does not describe.
@@ -236,6 +259,7 @@ def detektor_achse(
         "befunde": befunde,
         "fehlalarme": fehlalarme,
         "unzugeordnet": unzugeordnet,
+        "indep_leaks": [b["text"] for b in befunde if b.get("leser") == "unabhaengig"],
         "ram_genullt": quittung.raw_buffer_zeroed,
         "ausgabe": ablage.name,
     }

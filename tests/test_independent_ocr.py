@@ -55,6 +55,7 @@ def test_unverfuegbar_degradiert_ehrlich(monkeypatch):
     assert not leser.verfuegbar
     png = Path("egal.png")
     assert leser.zeilen(png) == []
+    assert leser.zeilen_mit_kasten(png) == []
     assert leser.words(png) == []
     assert leser.words_by_line(png) == []
     assert leser.readable_names(png, {normalize("Max")}) == set()
@@ -71,6 +72,16 @@ def test_zeilen_sind_deterministisch_geordnet(monkeypatch):
         (_box(10, 95, 60, 105), "aaa", 0.9),       # row 1, same origin as alpha
     ])
     assert leser.zeilen(Path("egal.png")) == ["aaa", "alpha", "beta", "zeta"]
+
+
+def test_zeilen_mit_kasten_liefert_achsenparallele_kaesten(monkeypatch):
+    leser = _mit_fake_engine(monkeypatch, [
+        (_box(10, 95, 110, 105), "alpha", 0.9),
+        (_box(500, 195, 700, 205), "zeta", 0.9),
+    ])
+    assert leser.zeilen_mit_kasten(Path("egal.png")) == [
+        ((10, 95, 110, 105), "alpha"), ((500, 195, 700, 205), "zeta"),
+    ]
 
 
 def test_words_und_words_by_line_gruppieren_nach_zeile(monkeypatch):
