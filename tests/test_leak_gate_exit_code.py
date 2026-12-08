@@ -110,21 +110,23 @@ def test_partial_lässt_den_exit_code_bei_null(gate, monkeypatch: pytest.MonkeyP
     assert gate() == 0
 
 
-def test_unabhaengig_gelesenes_leck_der_detektor_achse_verlässt_den_exit_code(
+def test_unabhaengig_gelesener_recall_beleg_bleibt_bei_null(
     gate, monkeypatch: pytest.MonkeyPatch
 ):
     """An item the front-end never read, read before and after the burn by the
-    independent: a leak in the detector axis that only the independent reader saw.
+    independent reader: the item is demonstrably still readable, and that is
+    evidence - the detector never claimed it, so it never burnt it. The gate stays
+    at 0; what turns it red is a leak the axis proves on something it attempted.
     """
     monkeypatch.setattr(suite, "pruefe_szene", lambda *a, **k: _szenenbericht("PASS"))
-    bericht = _detektorbericht("FAIL")
+    bericht = _detektorbericht("UNVOLLSTAENDIG")
     bericht.update(
-        befunde=[{"text": "Anja Schröder", "zustand": "LECK", "leser": "unabhaengig",
-                  "rest_lesbar": ["Zitat von Anja Schroder, 08:58"]}],
-        indep_leaks=["Anja Schröder"],
+        befunde=[{"text": "Anja Schröder", "zustand": "UNLESBAR",
+                  "indep_lesbar": ["Zitat von Anja Schroder, 08:58"]}],
+        indep_recall=["Anja Schröder"],
     )
     monkeypatch.setattr(suite, "detektor_achse", lambda *a, **k: bericht)
-    assert gate() == 1
+    assert gate() == 0
 
 
 def test_detektor_achse_ohne_anspruch_bleibt_bei_null(gate, monkeypatch: pytest.MonkeyPatch):

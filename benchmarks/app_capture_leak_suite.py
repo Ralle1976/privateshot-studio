@@ -359,18 +359,20 @@ def main() -> int:
         elif befund["status"] != "PASS":
             unvollstaendig += 1
         print(f"  [{befund['status']}] {name}: entfernt={entfernt} leck={len(lecks)} "
-              f"(davon unabhaengig gelesen: {len(befund.get('indep_leaks', []))}) "
               f"zweifel={len(zweifel)} unlesbar={len(unlesbar)} "
               f"regionen={befund['regionen']} fehlalarme={len(befund['fehlalarme'])}")
         for b in befund["befunde"]:
             if b["zustand"] != ENTFERNT:
-                lesbar = (f"  Lesbar-Rest ({'unabhaengiger Leser' if b.get('leser') else 'Frontend'}): "
+                lesbar = (f"  Lesbar-Rest (Frontend): "
                           f"{b['rest_lesbar']}") if b.get("rest_lesbar") else ""
                 print(f"      {b['zustand']:<9} {b['text']!r}"
                       + (f"  Rest: {b['rest']}" if b.get("rest") else "")
                       + (f"  Anker: {b['anker']}" if b.get("anker") else "")
                       + (f"  Lese: {b['gelesen']}" if b.get("gelesen") else "")
                       + lesbar)
+        if befund.get("indep_recall"):
+            print("      (unabhaengig lesbar, vom Detektor nie beansprucht - Recall-Beleg, "
+                  f"kein Burn-Versagen): {befund['indep_recall']}")
         for treffer in befund["fehlalarme"]:
             print(f"      FEHLALARM {treffer!r}")
         for treffer in befund["unzugeordnet"]:

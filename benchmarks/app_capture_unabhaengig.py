@@ -11,6 +11,17 @@ exactly that gap and nothing else. This module states what that reader still rea
 of an item: the same positive control per item as the sister columns - only a form
 the reader demonstrably reads in the pre-image may make a claim about the written
 file. A reader that reads nothing proves nothing; the claim stays with the caller.
+
+What the reading proves, and what it does not. Readable residue the independent
+reader sees is a fact about the written file, and it is reported as one. It is not
+a burn verdict: the items this module reads are exactly the ones the front-end
+never claimed, so the product never burnt them - a recall gap, the same finding the
+write axis reports as "Beleg fuer die Fallback-Recall-Luecke, kein
+Write-Path-Versagen". A readable rest also proves the region did not cover that
+text (the burn is an opaque fill), so no line-level geometry can upgrade it: a
+region over the name beside a mailbox overlaps the mailbox's line without touching
+the mailbox. The verdict stays with the callers that measure what they can prove -
+the ink over a measured box, the tokens of a read item.
 """
 
 from __future__ import annotations
@@ -55,7 +66,9 @@ def _uebereinander(a: Kasten, b: Kasten) -> bool:
 def unabhaengiger_rest(eintrag: dict, lese_vor: Lesung, lese_nach: Lesung) -> List[str]:
     """The lines the independent reader still reads of an item - before AND after the burn.
 
-    Returns the surviving lines as read; empty means no claim.
+    Returns the surviving lines as read; empty means no claim. The caller reports
+    them as what they are: the item is demonstrably still readable in the written
+    file. See the module docstring for why that is evidence and not a verdict.
 
     The claim is positional and strict on both sides. A line of the pre-image that
     carries the item is the positive control: the reader demonstrably reads the

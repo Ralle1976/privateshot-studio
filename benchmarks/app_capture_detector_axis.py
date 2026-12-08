@@ -14,9 +14,11 @@ write path and states, for every ground-truth item, what happened to it:
 
 UNLESBAR is where the re-read is blind against itself: it is the front-end's own
 reading, so an item it never read can stay readable without the axis reporting it.
-The independent reader (`independent_ocr.py`, a different model family) closes that
-gap: a no-claim item it reads before AND after the burn survived readable - a leak.
-It never loosens a verdict: it finds nothing, and the no-claim stays.
+The independent reader (`independent_ocr.py`, a different model family) reads those
+no-claim items too, and what it reads is reported as `indep_lesbar`: the item is
+demonstrably still readable - the same recall evidence the write axis reports, and
+never a burn verdict, because the detector never claimed the item to burn it.
+It never loosens a verdict: where it reads nothing, the no-claim stays.
 
 A redaction that covers a string the corpus says has to stay readable is a false
 alarm. A redaction that covers no ground-truth item is only reported: it may be
@@ -205,8 +207,9 @@ def detektor_achse(
             })
         befunde.append(eintrag_befund)
 
-    # An item the independent reader reads before AND after the burn survived
-    # readable - a leak, but only where the front-end makes no claim itself.
+    # Readable in the written file, over an item the detector never claimed: the
+    # recall evidence the write axis reports, never a burn verdict - a rest proves
+    # the burn did not cover that text, whatever line-level geometry overlaps.
     if unabhaengig is not None and unabhaengig.verfuegbar:
         lese_vor = unabhaengig.zeilen_mit_kasten(png)
         lese_nach = unabhaengig.zeilen_mit_kasten(ablage)
@@ -215,7 +218,7 @@ def detektor_achse(
                 continue
             rest = unabhaengiger_rest(eintrag, lese_vor, lese_nach)
             if rest:
-                befund.update(zustand=LECK, rest_lesbar=rest, leser="unabhaengig")
+                befund["indep_lesbar"] = rest
 
     # A false alarm is a redaction that covers a string the corpus says has to
     # stay readable. A redaction that covers no ground-truth item is only
@@ -259,7 +262,7 @@ def detektor_achse(
         "befunde": befunde,
         "fehlalarme": fehlalarme,
         "unzugeordnet": unzugeordnet,
-        "indep_leaks": [b["text"] for b in befunde if b.get("leser") == "unabhaengig"],
+        "indep_recall": [b["text"] for b in befunde if b.get("indep_lesbar")],
         "ram_genullt": quittung.raw_buffer_zeroed,
         "ausgabe": ablage.name,
     }

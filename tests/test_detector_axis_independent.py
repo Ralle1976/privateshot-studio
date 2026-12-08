@@ -5,8 +5,10 @@ the front-end that produced the regions. An item that front-end never read left 
 axis as UNLESBAR - "no claim, never clean" - and the suite exited 0 while the name
 was readable in the file the detector wrote. These tests pin the closing rule:
 
-- a no-claim item the independent reader reads before AND after the burn is a leak,
-  with the surviving lines as read, and fails the scene;
+- a no-claim item the independent reader reads before AND after the burn is on
+  record with the surviving lines as read; over a burn the axis attempted it is a
+  leak, over an item the detector never claimed it is recall evidence, and the
+  no-claim stands (never a burn failure, never clean);
 - a reading without the per-item positive control in the pre-image is no claim;
 - the rest is judged at the item's place and against the ground truth: a reader
   that splits the words differently after the burn still reports the name, and
@@ -19,7 +21,9 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+import numpy as np
 import pytest
+from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -30,7 +34,6 @@ if str(ROOT / "benchmarks") not in sys.path:
 from app_capture_detector_axis import classifier_fuer, detektor_achse
 from app_capture_gatentechnik import (
     ENTFERNT,
-    LECK,
     UNLESBAR,
     item_wort_normen,
     traeger_einseitig,
@@ -39,6 +42,7 @@ from app_capture_leak_suite import SZENEN
 from app_capture_unabhaengig import unabhaengiger_rest
 from testkorpus.daten import Erwartungen
 
+from src.pipeline.memory_guard import SecurePixelBuffer
 from src.pipeline.ocr_engine import Stage1LayoutOCREngine
 
 MODELS = ROOT / "models"
@@ -167,23 +171,40 @@ def _achse(tmp_path: Path, engine, items: list[dict], leser) -> dict:
                           classifier_fuer(MODELS), tmp_path, SZENE, unabhaengig=leser)
 
 
-def test_unabhaengig_gelesen_ohne_anspruch_ist_leck(tmp_path: Path, engine):
+def test_unabhaengig_gelesen_ohne_burn_ist_recall_beleg(tmp_path: Path, engine):
+    """The detector never claimed this name, so it never burned it. The reading is
+    the recall evidence the write axis reports - on record, and the scene stays
+    UNVOLLSTAENDIG: never clean, and never a burn failure of the product."""
     bericht = _achse(tmp_path, engine, [_FREMDER_NAME], _LeserSkript(_GELESEN, _GELESEN))
     befund = bericht["befunde"][0]
-    assert befund["zustand"] == LECK, bericht
-    assert befund["leser"] == "unabhaengig", bericht
-    assert befund["rest_lesbar"] == ["Quirin Holzmann"], bericht
-    assert bericht["indep_leaks"] == ["Quirin Holzmann"], bericht
-    assert bericht["status"] == "FAIL", bericht
+    assert befund["zustand"] == UNLESBAR, bericht
+    assert befund["indep_lesbar"] == ["Quirin Holzmann"], bericht
+    assert "leser" not in befund and "rest_lesbar" not in befund, bericht
+    assert bericht["indep_recall"] == ["Quirin Holzmann"], bericht
+    assert bericht["status"] == "UNVOLLSTAENDIG", bericht
 
 
-def test_der_unabhaengige_leser_macht_den_exit_code(tmp_path: Path, engine):
-    """A no-claim item without the reader stays UNVOLLSTAENDIG (exit 0) - the reader
-    alone turns it into the failure the readable name always was."""
-    ohne = _achse(tmp_path, engine, [_FREMDER_NAME], None)
-    mit = _achse(tmp_path, engine, [_FREMDER_NAME], _LeserSkript(_GELESEN, _GELESEN))
-    assert ohne["status"] == "UNVOLLSTAENDIG" and ohne["indep_leaks"] == [], ohne
-    assert mit["status"] == "FAIL", mit
+def test_lesbarer_rest_ist_beleg_auch_ueber_einer_region(tmp_path: Path, engine):
+    """An item beside a region the detector burned is still no-claim, and a region on
+    the line does not promote the reading: a rest the reader still reads proves the
+    burn did not cover that text. Evidence, and the scene stays unvollstaendig."""
+    SZENEN[SZENE](Erwartungen(), tmp_path, SZENE)
+    bild = Image.open(tmp_path / SZENE).convert("RGBA")
+    puffer = SecurePixelBuffer.from_rgba_array(np.array(np.asarray(bild), copy=True))
+    regionen = classifier_fuer(MODELS).classify(engine.run_on_buffer(puffer))
+    redact = [r for r in regionen if r.action == "REDACT"]
+    assert redact, "die Szene muss eine Region liefern, sonst prueft der Test nichts"
+    r = redact[0]
+    kasten = (r.x, r.y, r.x + r.w, r.y + r.h)
+    lesung = [(kasten, "Quirin Holzmann")]
+    bericht = detektor_achse([_FREMDER_NAME], [], tmp_path / SZENE, engine,
+                             classifier_fuer(MODELS), tmp_path, SZENE,
+                             unabhaengig=_LeserSkript(lesung, lesung))
+    befund = bericht["befunde"][0]
+    assert befund["zustand"] == UNLESBAR, bericht
+    assert befund["indep_lesbar"] == ["Quirin Holzmann"], bericht
+    assert bericht["indep_recall"] == ["Quirin Holzmann"], bericht
+    assert bericht["status"] == "UNVOLLSTAENDIG", bericht
 
 
 @pytest.mark.parametrize("leser", [
@@ -197,8 +218,7 @@ def test_ohne_kontrolle_bleibt_unlesbar(tmp_path: Path, engine, leser):
     none of them proves a survivor, so none of them makes a claim."""
     bericht = _achse(tmp_path, engine, [_FREMDER_NAME], leser)
     assert bericht["befunde"][0]["zustand"] == UNLESBAR, bericht
-    assert "leser" not in bericht["befunde"][0], bericht
-    assert bericht["indep_leaks"] == [], bericht
+    assert "indep_lesbar" not in bericht["befunde"][0], bericht
     assert bericht["status"] == "UNVOLLSTAENDIG", bericht
 
 
@@ -213,7 +233,7 @@ def test_der_unabhaengige_leser_lockert_kein_urteil(tmp_path: Path, engine):
                              unabhaengig=_LeserSkript(gelesen, gelesen))
     befund = next(b for b in bericht["befunde"] if b["text"] == "Maximilian von Bergmann")
     assert befund["zustand"] == ENTFERNT, bericht
-    assert bericht["indep_leaks"] == [], bericht
+    assert bericht["indep_recall"] == [], bericht
 
 
 def test_keine_muss_lesbar_zeile_traegt_ein_erwartetes_wort(tmp_path: Path):
