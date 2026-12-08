@@ -67,6 +67,8 @@ def test_every_suite_refuses_a_missing_binary_with_the_measurement_code(tmp_path
         meldung = capsys.readouterr().out
         assert "[MESSFEHLER]" in meldung, (suite, meldung)
         assert binary.name in meldung, (suite, meldung)
+        # The refusal names the remedy, not the machine - these logs get pasted.
+        assert str(wurzel) not in meldung, (suite, meldung)
 
 
 def test_a_stale_binary_is_refused_before_anything_is_spawned(tmp_path, capsys):
@@ -175,6 +177,21 @@ def test_the_child_runs_in_the_binaries_directory_however_the_path_was_spelled(t
     bsp.starte(Path("build/PrivateShot.exe"), root=wurzel)
 
     assert (wurzel / "build" / "cwd.txt").read_text(encoding="utf-8").strip() == str((wurzel / "build").resolve())
+
+
+@POSIX
+def test_a_spawn_that_cannot_happen_is_a_measurement_error(tmp_path, capsys):
+    """A foreign path that is simply not there dies on the spawn: that death used to
+    be an uncaught FileNotFoundError - a traceback on the finding's code."""
+    wurzel = _gebaut(tmp_path)
+    fremd = tmp_path / "anderswo" / "fremd.exe"
+
+    with pytest.raises(SystemExit) as abbruch:
+        bsp.starte(fremd, "--dev-diag", bei_fehler="--dev-diag", root=wurzel)
+
+    assert abbruch.value.code == 2
+    meldung = capsys.readouterr().out
+    assert "[MESSFEHLER] fremd.exe" in meldung and "nicht stattfand" in meldung
 
 
 def test_no_suite_starts_a_binary_on_its_own_any_more():

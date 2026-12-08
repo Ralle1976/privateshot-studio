@@ -92,6 +92,12 @@ def starte(exe: Path, *argumente: object, env: Mapping[str, str] | None = None, 
     except subprocess.TimeoutExpired:
         ende_mit_messfehler(f"[MESSFEHLER] {pfad.name} lief nicht zu Ende (Zeitgrenze {timeout} s) - "
                             "ein abgebrochener Lauf hat nichts gemessen.")
+    except OSError as fehler:
+        # The judgment passes a foreign path (the caller's choice); if that word
+        # was wrong - vanished binary, wrong spelling - the spawn dies, and that
+        # death used to be a traceback on the finding's code.
+        ende_mit_messfehler(f"[MESSFEHLER] {pfad.name} liess sich nicht starten ({fehler}) - "
+                            "ein Lauf, der nicht stattfand, hat nichts gemessen.")
     if bei_fehler and proc.returncode != 0:
         rest = (proc.stderr or proc.stdout or "").strip()[-600:]
         ende_mit_messfehler(f"[MESSFEHLER] {bei_fehler} (exit {proc.returncode}): {rest}")

@@ -222,3 +222,41 @@ fehlgeschlagenes Gate, nie als GO.
 `fleet/job-mxezpklb-d66e96`, aufgesetzt auf `5b9ad07` (= `main`). Die Welle
 liegt in einem Commit (Helfer, elf Suites, Korpus-Helfer, zwei Gates, Tests,
 Doku); jeder Baum fuer sich getestet, nichts gemergt, nichts getaggt.
+
+## 10. QA-Etappe (Fleet-Etappe `job-mxf0gk3v-f298b8`, Folge-Commit auf diesem Branch)
+
+Die QA-Etappe der Welle hat den Implementierungsstand **gefahren, nicht nur gelesen**, und
+drei Befunde des Cross-Family-Gegen-Audits direkt geschlossen:
+
+- **Gesamt-Verifikation auf diesem Knoten:** volle Suite **748 gruen, 57 uebersprungen**
+  (747 des Implementierungsstands + 1 neuer Spawn-Test), `ruff` und `mypy` sauber
+  (39 Dateien), Hygiene-Gate **PASS, 0 Funde**. E2E-Smokes: alle 13 `main()`s
+  (elf Suiten, `leak_check_suite`, `app_capture_native_benchmark`) enden auf dem echten
+  Baum ohne Binaries auf **Exit 2** mit `[MESSFEHLER]` — jede Absage pfadfrei. Die
+  Blindstellen-Suite lehnt eine unbekannte Szene **vor** dem Modell-Laden mit
+  `[MESSFEHLER]` + 2 ab (vorher: erst nach dem Laden, ohne Praefix).
+- **Cross-Family-Gegen-Audit (Modell B ≠ Builder):** subq-savant-1.4 (reasoning low)
+  ueber Spawn-Helfer, `binary_freshness`, die drei Gates, `test_binary_spawn`,
+  `test_gate_exit_codes` und `conftest`: Spawnpfad-Ordnung und Exit-Codes **PASS**;
+  drei Befunde bestaetigt und geschlossen:
+  1. Die drei Gates druckten in ihrer Missing-Binary-Absage den absoluten lokalen Pfad
+     (`…/build/PrivateShot.exe not found`) — gegen die Regel der Welle (`fehlt_meldung`
+     nennt Namen + Rebuild-Befehl ohne lokalen Pfad). Jetzt: `fehlt_meldung(exe, ROOT)`
+     mit dem Echo des vom Aufrufer gesetzten Pfads als Fallback fuer fremde Pfade.
+  2. Der elf-Suiten-Verdrahtungstest pinnte die Pfadfreiheit nicht — jetzt je Suite
+     `str(wurzel) not in meldung`.
+  3. `starte` liess einen fehlenden **fremden** Pfad (das Urteil enthaelt Fremde bewusst)
+     als uncaught `FileNotFoundError`-Traceback auf Exit 1 — dem Code eines Befunds —
+     enden. Jetzt: `OSError` → `[MESSFEHLER]` + Exit 2, gepinnt mit POSIX-Test.
+  Dazu der kleinere Befund: unbekannte Szenen der Blindstellen-Suite wurden erst nach
+  dem Modell-Laden und ohne `[MESSFEHLER]`-Praefix abgelehnt — jetzt vor dem Laden,
+  mit Praefix, Form wie im nativen Benchmark.
+- **Visual-Proof & Kaeufer-Veto:** die vier Showcase-PNGs (`docs/screenshots/`) und die
+  Launch-Visuals (`docs/launch/`) in eigener Anschauung geprueft: durchgehend fiktive
+  Daten (NovaERP/Nordwind/MusterKasse), Redactions eingebrannt, keine AI-Artefakte.
+  Sichtbar bleibt der **Icon-Glyphen-Drift** der linken Toolbar (Fallback-Buchstaben
+  neben den Icons) — der bekannte, offene Release-Maschinen-Punkt (Abschnitt 8).
+- **Bewusst offen:** die elf Suiten-Inhalte brauchen weiter den Windows-Knoten; die zwei
+  Eigenbau-Suites bleiben ungeurteilt; Showcase-PNGs/Pipette-Cursor/`v3.1.0` bleiben an
+  die Release-Maschine bzw. Owner-Go gebunden. Kein Blocker, kein Major-Befund der
+  Etappe.

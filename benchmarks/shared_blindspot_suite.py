@@ -67,7 +67,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from app_capture_gatentechnik import norm
 from app_capture_leak_suite import KONTROLLE, SZENEN, stelle_utf8_konsole
 from app_capture_schreib_achse import lesen
-from binary_freshness import messfehler
+from binary_freshness import fehlt_meldung, messfehler
 from blindspot_lesung import blindstellen_befund, item_match, unlesbar_fuer_alle
 from blindstelle_besitz import (
     besitz_zusammenfassung,
@@ -191,13 +191,23 @@ def messe() -> int:
     funktionen = {**SZENEN, KONTROLLE: KONTROLLE_FUNKTION}
     if args.exe and not args.exe.is_file():
         # Requested and not there: the native reading did not happen, and a report
-        # over the fallback alone would not say so on its own.
-        print(f"[MESSFEHLER] {args.exe} nicht gefunden - die native Lesung wurde verlangt und hat "
-              "nicht stattgefunden. Erst `python build_native.py`, dann wiederholen.")
+        # over the fallback alone would not say so on its own. The tree rule
+        # refuses path-free; a foreign path stays the caller's words.
+        print(fehlt_meldung(args.exe, ROOT) or
+              f"[MESSFEHLER] {args.exe.name} fehlt unter dem angegebenen Pfad - die native Lesung wurde "
+              "verlangt und hat nicht stattgefunden. Erst `python build_native.py`, dann wiederholen.")
         return 2
     exe = args.exe
     if exe and (zeile := messfehler(exe, ROOT)):
         print(zeile)
+        return 2
+    # Unknown scenes are refused before anything loads - the native benchmark
+    # rejects them at the argv, and a run that measures nothing says so before
+    # it spends its weights.
+    unbekannt = [name for name in args.szenen if name not in funktionen]
+    if unbekannt:
+        print(f"[MESSFEHLER] unbekannte Szene: {', '.join(unbekannt)} "
+              f"(verfuegbar: {', '.join(sorted(funktionen))})")
         return 2
 
     # The gate's fixed start: single-threaded inference has no parallel reduction
@@ -219,9 +229,6 @@ def messe() -> int:
 
     berichte = []
     for name in args.szenen:
-        if name not in funktionen:
-            print(f"unbekannte Szene: {name} (verfuegbar: {', '.join(sorted(funktionen))})")
-            return 2
         bericht = szene_blindstelle(name, funktionen[name], args.ausgabe, engine, mbert, exe,
                                     unabhaengig, args.models_dir)
         berichte.append(bericht)

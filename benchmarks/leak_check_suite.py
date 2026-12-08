@@ -47,7 +47,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import binary_spawn as bsp
 import numpy as np
-from binary_freshness import messfehler
+from binary_freshness import fehlt_meldung, messfehler
 from independent_ocr import IndependentOcr, require_indep_ocr
 from mbert_pass import MbertPass
 from PIL import Image
@@ -240,8 +240,9 @@ def main() -> int:
 
     exe = Path(sys.argv[sys.argv.index("--exe") + 1]) if "--exe" in sys.argv else DEFAULT_EXE
     if not exe.is_file():
-        # Exit 1 is a leak or a false alarm. Without a binary no scene ran.
-        print(f"[MESSFEHLER] {exe} not found - build it with `python build_native.py` first.")
+        # Exit 1 is a leak or a false alarm. Without a binary no scene ran. The
+        # tree rule refuses path-free; a foreign path stays the caller's words.
+        print(fehlt_meldung(exe, ROOT) or f"[MESSFEHLER] {exe.name} fehlt unter dem angegebenen Pfad.")
         return 2
     if zeile := messfehler(exe, ROOT):
         print(zeile)

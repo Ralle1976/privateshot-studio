@@ -53,7 +53,7 @@ from app_capture_gatentechnik import (
     norm,
     teil_tragende,
 )
-from binary_freshness import messfehler
+from binary_freshness import fehlt_meldung, messfehler
 from PIL import Image
 from testkorpus import apps_leak
 from testkorpus.daten import Erwartungen
@@ -169,8 +169,9 @@ def main() -> int:
     args = parser.parse_args()
 
     if not args.exe.is_file():
-        # Exit 1 is a scene that failed. Without a binary no scene ran.
-        print(f"[MESSFEHLER] {args.exe} not found - build it with `python build_native.py` first.")
+        # Exit 1 is a scene that failed. Without a binary no scene ran. The
+        # tree rule refuses path-free; a foreign path stays the caller's words.
+        print(fehlt_meldung(args.exe, ROOT) or f"[MESSFEHLER] {args.exe.name} fehlt unter dem angegebenen Pfad.")
         return 2
     if zeile := messfehler(args.exe, ROOT):
         print(zeile)

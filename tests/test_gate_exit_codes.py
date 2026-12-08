@@ -65,13 +65,18 @@ def test_a_missing_binary_is_a_measurement_error(tmp_path, monkeypatch, capsys):
     """Exit 1 is a verdict. Without a binary nothing was measured.
 
     The "not found" exit of the native benchmark and the leak gate used to be 1 -
-    the code of a leak.
+    the code of a leak. The refusal names the binary and the remedy, not the
+    machine: the absolute build path used to ride along in the [MESSFEHLER] line,
+    and a refused gate's output is exactly the kind of log that gets pasted
+    somewhere public.
     """
     wurzel = _gebaut(tmp_path)
     (wurzel / frische.APP_EXE).unlink()
     codes = _gate_laeufe(wurzel / frische.APP_EXE, wurzel, monkeypatch)
+    out = capsys.readouterr().out
     assert set(codes.values()) == {2}, codes
-    assert capsys.readouterr().out.count("[MESSFEHLER]") == 4
+    assert out.count("[MESSFEHLER]") == 4
+    assert str(wurzel) not in out
 
 
 def test_an_unknown_scene_is_no_verdict(tmp_path, monkeypatch, capsys):
