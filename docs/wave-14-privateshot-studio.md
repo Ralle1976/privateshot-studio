@@ -22,6 +22,17 @@ Kein Merge, kein Tag, kein Publish.
 | **Security/Zero-Leak** | Neue Angriffsflaeche? | Keine. Kein Netzwerk, kein neuer Dienst; die Symbol-Familie ist eine Systemschrift. Keine Secrets, keine absoluten Pfade in Meldungen (die neue Test- und Build-Diagnostik bleibt relativ). |
 | **QA** | Wie wird das bewiesen? | Gemessen, nicht gelesen: cmap-Messung der Schriftluecke, gerenderte PNGs vorher/nachher, 30-Szenen-Suite und Deep-Suite durch den gemeinsamen Builder gefahren, CI-Fehler auf einem vollstaendigen Klon mit dem CI-Interpreter reproduziert. |
 
+**Dokumenten-Befund:** `docs/SPEC_WALL.md` und `docs/ACCEPTANCE_TESTS.md`
+existieren in diesem Repo nicht. Der Rahmenplan ist `ARCHITECTURE_NOTE.md`
+(um den UI-Glyphen-Vertrag als Abschnitt 6 erweitert); die Abnahmekriterien
+liegen als ausfuehrbare Tests vor (`tests/test_ui_glyph_contract.py`,
+`tests/test_bench_suites_shared_builder.py`, `tests/test_binary_freshness.py`).
+Eine zweite Spec-Datei daneben waere eine zweite Wahrheit — bewusst nicht
+angelegt. **Issues:** #1 (opt-in IP-Layer) und #5 (Korpus + sekundaere
+OCR-Verifikation) sind laut ROADMAP ausgeliefert und im Repo gemessen; #4
+(winget-Manifest) wartet auf den CLA-Klick zu PR #500041. Schliessen ist eine
+Owner-Aktion (GitHub-Schreibzugriff), nicht Teil dieser Welle.
+
 **EGM-Zoom-Out nach der Umsetzung:** die Codebasis hat jetzt **einen** nativen
 Bench-Builder (`benchmarks/build_bench.py`) und **einen** Spawn-Helfer
 (`benchmarks/binary_spawn.py`); `grep` ueber `benchmarks/` findet `cl.exe` nur
