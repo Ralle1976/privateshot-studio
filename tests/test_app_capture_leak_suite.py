@@ -165,7 +165,8 @@ def test_write_axis_stamps_the_corpus_item_type():
     assert stempel[norm(fragment.text)] == "CORPUS_EXPECTED", "unstamped token keeps the default"
 
 
-def _s18_write_axis(fragment_text: str, tmp_path: Path, engine, monkeypatch: pytest.MonkeyPatch) -> dict:
+def _s18_write_axis(fragment_text: str, tmp_path: Path, engine, monkeypatch: pytest.MonkeyPatch,
+                    indep=None) -> dict:
     """Run the real S18 gate with a hand-written source read: the damaged fragment
     and the mailbox of the same row, nothing else. The second read (written file)
     comes back empty, so leaks can only come from unclaimed surviving ink."""
@@ -184,7 +185,7 @@ def _s18_write_axis(fragment_text: str, tmp_path: Path, engine, monkeypatch: pyt
 
     monkeypatch.setattr(sys.modules["app_capture_leak_suite"], "lesen", _lesen)
     return pruefe_szene("S18_Cloud_Freigabe_Dialog.png", SZENEN["S18_Cloud_Freigabe_Dialog.png"],
-                        MODELS, tmp_path, engine, mbert=_PassZweiLeer())
+                        MODELS, tmp_path, engine, mbert=_PassZweiLeer(), unabhaengig=indep)
 
 
 def test_write_axis_claims_the_fragment_beside_a_claimed_mailbox(engine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
@@ -308,3 +309,67 @@ def test_detector_axis_makes_no_leak_claim_without_a_readable_survivor(engine, t
     schluessel = next(b for b in bericht["befunde"] if b["text"] == SCHLUESSEL[1])
     assert schluessel["zustand"] == UNLESBAR, bericht
     assert bericht["status"] == "UNVOLLSTAENDIG", bericht
+
+
+# --------------------------------------------------------------------------- independent reader
+
+class _IndepFake:
+    """Duck-typed IndependentOcr stand-in: words() gets the pre-image first, then the written file."""
+
+    verfuegbar = True
+
+    def __init__(self, vor, nach):
+        self._vor = vor
+        self._nach = nach
+        self._aufrufe = 0
+
+    def words(self, _png):
+        self._aufrufe += 1
+        return self._vor if self._aufrufe == 1 else self._nach
+
+
+def test_indep_unavailable_keeps_report_shape(engine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Without the independent reader the report carries the three indep keys in
+    their unavailable form and the verdict comes from the existing axes alone."""
+    bericht = _s18_write_axis("Toma=", tmp_path, engine, monkeypatch)
+    assert bericht["indep_verfuegbar"] is False
+    assert bericht["indep_leaks"] == []
+    assert bericht["indep_funde"] == []
+    assert bericht["status"] == "PARTIAL", bericht
+    assert bericht["pixel_gate_fehler"] == []
+
+
+def test_indep_reads_a_burned_form_post_burn_fails_the_scene(engine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """The independent reader reads, from the file the app wrote, a form that was
+    readable before the burn: `nach ∩ gelesen` is a leak by definition - burned
+    pixels are destroyed, whatever front-end reads them afterwards."""
+    email = "tomasz.wisniewski@beispielhandel.example"
+    fake = _IndepFake(vor=[email], nach=[email])
+    bericht = _s18_write_axis("Toma=", tmp_path, engine, monkeypatch, indep=fake)
+    assert bericht["indep_verfuegbar"] is True
+    assert bericht["indep_leaks"] == [norm(email)]
+    assert bericht["status"] == "FAIL", bericht
+
+
+def test_indep_funde_sind_belege_keine_verdicte(engine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """An item the independent reader sees only post-burn was never readable pre-
+    burn by it: that is evidence for the detector's recall gap, not a verdict
+    against the write path - the scene must not FAIL for it."""
+    email = "tomasz.wisniewski@beispielhandel.example"
+    fake = _IndepFake(vor=[email], nach=["Wisniewski"])
+    bericht = _s18_write_axis("Toma=", tmp_path, engine, monkeypatch, indep=fake)
+    assert bericht["indep_leaks"] == []
+    assert bericht["indep_funde"] == [norm("Wisniewski")]
+    assert bericht["status"] == "PARTIAL", bericht
+
+
+def test_indep_lesung_ohne_positive_kontrolle_bleibt_void(engine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Nothing expected readable pre-burn by the independent reader: its verdict is
+    void - no leak claim, and no evidence claim either, from an unproven reading."""
+    email = "tomasz.wisniewski@beispielhandel.example"
+    fake = _IndepFake(vor=["fremde_zeichenkette"], nach=[email])
+    bericht = _s18_write_axis("Toma=", tmp_path, engine, monkeypatch, indep=fake)
+    assert bericht["indep_verfuegbar"] is True
+    assert bericht["indep_leaks"] == []
+    assert bericht["indep_funde"] == []
+    assert bericht["status"] == "PARTIAL", bericht

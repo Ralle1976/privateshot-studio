@@ -52,7 +52,7 @@ jobs:
         run: python scripts/check_public_hygiene.py
 
       - name: Install build & test dependencies
-        run: python -m pip install numpy onnxruntime pillow psutil pefile pytest tokenizers ruff mypy
+        run: python -m pip install numpy onnxruntime pillow psutil pefile pytest rapidocr-onnxruntime==1.4.4 tokenizers ruff mypy
 
       - name: Fetch and SHA-256-verify pinned DistilBERT NER ONNX model (AFL-3.0)
         run: python scripts/fetch_models.py
@@ -69,7 +69,11 @@ jobs:
       - name: ClearType engine gate (shipped engine over the GDI corpus renders)
         run: python benchmarks/app_capture_native_benchmark.py --json build/native_cleartype/bericht.json
 
-      - name: App-capture corpus leak gate (write path and detector axis)
+      - name: App-capture corpus leak gate (write path, detector axis, independent reader)
+        env:
+          # An install/import failure of the independent front-end must fail the
+          # gate (exit 2), never silently drop the Indep-OCR column.
+          PRIVATESHOT_REQUIRE_INDEP_OCR: "1"
         run: python benchmarks/app_capture_leak_suite.py
 
       - name: Upload corpus gate evidence (only on failure)

@@ -6,6 +6,7 @@ pillow
 psutil
 pefile
 pytest
+rapidocr-onnxruntime==1.4.4  # gate-side independent reader (Apache-2.0), never a runtime dependency
 tokenizers
 torch            # only needed by src/models/export_models.py (model export), not by the runtime pipeline
 ruff

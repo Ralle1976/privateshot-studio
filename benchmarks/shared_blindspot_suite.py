@@ -23,6 +23,12 @@ that gap on the app-capture corpus (S16..S21 plus control C6):
                         measurable and the suite says so instead of printing the
                         fallback's own blind spot under this name.
     NUR-NATIV-UNLESBAR  item the native reading misses but the fallback reading covers.
+    INDEP-UNLESBAR      item the independent front-end (RapidOCR) cannot account for -
+                        the reading-side independence this wave adds to the report.
+    PY+INDEP-UNLESBAR   item neither the fallback nor the independent reader accounts
+                        for: no available reader sees it, so no OCR gate column can
+                        flag it as a survivor. Distinct from GETEILT-UNLESBAR
+                        (fallback ∩ native).
 - Pass II: the multilingual NER (`mbert_pass.py`) classifies the words the fallback
   reading produced, per line, against the items it could account for. A person tag
   that fuzzy-matches a covered item is classification evidence (the second model
@@ -48,6 +54,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app_capture_gatentechnik import MIN_WORT, norm
 from app_capture_leak_suite import KONTROLLE, SZENEN, lesen, stelle_utf8_konsole
+from independent_ocr import IndependentOcr, require_indep_ocr
 from mbert_pass import MbertPass
 from testkorpus import apps_leak
 from testkorpus.daten import Erwartungen
@@ -140,7 +147,7 @@ def blindstellen_befund(exe: Path | None, py_total: int, geteilt_total: int, erw
 
 
 def szene_blindstelle(name: str, funktion, arbeits: Path, engine, mbert: MbertPass,
-                      exe: Path | None) -> dict:
+                      exe: Path | None, unabhaengig: IndependentOcr | None = None) -> dict:
     """Render one stem, read it with both readers, quantify the gap, run Pass II."""
     erw = Erwartungen()
     funktion(erw, arbeits, name)
@@ -170,6 +177,16 @@ def szene_blindstelle(name: str, funktion, arbeits: Path, engine, mbert: MbertPa
         geteilt_unlesbar = geteilte_blindstelle(py_unlesbar, native_unlesbar)
         nur_native_unlesbar = [t for t in native_unlesbar if t not in set(py_unlesbar)]
 
+    # Independent-reader column: items the RapidOCR front-end cannot account for,
+    # plus the fallback/indep intersection - distinct from geteilt_unlesbar
+    # (fallback/native), so no column name claims a measurement it never made.
+    indep_unlesbar: list[str] | None = None
+    beide_unlesbar: list[str] = []
+    if unabhaengig is not None and unabhaengig.verfuegbar:
+        texte_indep = unabhaengig.words(png)
+        indep_unlesbar = [str(e["text"]) for e in items if not item_match(e, texte_indep)[1]]
+        beide_unlesbar = [t for t in py_unlesbar if t in set(indep_unlesbar)]
+
     zeilen: dict[int, list[str]] = {}
     for t in tokens_py:
         zeilen.setdefault(t.line_id, []).append(t.text)
@@ -185,6 +202,8 @@ def szene_blindstelle(name: str, funktion, arbeits: Path, engine, mbert: MbertPa
         "native_unlesbar": native_unlesbar,
         "geteilt_unlesbar": geteilt_unlesbar,
         "nur_native_unlesbar": nur_native_unlesbar,
+        "indep_unlesbar": indep_unlesbar,
+        "beide_unlesbar": beide_unlesbar,
         "pass2": pass2,
     }
 
@@ -201,6 +220,14 @@ def main() -> int:
 
     engine = Stage1LayoutOCREngine(args.models_dir, intra_op_threads=8)
     mbert = MbertPass(args.models_dir)
+    unabhaengig = IndependentOcr()
+    if not unabhaengig.verfuegbar and require_indep_ocr():
+        raise SystemExit(
+            "[FAIL] PRIVATESHOT_REQUIRE_INDEP_OCR=1 but rapidocr-onnxruntime is not installed - "
+            "refusing to run without the independent front-end."
+        )
+    if not unabhaengig.verfuegbar:
+        print("[NOTE] independent front-end (RapidOCR) unavailable - indep columns degrade to '-'.")
     args.ausgabe.mkdir(parents=True, exist_ok=True)
     funktionen = {**SZENEN, KONTROLLE: KONTROLLE_FUNKTION}
     exe = args.exe if args.exe and Path(args.exe).is_file() else None
@@ -212,7 +239,7 @@ def main() -> int:
         if name not in funktionen:
             print(f"unbekannte Szene: {name} (verfuegbar: {', '.join(sorted(funktionen))})")
             return 2
-        bericht = szene_blindstelle(name, funktionen[name], args.ausgabe, engine, mbert, exe)
+        bericht = szene_blindstelle(name, funktionen[name], args.ausgabe, engine, mbert, exe, unabhaengig)
         berichte.append(bericht)
         py_liest = bericht["erwartet"] - len(bericht["py_unlesbar"])
         nativ_liest = "-" if bericht["native_unlesbar"] is None else bericht["erwartet"] - len(bericht["native_unlesbar"])
@@ -226,6 +253,10 @@ def main() -> int:
             print(f"   nativ-unlesbar: {bericht['native_unlesbar']}")
         if bericht["nur_native_unlesbar"]:
             print(f"   nur-nativ-unlesbar (Fallback-Lesung liest besser): {bericht['nur_native_unlesbar']}")
+        if bericht["indep_unlesbar"] is not None:
+            print(f"   indep-unlesbar (RapidOCR): {bericht['indep_unlesbar']}")
+        if bericht["beide_unlesbar"]:
+            print(f"   py+indep-unlesbar (kein verfuegbarer Leser sieht sie mehr): {bericht['beide_unlesbar']}")
         pass2 = bericht["pass2"]
         if not pass2["verfuegbar"]:
             print("   Pass II nicht gelaufen (Gewichte fehlen)")
@@ -239,6 +270,15 @@ def main() -> int:
     erwartet_total = sum(b["erwartet"] for b in berichte)
     print()
     print(blindstellen_befund(exe, py_total, geteilt_total, erwartet_total))
+    if unabhaengig.verfuegbar:
+        indep_total = sum(len(b["indep_unlesbar"]) for b in berichte)
+        beide_total = sum(
+            len(b["beide_unlesbar"]) if b["indep_unlesbar"] is not None else 0 for b in berichte
+        )
+        print(
+            f"[Indep] unabhaengige Lesung (RapidOCR): {indep_total} von {erwartet_total} Items unlesbar; "
+            f"{beide_total} davon auch fuer die Fallback-Lesung unlesbar - keine verfuegbare Lesung sieht sie."
+        )
     return 0
 
 

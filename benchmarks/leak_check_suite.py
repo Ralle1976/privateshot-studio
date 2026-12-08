@@ -45,6 +45,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import numpy as np
+from independent_ocr import IndependentOcr, require_indep_ocr
 from mbert_pass import MbertPass
 from PIL import Image
 from presentation_30_torture_suite import TortureScene, build_all_30_scenes
@@ -110,7 +111,8 @@ def _hits(boxes: list[dict], x0: int, y0: int, x1: int, y1: int) -> bool:
     )
 
 
-def _check_scene(scene: TortureScene, ocr: SecondOcr, exe: Path, mbert: MbertPass) -> dict:
+def _check_scene(scene: TortureScene, ocr: SecondOcr, exe: Path, mbert: MbertPass,
+                 ocr_indep: IndependentOcr | None = None) -> dict:
     raw_png = OUT / f"{scene.code}_raw.png"
     redacted_png = OUT / f"{scene.code}_app_redacted.png"
     json_out = OUT / f"{scene.code}_dev_diag.json"
@@ -142,11 +144,31 @@ def _check_scene(scene: TortureScene, ocr: SecondOcr, exe: Path, mbert: MbertPas
         if surviving:
             burned_leaks.append((label, surviving))
 
+    # Names behind REVIEW boxes are not burned by design (the app asks the user
+    # to decide) and are excluded from the gate - the documented contract. The
+    # OCR re-read gate kept REVIEW names in its expected set, so a REVIEW name
+    # readable before AND after would have been called a leak for correct app
+    # behaviour.
     expected = {
-        normalize(w[4]) for w in scene.words if w[5] == "name" and len(normalize(w[4])) >= MIN_WORD_LEN
+        normalize(w[4])
+        for w in scene.words
+        if w[5] == "name" and len(normalize(w[4])) >= MIN_WORD_LEN
+        and not _hits(review_boxes, *(int(v) for v in w[:4]))
     }
     readable_before = ocr.readable_names(raw_png, expected)
-    ocr_leaks = ocr.survivors(redacted_png, readable_before)
+    readable_before_norm = {normalize(w) for w in readable_before}
+    ocr_leaks = ocr.survivors(redacted_png, readable_before_norm)
+
+    # The reading-independent column, same per-reader positive control as the
+    # sister column above: only names this front-end demonstrably reads in the
+    # pre-image can be survivors.
+    indep_leaks: list[str] = []
+    indep_control_ok = False
+    if ocr_indep is not None and ocr_indep.verfuegbar:
+        readable_before_indep = ocr_indep.readable_names(raw_png, expected)
+        readable_before_indep_norm = {normalize(w) for w in readable_before_indep}
+        indep_leaks = ocr_indep.survivors(redacted_png, readable_before_indep_norm)
+        indep_control_ok = bool(readable_before_indep)
 
     # Pass II over the same written file: the NER judges the re-read words per line,
     # against the names the first pass could actually read before the burn.
@@ -159,6 +181,8 @@ def _check_scene(scene: TortureScene, ocr: SecondOcr, exe: Path, mbert: MbertPas
         "burned_leaks": burned_leaks,
         "ocr_leaks": ocr_leaks,
         "ocr_control_ok": bool(readable_before),
+        "indep_leaks": indep_leaks,
+        "indep_control_ok": indep_control_ok,
         "undetected": undetected,
         "mbert": pass2,
     }
@@ -215,6 +239,14 @@ def main() -> int:
 
     ocr = SecondOcr(ROOT / "models", intra_op_threads=8)
     mbert = MbertPass(ROOT / "models")
+    unabhaengig = IndependentOcr()
+    if not unabhaengig.verfuegbar and require_indep_ocr():
+        raise SystemExit(
+            "[FAIL] PRIVATESHOT_REQUIRE_INDEP_OCR=1 but rapidocr-onnxruntime is not installed - "
+            "refusing to run the gate without the independent front-end."
+        )
+    if not unabhaengig.verfuegbar:
+        print("[NOTE] independent front-end (RapidOCR) unavailable - the Indep-OCR column degrades to '-'.")
     scenes = [_control_scene(), *build_all_30_scenes()]
 
     burned_leaks: list[tuple[str, str, int]] = []
@@ -223,13 +255,15 @@ def main() -> int:
     mbert_funde: list[tuple[str, str, float]] = []
     undetected: list[tuple[str, str]] = []
     control_failed: list[str] = []
+    indep_leaks: list[tuple[str, str]] = []
     scenes_with_control = 0
+    scenes_with_indep_control = 0
     pass2_ran = False
 
-    print(f"{'# Scene':<40} {'ink left':>9} {'2nd-OCR':>9} {'Pass-II':>8}")
-    print("-" * 71)
+    print(f"{'# Scene':<40} {'ink left':>9} {'2nd-OCR':>9} {'Pass-II':>8} {'Indep-OCR':>10}")
+    print("-" * 82)
     for scene in scenes:
-        outcome = _check_scene(scene, ocr, exe, mbert)
+        outcome = _check_scene(scene, ocr, exe, mbert, unabhaengig)
         for label, strokes in outcome["burned_leaks"]:
             burned_leaks.append((scene.code, label, strokes))
         for label in outcome["ocr_leaks"]:
@@ -245,15 +279,26 @@ def main() -> int:
             undetected.append((scene.code, label))
         if outcome["ocr_control_ok"]:
             scenes_with_control += 1
+        for wort in outcome["indep_leaks"]:
+            indep_leaks.append((scene.code, wort))
+        if outcome["indep_control_ok"]:
+            scenes_with_indep_control += 1
         if not _ink_control_ok(scene):
             control_failed.append(scene.code)
         ocr_cell = "void" if not outcome["ocr_control_ok"] else str(len(outcome["ocr_leaks"]))
         pass2_cell = "-" if not pass2["verfuegbar"] else str(len(pass2["leaks"]))
+        indep_cell = (
+            "-"
+            if not unabhaengig.verfuegbar
+            else ("void" if not outcome["indep_control_ok"] else str(len(outcome["indep_leaks"])))
+        )
         strokes_left = sum(s for _, s in outcome["burned_leaks"])
-        print(f"{scene.code:<40} {strokes_left:>9} {ocr_cell:>9} {pass2_cell:>8}")
+        print(f"{scene.code:<40} {strokes_left:>9} {ocr_cell:>9} {pass2_cell:>8} {indep_cell:>10}")
 
-    print("-" * 71)
+    print("-" * 82)
     print(f"scenes with a usable second-OCR control: {scenes_with_control}/{len(scenes)}")
+    if unabhaengig.verfuegbar:
+        print(f"scenes with a usable independent-reader control: {scenes_with_indep_control}/{len(scenes)}")
     if not pass2_ran:
         print("[NOTE] Pass II (NER) did not run - weights not fetched (`python scripts/fetch_models.py`).")
 
@@ -282,13 +327,28 @@ def main() -> int:
         print("\n[NOTE] Pass II person-like words with no readable-before match (evidence, not verdict):")
         for code, wort, prob in mbert_funde:
             print(f"   {code}: {wort!r} (per={prob})")
+    if indep_leaks:
+        print("\n[FAIL] the independent front-end (RapidOCR) still reads these names from the written file:")
+        for code, wort in indep_leaks:
+            print(f"   {code}: {wort!r}")
     if scenes_with_control < len(scenes):
         print(
             f"\n[NOTE] {len(scenes) - scenes_with_control} scene(s) had no name the second front-end could read "
             "in the pre-redaction image. Its verdict there is void, not clean - the pixel gate above still applies."
         )
+    if unabhaengig.verfuegbar and scenes_with_indep_control < len(scenes):
+        print(
+            f"\n[NOTE] {len(scenes) - scenes_with_indep_control} scene(s) had no name the independent front-end "
+            "could read in the pre-redaction image. Its verdict there is void, not clean."
+        )
 
-    ok = not burned_leaks and not ocr_leaks and not mbert_leaks and not control_failed
+    ok = (
+        not burned_leaks
+        and not ocr_leaks
+        and not mbert_leaks
+        and not control_failed
+        and not indep_leaks
+    )
     print("\n[PASS] every name the engine marked REDACT is destroyed in the file the app wrote" if ok else "\n[FAIL]")
     return 0 if ok else 1
 

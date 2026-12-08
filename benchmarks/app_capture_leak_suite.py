@@ -78,6 +78,7 @@ from app_capture_ink_gate import (
     ueberlebende_ink,
     verbrannte_indizes,
 )
+from independent_ocr import IndependentOcr, require_indep_ocr
 from mbert_pass import MbertPass
 from PIL import Image
 from testkorpus import apps_leak
@@ -124,13 +125,14 @@ def lesbare_worte(tokens: list[OCRToken], normen: set[str]) -> list[str]:
 
 
 def pruefe_szene(name: str, funktion, modelle: Path, arbeits: Path,
-                 engine: Stage1LayoutOCREngine, mbert: MbertPass) -> dict:
+                 engine: Stage1LayoutOCREngine, mbert: MbertPass,
+                 unabhaengig: IndependentOcr | None = None) -> dict:
     """Render, per-item positive control, burn through the companion write path, gate.
 
     Only expected items the front-end demonstrably reads before the burn enter the gate.
     Returns one report; status is PASS (all items covered), PARTIAL (proof only for the
-    read items, listed in "ungedeckt"), FAIL (survivors, non-black boxes or a Pass II
-    leak) or VOID (nothing readable at all).
+    read items, listed in "ungedeckt"), FAIL (survivors, non-black boxes, a Pass II
+    leak, or an independent-reading leak) or VOID (nothing readable at all).
     """
     erw = Erwartungen()
     png = arbeits / name
@@ -139,6 +141,7 @@ def pruefe_szene(name: str, funktion, modelle: Path, arbeits: Path,
     items = erw.dateien[name]
     tokens_vor = lesen(png, engine)
     gelesen_normen: set[str] = set()
+    erwartete_normen_alle: set[str] = set()
     typen: dict[str, str] = {}
     anker_items: list[dict] = []
     ungedeckt: list[str] = []
@@ -150,14 +153,16 @@ def pruefe_szene(name: str, funktion, modelle: Path, arbeits: Path,
                 anker_items.append(eintrag)
             else:
                 ungedeckt.append(str(eintrag["text"]))
+                erwartete_normen_alle.add(norm(str(eintrag["text"])))
             continue
         # Every word of the item is accounted for on its own. A name whose
         # surname the front-end did not read must not be certified as removed:
-        # the burn would cover the first name only, and the surname would stay
+        # the burn would cover the first name only, the surname would stay
         # readable in the written file - the gate would say PASS over it.
         wort_normen = [norm(wort) for wort in str(eintrag["text"]).split() if len(wort) >= MIN_WORT]
         if not wort_normen:
             wort_normen = [norm(str(eintrag["text"]))]
+        erwartete_normen_alle |= set(wort_normen)
         wort_set = set(wort_normen)
         # A token that is a MERGE of the item's words carries them all
         # ("8765 4321" was read as "87654321") - it has to be burned with them.
@@ -180,6 +185,8 @@ def pruefe_szene(name: str, funktion, modelle: Path, arbeits: Path,
     if not gelesen_normen and not anker_items:
         return {"szene": name, "status": "VOID", "erwartet": len(items),
                 "gelesen_vor": 0, "regionen": 0, "leaks": [], "ungedeckt": ungedeckt,
+                "indep_verfuegbar": bool(unabhaengig is not None and unabhaengig.verfuegbar),
+                "indep_leaks": [], "indep_funde": [],
                 "mbert_verfuegbar": mbert.verfuegbar, "mbert_leaks": [], "mbert_funde": []}
 
     vor = lesbare_worte(tokens_vor, gelesen_normen)
@@ -198,6 +205,25 @@ def pruefe_szene(name: str, funktion, modelle: Path, arbeits: Path,
     tokens_nach = lesen(ablage, engine)
     nach = lesbare_worte(tokens_nach, gelesen_normen)
     survivors = sorted({w for w in nach if norm(w) in {norm(v) for v in vor}})
+    # The reading-independent column: a front-end of a different model family
+    # (RapidOCR) re-reads the same images. Positive control at column level -
+    # only a reader that proves it can read this scene in the pre-image gets to
+    # make claims about the written file. Burned pixels are destroyed: if that
+    # reader still reads a complete burned form from the written file, the burn
+    # demonstrably failed, regardless of which front-end read the form first.
+    # Items the fallback never read were never burned (its recall gap, not a
+    # write failure), so their independent re-reading is evidence, not a verdict.
+    indep_verfuegbar = bool(unabhaengig is not None and unabhaengig.verfuegbar)
+    indep_lecks: list[str] = []
+    indep_funde: list[str] = []
+    if indep_verfuegbar:
+        indep_vor = {norm(w) for w in unabhaengig.words(png) if norm(w) in erwartete_normen_alle}
+        indep_nach = {norm(w) for w in unabhaengig.words(ablage)}
+        if indep_vor:
+            indep_lecks = sorted(indep_nach & gelesen_normen)
+            indep_funde = sorted(
+                indep_nach & (erwartete_normen_alle - gelesen_normen - set(indep_lecks))
+            )
     # Pass II: the NER judges the post-burn words per line, against the names the
     # first pass could actually read before the burn. A leak here is a person tag
     # that also fuzzy-matches a readable-before name; the rest is reported evidence.
@@ -220,11 +246,13 @@ def pruefe_szene(name: str, funktion, modelle: Path, arbeits: Path,
         kasten = {"x": x0, "y": y0, "w": x1 - x0, "h": y1 - y0}
         if ueberlebende_ink(quelle, geschrieben, kasten):
             anker_lecks.append(str(eintrag["text"]))
-    status = "FAIL" if (survivors or kaputt or anker_lecks or pass2["leaks"]) else ("PARTIAL" if ungedeckt else "PASS")
+    status = "FAIL" if (survivors or kaputt or anker_lecks or pass2["leaks"] or indep_lecks) else \
+        ("PARTIAL" if ungedeckt else "PASS")
     return {
         "szene": name, "status": status,
         "erwartet": len(items), "gelesen_vor": len(vor), "regionen": len(regionen),
         "pixel_gate_fehler": kaputt, "leaks": survivors, "ungedeckt": ungedeckt,
+        "indep_verfuegbar": indep_verfuegbar, "indep_leaks": indep_lecks, "indep_funde": indep_funde,
         "mbert_verfuegbar": pass2["verfuegbar"], "mbert_leaks": pass2["leaks"],
         "mbert_funde": pass2["funde"],
         "ram_genullt": quittung.raw_buffer_zeroed, "ausgabe": str(ablage.name),
@@ -242,6 +270,14 @@ def main() -> int:
     engine = Stage1LayoutOCREngine(args.models_dir, intra_op_threads=8)
     classifier = classifier_fuer(args.models_dir)
     mbert = MbertPass(args.models_dir)
+    unabhaengig = IndependentOcr()
+    if not unabhaengig.verfuegbar and require_indep_ocr():
+        print("[FAIL] PRIVATESHOT_REQUIRE_INDEP_OCR=1, aber der leseunabhaengige Leser "
+              "(rapidocr-onnxruntime) ist nicht verfuegbar - Umgebungsfehler, keine Gate-Schaechung.")
+        return 2
+    if not unabhaengig.verfuegbar:
+        print("[NOTE] IndependentOcr nicht verfuegbar (rapidocr-onnxruntime fehlt) - "
+              "die leseunabhaengige Spalte faellt ehrlich auf '-' und schwaecht das Gate nicht.")
     args.ausgabe.mkdir(parents=True, exist_ok=True)
 
     berichte = []
@@ -250,10 +286,11 @@ def main() -> int:
         if name not in SZENEN:
             print(f"unbekannte Szene: {name} (verfuegbar: {', '.join(sorted(SZENEN))})")
             return 2
-        bericht = pruefe_szene(name, SZENEN[name], args.models_dir, args.ausgabe, engine, mbert)
+        bericht = pruefe_szene(name, SZENEN[name], args.models_dir, args.ausgabe, engine, mbert, unabhaengig)
         berichte.append(bericht)
         extras = "" if not bericht.get("leaks") else f" LEAKS: {bericht['leaks']}"
         extras += "" if not bericht.get("pixel_gate_fehler") else f" PIXEL-GATE: {bericht['pixel_gate_fehler']}"
+        extras += "" if not bericht.get("indep_leaks") else f" INDEP-LEAKS: {bericht['indep_leaks']}"
         extras += "" if not bericht.get("mbert_leaks") else f" PASS-II-LEAKS: {bericht['mbert_leaks']}"
         extras += "" if not bericht.get("ungedeckt") else \
             f" OHNE GATE-ANSPRUCH (Frontend liest das Item nicht als Ganzes): {bericht['ungedeckt']}"
@@ -278,6 +315,15 @@ def main() -> int:
         print("Pass II Funde (person-aehnlich ohne Lesbar-vor-Treffer, Beleg statt Verdict):")
         for szene, wort, prob in pass2_funde:
             print(f"   {szene}: {wort!r} (per={prob})")
+    indep_funde = [(b["szene"], wort) for b in berichte for wort in b.get("indep_funde", [])]
+    if indep_funde:
+        print("Unabhaengige Lesung liest diese ungebrannten erwarteten Formen weiterhin aus der "
+              "geschriebenen Datei - Beleg fuer die Fallback-Recall-Luecke, kein Write-Path-Versagen:")
+        for szene, wort in indep_funde:
+            print(f"   {szene}: {wort!r}")
+    if not any(b.get("indep_verfuegbar") for b in berichte):
+        print("Leseunabhaengige Spalte nicht gelaufen - rapidocr-onnxruntime fehlt "
+              "(`python -m pip install -r requirements-dev.txt`).")
 
     # ---- Detector axis: what the program itself finds, not what the corpus says.
     print("\nDetektor-Achse (echter Klassifikator, eigene Regionen):")
