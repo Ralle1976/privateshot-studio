@@ -16,7 +16,7 @@ import sys
 import time
 from ctypes import wintypes
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 GENERIC_READ = 0x80000000
 GENERIC_WRITE = 0x40000000
@@ -32,7 +32,7 @@ CRYPTPROTECT_UI_FORBIDDEN = 0x1
 
 
 class DATA_BLOB(ctypes.Structure):
-    _fields_ = [
+    _fields_: ClassVar = [
         ("cbData", wintypes.DWORD),
         ("pbData", ctypes.POINTER(ctypes.c_ubyte)),
     ]

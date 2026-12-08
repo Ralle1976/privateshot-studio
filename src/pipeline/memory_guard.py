@@ -21,7 +21,7 @@ import os
 import socket
 import ssl
 import urllib.request
-from typing import Dict, List, Optional
+from typing import ClassVar, Dict, List, Optional
 
 import numpy as np
 import psutil
@@ -133,7 +133,7 @@ def capture_screen_to_ram() -> SecurePixelBuffer:
         raise RuntimeError("No active display metrics available for capture.")
 
     class BITMAPINFOHEADER(ctypes.Structure):
-        _fields_ = [
+        _fields_: ClassVar = [
             ("biSize", ctypes.c_uint32),
             ("biWidth", ctypes.c_int32),
             ("biHeight", ctypes.c_int32),

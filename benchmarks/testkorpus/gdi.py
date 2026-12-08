@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-from typing import NamedTuple
+from typing import ClassVar, NamedTuple
 
 from PIL import Image
 
@@ -45,12 +45,12 @@ if os.name == "nt":
     WINDOWS_RENDERING = True
 
     class _Kopf(ctypes.Structure):
-        _fields_ = [("biSize", wintypes.DWORD), ("biWidth", wintypes.LONG), ("biHeight", wintypes.LONG), ("biPlanes", wintypes.WORD),
-                    ("biBitCount", wintypes.WORD), ("biCompression", wintypes.DWORD), ("biSizeImage", wintypes.DWORD),
-                    ("biXPelsPerMeter", wintypes.LONG), ("biYPelsPerMeter", wintypes.LONG), ("biClrUsed", wintypes.DWORD), ("biClrImportant", wintypes.DWORD)]
+        _fields_: ClassVar = [("biSize", wintypes.DWORD), ("biWidth", wintypes.LONG), ("biHeight", wintypes.LONG), ("biPlanes", wintypes.WORD),
+                              ("biBitCount", wintypes.WORD), ("biCompression", wintypes.DWORD), ("biSizeImage", wintypes.DWORD),
+                              ("biXPelsPerMeter", wintypes.LONG), ("biYPelsPerMeter", wintypes.LONG), ("biClrUsed", wintypes.DWORD), ("biClrImportant", wintypes.DWORD)]
 
     class _BitmapInfo(ctypes.Structure):
-        _fields_ = [("kopf", _Kopf), ("farben", wintypes.DWORD * 3)]
+        _fields_: ClassVar = [("kopf", _Kopf), ("farben", wintypes.DWORD * 3)]
 
     _gdi.CreateCompatibleDC.restype, _gdi.CreateCompatibleDC.argtypes = wintypes.HDC, [wintypes.HDC]
     _gdi.CreateDIBSection.restype = wintypes.HBITMAP
