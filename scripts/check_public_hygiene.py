@@ -289,7 +289,7 @@ def check_working_tree(root: Path, extra_denylist: list[str]) -> list[str]:
         name = path.name
         if name in FORBIDDEN_FILENAMES or (name.startswith(".env") and name not in ALLOWED_ENV_EXAMPLES):
             findings.append(f"[FORBIDDEN_FILE] {rel}")
-        is_doc_screenshot = rel.startswith("docs/screenshots/") and path.suffix.lower() == ".png"
+        is_doc_screenshot = rel.startswith(("docs/screenshots/", "docs/launch/")) and path.suffix.lower() == ".png"
         if path.suffix.lower() in FORBIDDEN_EXTENSIONS and not is_doc_screenshot:
             findings.append(f"[FORBIDDEN_BINARY] {rel}")
         if path.stat().st_size > MAX_TRACKED_BYTES:

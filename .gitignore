@@ -40,6 +40,7 @@ privateshot_selftest_out.png
 native_selftest_redacted.png
 *.png
 !docs/screenshots/*.png
+!docs/launch/*.png
 *.jpg
 *.jpeg
 *.bmp
