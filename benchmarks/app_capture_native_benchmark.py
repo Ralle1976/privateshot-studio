@@ -215,6 +215,7 @@ def main() -> int:
         print(f"      FEHLALARM {t!r}")
 
     if args.json:
+        args.json.parent.mkdir(parents=True, exist_ok=True)
         args.json.write_text(json.dumps(berichte, indent=2, ensure_ascii=False), encoding="utf-8")
 
     print()
