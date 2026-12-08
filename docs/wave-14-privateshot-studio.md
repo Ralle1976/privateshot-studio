@@ -154,7 +154,7 @@ weiterhin nur auf dem Launch-Branch und ist auf `main` nicht vorhanden.
 | Volle Suite, Python 3.14 | **808 gruen, 6 uebersprungen** (9 neue Tests: 3 Glyphen-Vertrag, 6 Builder/Suite) |
 | Volle Suite, Python 3.12 (CI-Interpreter) | **808 gruen, 6 uebersprungen** (151 s); vor dem Helper-Fix 798/1 rot — exakt der CI-Test |
 | `tests/test_binary_freshness.py` unter 3.12 | **17 passed** (vorher 1 failed) |
-| `ruff check .` / `mypy` | sauber (41 Dateien) |
+| `ruff check .` / `mypy` | sauber (mypy: 39 Dateien) |
 | Hygiene-Gate | **PASS, 0 Funde** (Arbeitsbaum + HEAD-Historie) |
 | Showcase-Gate | **4/4 byte-identisch, PASS** |
 | `release_readiness.py --skip-slow` | alle Checks PASS; einziges NO-GO: uncommitteter Arbeitsbaum (vor dem Commit erwartet); `WARN` oeffentliche Tags (v3.0.0) unveraendert |
