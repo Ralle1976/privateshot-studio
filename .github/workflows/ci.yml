@@ -76,6 +76,13 @@ jobs:
           PRIVATESHOT_REQUIRE_INDEP_OCR: "1"
         run: python benchmarks/app_capture_leak_suite.py
 
+      - name: Shared blind spot gate (reading side, native comparison, Pass II)
+        env:
+          # Same fail-closed rule as the leak gate above: the reading columns
+          # must never silently degrade while a gate claims to measure them.
+          PRIVATESHOT_REQUIRE_INDEP_OCR: "1"
+        run: python benchmarks/shared_blindspot_suite.py --exe build/PrivateShot.exe
+
       - name: Upload corpus gate evidence (only on failure)
         if: failure()
         uses: actions/upload-artifact@v4
@@ -84,6 +91,7 @@ jobs:
           path: |
             build/native_cleartype
             build/app_capture_leak
+            build/shared_blindspot
           if-no-files-found: ignore
           retention-days: 14
 

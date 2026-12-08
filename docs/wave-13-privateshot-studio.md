@@ -209,7 +209,8 @@ fehlgeschlagenes Gate, nie als GO.
 - **Launch-Kit-Hygiene-Fix** (aus Wave 12): die hart einkodierte `FONT_DIR` in
   `scripts/render_launch_visuals.py` gehoert auf den Launch-Branch
   `fleet/job-mxenfplj-99494f`, nicht auf `main`.
-- **CI-Schritt fuer `shared_blindspot_suite.py`** (aus Wave 12 offen).
+- ~~CI-Schritt fuer `shared_blindspot_suite.py`~~ — **geschlossen in der
+  PR-Readiness-Etappe** (Abschnitt 11).
 - **`v3.1.0`-Tag und Release-Notes** inklusive der `v3.0.0`-Offenlegung —
   `waiting_go` auf den Owner-Termin; Show HN / Reddit / Scoop-Bucket und der
   winget-PR (`#500041`, CLA-Klick) ebenso.
@@ -260,3 +261,41 @@ drei Befunde des Cross-Family-Gegen-Audits direkt geschlossen:
   Eigenbau-Suites bleiben ungeurteilt; Showcase-PNGs/Pipette-Cursor/`v3.1.0` bleiben an
   die Release-Maschine bzw. Owner-Go gebunden. Kein Blocker, kein Major-Befund der
   Etappe.
+
+## 11. PR-Readiness-Etappe (Fleet-Etappe `job-mxf12rhm-c114bf`, Folge-Commit auf diesem Branch)
+
+Diese Etappe macht den Wellen-Stand merge-fertig Richtung `main`, fuehrt das
+Zero-Leak-Gate, schliesst den letzten von diesem Knoten erreichbaren offenen
+Punkt der Welle und urteilt ueber die aelteren Wellen-Branches.
+
+- **Branch-Kette verifiziert:** beide frueheren Etappen (`job-mxezpklb-d66e96`,
+  `job-mxf0gk3v-f298b8`) sind Vorfahren von HEAD. Die zwei ungebergten
+  Remote-Geschwister `fleet/job-mxdol90k-ee57c8` und `fleet/job-mxdq8ysw-28f57e`
+  (beide 2026-12-07, ab `a93b7bb`) sind **ueberholt**: sie tragen Pass II,
+  Frische-Regel und Blindstellen-Suite als Parallel-Fassung — `mbert_ner.py`
+  ist byte-identisch mit HEAD, die Leak-Gate-Tests der Geschwister (4) sind in
+  HEADs Fassung enthalten (10 Tests, inkl. Diakritika und Unabhaengig-Achse),
+  HEAD fuehrt ueberall mehr Tests. Nichts zu bergen; die Branches koennen
+  geloescht werden, sobald der Owner das bestaetigt.
+- **Wellen-Verifikation auf diesem Knoten:** volle Suite **748 gruen,
+  57 uebersprungen** (identisch zum QA-Stand), `ruff`/`mypy` sauber (39
+  Dateien), Hygiene-Gate **PASS, 0 Funde** (Arbeitsbaum + HEAD-Historie).
+- **CI auf `main` @ `5b9ad07`:** Run 59, beide Jobs **success** — der
+  Ledger-Punkt „CI auf main beobachten" bleibt geschlossen.
+- **Neu in dieser Etappe — der CI-Schritt fuer die Blindstellen-Suite** (der
+  seit Wave 12 offene Punkt): `shared_blindspot_suite.py --exe
+  build/PrivateShot.exe` als eigener harter Schritt im Windows-Job nach dem
+  Leak-Gate. Fail-closed wie der Leak-Gate-Schritt
+  (`PRIVATESHOT_REQUIRE_INDEP_OCR=1`), der Evidence-Upload traegt bei einem
+  roten Lauf zusaetzlich `build/shared_blindspot`. Gemessen auf diesem Knoten:
+  die Suite ohne `--exe` endet Exit 0 mit allen Lesungsspalten, `--exe` auf ein
+  fehlendes Binary endet pfadfrei auf `[MESSFEHLER]` + 2, die 41 Gate-Tests
+  gruen, YAML validiert. Die erwartete CI-Basis ist die Wave-12-Messung
+  (Exit 0 mit Engine, geteilte Blindstelle 3/34); ein roter erster CI-Lauf
+  waere ein echter Befund, kein Harness-Defekt. ROADMAP und CHANGELOG
+  nachgezogen.
+- **Ehrliche Grenzen:** der echte Windows-CI-Lauf des neuen Schritts ist erst
+  nach dem Merge sichtbar — hier ist die Verdrahtung und der
+  plattformneutrale Pfad gefahren, nicht der Engine-Lauf auf windows-latest.
+  Showcase-PNGs, Pipette-Cursor, `v3.1.0`, Show HN/Reddit/Scoop und der
+  winget-PR bleiben `waiting_go` bzw. an die Release-Maschine gebunden.
