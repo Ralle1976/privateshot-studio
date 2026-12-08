@@ -179,8 +179,13 @@ def main() -> int:
         # measurement error, quote no numbers, and leave with the environment code.
         schreib = schreib_lesungen.get(name, {})
         for feld in ("render_sha", "lesung_signatur"):
-            if schreib.get(feld) is not None and befund.get(feld) is not None \
-                    and schreib[feld] != befund[feld]:
+            if schreib.get(feld) is None or befund.get(feld) is None:
+                # A receipt half missing is a measurement error, not a pass: the
+                # gate quotes no number it cannot cross-check between the axes.
+                print(f"[MESSFEHLER] {name}: {feld} fehlt in einem der beiden Achsen-Berichte - "
+                      "der feste Start ist unbelegt, es werden keine Zahlen zitiert.")
+                return 2
+            if schreib[feld] != befund[feld]:
                 print(f"[MESSFEHLER] {name}: {feld} weicht zwischen Schreib- und Detektor-Achse ab - "
                       "die Lesung hat keinen deterministischen Start, es werden keine Zahlen zitiert.")
                 return 2

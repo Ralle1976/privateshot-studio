@@ -56,12 +56,18 @@ Detektor-Achse jetzt ein Receipt und die Suite prueft es gegen die Schreib-Achse
 
 Weicht ein Feld zwischen den Achsen ab, ist die Lesung nicht deterministisch:
 die Suite druckt `[MESSFEHLER]` und verlaesst sich mit **Exit 2**, ohne
-Szenen-Zahlen zu zitieren. Exit-Codes damit vollstaendig dokumentiert:
-0 = bestanden/unvollstaendig, 1 = Leck oder Fehlalarm, 2 = Umgebungs-/Messfehler.
+Szenen-Zahlen zu zitieren. Ein **fehlender** Beleg (ein Achsen-Bericht ohne
+`render_sha`/`lesung_signatur`) ist selbst ein Messfehler — die Suite zitiert
+niemals eine Zahl, die sie nicht gegengeprueft hat. Exit-Codes damit
+vollstaendig dokumentiert: 0 = bestanden/unvollstaendig, 1 = Leck oder
+Fehlalarm, 2 = Umgebungs-/Messfehler.
 
-Die Receipt-Helper leben in `benchmarks/app_capture_determinismus.py`
-(`datei_sha256`, `lesung_signatur`) und importieren `OCRToken` direkt aus
-`src.pipeline.ocr_engine` — kein eigener Token-Dialekt.
+Die Signatur umfasst Text, Kasten **und Zeilen-ID je Token** — Pass II
+(`mbert_pass.py`) urteilt pro Zeile, also ist die Zeilengruppierung Teil der
+belegten Lesung. Die Receipt-Helper leben in
+`benchmarks/app_capture_determinismus.py` (`datei_sha256`, `lesung_signatur`)
+und importieren `OCRToken` direkt aus `src.pipeline.ocr_engine` — kein eigener
+Token-Dialekt.
 
 ## 4. Der Suite-Split
 
@@ -70,10 +76,10 @@ Verhalten und Ausgabe sind unveraendert (Baseline-Paritaet, Abschnitt 5):
 
 | Modul | Inhalt | Zeilen |
 |---|---|---|
-| `app_capture_leak_suite.py` | Orchestrierung, `SZENEN`, `KONTROLLE`, `main()`, Receipt-Vergleich | ~200 |
-| `app_capture_schreib_achse.py` | `lesen`, `lesbare_worte`, `pruefe_szene`, `brenn_regionen` | 217 |
+| `app_capture_leak_suite.py` | Orchestrierung, `SZENEN`, `KONTROLLE`, `main()`, Receipt-Vergleich | 219 |
+| `app_capture_schreib_achse.py` | `lesen`, `lesbare_worte`, `pruefe_szene`, `brenn_regionen` | 216 |
 | `app_capture_bericht.py` | `schreib_zeile`, `drucke_schreib_zusammenfassung`, `drucke_detektor_befund`, `drucke_kontrolle` | 91 |
-| `app_capture_determinismus.py` | `datei_sha256`, `lesung_signatur` | 39 |
+| `app_capture_determinismus.py` | `datei_sha256`, `lesung_signatur` | 44 |
 
 Import-Anpassungen an den abhaengigen Stellen:
 
@@ -87,22 +93,23 @@ Import-Anpassungen an den abhaengigen Stellen:
   Modell-Klassen), weil `main()` dort zugreift.
 
 **Governance-Stand:** `app_capture_gatentechnik.py` ist durch den Split auf
-271 Zeilen gefallen. `app_capture_detector_axis.py` steht bei 313 Zeilen
+270 Zeilen gefallen. `app_capture_detector_axis.py` steht bei 305 Zeilen
 (Warn ueber 300, beim naechsten Anlass aufteilen — z. B. `pruefe_kontrolle`
-ausziehen). `tests/test_app_capture_leak_suite.py` ist mit 397 Zeilen
+ausziehen). `tests/test_app_capture_leak_suite.py` ist mit 396 Zeilen
 Bestand, nicht von dieser Welle.
 
 ## 5. Verifiziert
 
-- **Volle Suite: 731 gruen, 1 uebersprungen** (inklusive der nativen Tests,
+- **Volle Suite: 732 gruen, 1 uebersprungen** (inklusive der nativen Tests,
   die ohne `bench_eval`-Binary springen); `ruff` sauber ueber alle geaenderten
   Dateien; `mypy` sauber ueber 7 Quell-Module.
 - **Neue Tests:** `tests/test_ocr_determinism.py` pinnt (a) dieselbe Signatur
   bei zweimal Lesen derselben Bytes, (b) 1-Thread == 8-Thread auf diesem Knoten,
   (c) byte-identische Renderings ueber Ausgabeverzeichnisse (parametrisiert
   ueber alle sechs Szenen). `tests/test_leak_gate_exit_code.py` pinnt Exit 2
-  auf Lesungs-Abweichung, Exit 2 auf Render-Abweichung und Exit 0 auf
-  identischem Receipt.
+  auf Lesungs-Abweichung, Exit 2 auf Render-Abweichung, Exit 2 auf
+  **fehlendem** Beleg (ein Achsen-Bericht ohne `render_sha`/`lesung_signatur`
+  ist Messfehler, kein Stilluebergehen) und Exit 0 auf identischem Receipt.
 - **Baseline-A/B:** Suite-Lauf mit dem Pin endet Exit 0 mit exakt den
   Baseline-Zahlen (S16 3 Regionen PASS; S17 5 entfernt/4; S18 8 entfernt/6;
   S19 11 entfernt/8; S20 5 entfernt/3; S21 3 PASS; C6 0 Regionen, 0

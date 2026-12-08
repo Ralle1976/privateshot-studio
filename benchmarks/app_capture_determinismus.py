@@ -23,12 +23,18 @@ from src.pipeline.ocr_engine import OCRToken
 
 
 def lesung_signatur(tokens: list[OCRToken]) -> list[tuple]:
-    """A reading as comparable plain data: text and box of every token.
+    """A reading as comparable plain data: text, box and line id of every token.
 
     Both axes build it from the pre-image reading, so an equal signature proves
     the reading - not the comparison - stayed the same across sequence positions.
+    The line id is part of the reading: Pass II (`mbert_pass.py`) judges the
+    post-burn words per line, so a run-dependency that regroups lines has to be
+    caught by the receipt as well, not only a moved or garbled token.
     """
-    return [(str(t.text), int(t.x), int(t.y), int(t.w), int(t.h)) for t in tokens]
+    return [
+        (str(t.text), int(t.x), int(t.y), int(t.w), int(t.h), int(t.line_id))
+        for t in tokens
+    ]
 
 
 def datei_sha256(png: Path) -> str:

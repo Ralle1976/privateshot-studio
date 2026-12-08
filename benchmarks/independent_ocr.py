@@ -4,8 +4,9 @@ The gate's second front-end (`second_ocr.py`) reads with the same glyph recognis
 weights the native engine ships as its ONNX fallback, so a systematic reading miss
 is invisible to both sides: the detector never redacts a name it never saw, and the
 verifier never sees a survivor. The blind-spot suite measured the consequence on
-this corpus - 3 of 34 items unreadable by BOTH, 12 of 34 readable only by the
-independent verifier (which still could not help: same weights, same blind spots).
+its first real run (a Linux node) - 3 of 34 items unreadable by BOTH, 12 of 34
+readable only by the independent verifier (which still could not help: same
+weights, same blind spots).
 
 This module closes that gap on the reading side: it reads with RapidOCR
 (`rapidocr-onnxruntime`), a different model family entirely - PaddleOCR DBNet

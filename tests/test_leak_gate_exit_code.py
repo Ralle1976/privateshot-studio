@@ -49,6 +49,9 @@ def _szenenbericht(status: str, **extra) -> dict:
         "regionen": 3, "leaks": [], "pixel_gate_fehler": [], "mbert_leaks": [],
         "mbert_funde": [], "mbert_verfuegbar": True, "ungedeckt": [],
         "anker_lecks": [], "ram_genullt": True, "ausgabe": "out.png",
+        # The receipt every real axis report carries; the receipt tests below
+        # override it explicitly.
+        "render_sha": "abc", "lesung_signatur": [("Token", 1, 2, 3, 4, 0)],
     }
     bericht.update(extra)
     return bericht
@@ -58,6 +61,7 @@ def _detektorbericht(status: str = "PASS") -> dict:
     return {
         "status": status, "regionen": 3, "fehlalarme": [], "unzugeordnet": [],
         "befunde": [], "ram_genullt": True,
+        "render_sha": "abc", "lesung_signatur": [("Token", 1, 2, 3, 4, 0)],
     }
 
 
@@ -150,9 +154,9 @@ def test_lesungsabweichung_zwischen_achsen_ist_messfehler(gate, monkeypatch: pyt
     for the same picture). The suite reports a measurement error with exit 2 and
     quotes no scene numbers."""
     monkeypatch.setattr(suite, "pruefe_szene", lambda *a, **k: _szenenbericht(
-        "PASS", render_sha="abc", lesung_signatur=[("Token", 1, 2, 3, 4)]))
+        "PASS", render_sha="abc", lesung_signatur=[("Token", 1, 2, 3, 4, 0)]))
     bericht = _detektorbericht()
-    bericht.update(render_sha="abc", lesung_signatur=[("Token", 1, 2, 3, 5)])
+    bericht.update(render_sha="abc", lesung_signatur=[("Token", 1, 2, 3, 5, 0)])
     monkeypatch.setattr(suite, "detektor_achse", lambda *a, **k: bericht)
     assert gate() == 2
 
@@ -161,9 +165,21 @@ def test_render_abweichung_zwischen_achsen_ist_messfehler(gate, monkeypatch: pyt
     """A renderer that does not reproduce its pixels cannot hide behind equal
     readings: the render hash is part of the receipt, and its deviation is exit 2."""
     monkeypatch.setattr(suite, "pruefe_szene", lambda *a, **k: _szenenbericht(
-        "PASS", render_sha="abc", lesung_signatur=[("Token", 1, 2, 3, 4)]))
+        "PASS", render_sha="abc", lesung_signatur=[("Token", 1, 2, 3, 4, 0)]))
     bericht = _detektorbericht()
-    bericht.update(render_sha="fff", lesung_signatur=[("Token", 1, 2, 3, 4)])
+    bericht.update(render_sha="fff", lesung_signatur=[("Token", 1, 2, 3, 4, 0)])
+    monkeypatch.setattr(suite, "detektor_achse", lambda *a, **k: bericht)
+    assert gate() == 2
+
+
+def test_fehlendes_receipt_ist_messfehler(gate, monkeypatch: pytest.MonkeyPatch):
+    """A receipt half missing is not a silent skip: the gate never quotes a number
+    it cannot cross-check between the axes. A report without the receipt fields
+    is a measurement error with exit 2, whatever its verdict says."""
+    monkeypatch.setattr(suite, "pruefe_szene", lambda *a, **k: _szenenbericht("PASS"))
+    bericht = _detektorbericht()
+    for feld in ("render_sha", "lesung_signatur"):
+        bericht.pop(feld)
     monkeypatch.setattr(suite, "detektor_achse", lambda *a, **k: bericht)
     assert gate() == 2
 
@@ -172,8 +188,8 @@ def test_gleiche_lesung_beider_achsen_bleibt_bei_null(gate, monkeypatch: pytest.
     """Identical receipt: the detector axis read the same bytes the same way - the
     scene numbers are quotable and the run keeps its verdict."""
     monkeypatch.setattr(suite, "pruefe_szene", lambda *a, **k: _szenenbericht(
-        "PASS", render_sha="abc", lesung_signatur=[("Token", 1, 2, 3, 4)]))
+        "PASS", render_sha="abc", lesung_signatur=[("Token", 1, 2, 3, 4, 0)]))
     bericht = _detektorbericht()
-    bericht.update(render_sha="abc", lesung_signatur=[("Token", 1, 2, 3, 4)])
+    bericht.update(render_sha="abc", lesung_signatur=[("Token", 1, 2, 3, 4, 0)])
     monkeypatch.setattr(suite, "detektor_achse", lambda *a, **k: bericht)
     assert gate() == 0

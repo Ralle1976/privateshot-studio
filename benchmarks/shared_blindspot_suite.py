@@ -118,9 +118,10 @@ def geteilte_blindstelle(py_unlesbar: list[str], native_unlesbar: list[str] | No
     """What BOTH readers miss - the shared blind spot.
 
     Without a native reading there is no second reader, so the shared blind spot
-    is not measurable. The fallback's own blind spot is a different number (on
-    this corpus 12 of 34, not the 3 of 34 the two readers share); reporting it
-    under this name would claim a measurement that was never made.
+    is not measurable. The fallback's own blind spot is a different, per-node
+    number (12 of 34 on the Linux node that measured the 3, 10 of 34 on this
+    one - not the 3 of 34 the two readers share); reporting it under this name
+    would claim a measurement that was never made.
     """
     if native_unlesbar is None:
         return []
@@ -219,7 +220,10 @@ def main() -> int:
     parser.add_argument("--szenen", nargs="*", default=[*sorted(SZENEN), KONTROLLE])
     args = parser.parse_args()
 
-    engine = Stage1LayoutOCREngine(args.models_dir, intra_op_threads=8)
+    # The gate's fixed start: single-threaded inference has no parallel reduction
+    # order, so the fallback's blind-spot reading cannot depend on the run's
+    # sequence (the wave-10 order-dependence hit exactly this reading).
+    engine = Stage1LayoutOCREngine(args.models_dir, intra_op_threads=1)
     mbert = MbertPass(args.models_dir)
     unabhaengig = IndependentOcr()
     if not unabhaengig.verfuegbar and require_indep_ocr():
