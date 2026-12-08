@@ -227,3 +227,115 @@ Zweig und raumt den letzten Gate-Blocker weg.
 6. **Native Binary-Verifikation** bleibt an Knoten mit MSVC gebunden; der
    Cross-Audit-Lauf (`job-mxdx4vc1`) ist der letzte Nachweis und erneuert sich
    mit jedem Eingriff in den nativen Spiegel.
+
+## 10. Die Detektor-Achse liest ihre unbelegten Items unabhaengig (Fleet `job-mxe43v32-e23c71`)
+
+### Ausgangslage und Auswahl
+
+Von den sechs offenen Punkten der Voretappe waren zwei bereits geschlossen, bevor
+diese Etappe begann: `tools/diag_client.py` ist mit `270f028` in drei Module
+geteilt (Punkt 5), und die unabhaengige Lesung selbst ist mit `b9e3300` in allen
+drei Gates angekommen (Punkt 3, erste Haelfte). Punkt 1 (Merge) und Punkt 2
+(v3.1.0-Tag) sind Owner-Schritte und bleiben `waiting_go`.
+
+Offen war die **zweite Haelfte von Punkt 3**, und sie ist die groessere: die
+Detektor-Achse — die Achse, die den Detektor messen soll — las die geschriebene
+Datei mit **demselben** Frontend nach, das die Regionen geliefert hat. Ein Item,
+das dieses Frontend nie gelesen hat, endete als `UNLESBAR` („kein Anspruch, nie
+sauber"), die Szene als `UNVOLLSTAENDIG`, und die Suite endete mit Exit 0 ueber
+einer Datei, in der der Name steht. Das ist derselbe Blindfleck, den Wave 8 auf
+der Schreib-Achse gefunden hat, nur auf der Achse, die das Produkt messen soll.
+
+### Die Regel
+
+`benchmarks/app_capture_unabhaengig.py` gibt genau den Items, die das Frontend
+selbst nicht beurteilen konnte, dem unabhaengigen Leser. Ein Item gilt als
+weiterhin lesbar, wenn **vier** Bedingungen zusammen kommen:
+
+1. **Positivkontrolle im Vorbild.** Eine Zeile des Vorbilds traegt das Item
+   nachweislich — nur dann ist bewiesen, dass der Leser das Item auf diesem
+   Render liest. Ohne Kontrolle waere ein Fund in der geschriebenen Datei ein
+   Recall-Befund (Beleg), kein Ueberlebender.
+2. **Vor und nach dem Burn.** Nur was in beiden Lesungen steht, hat den Burn
+   ueberlebt. Eine Zeile nur im Vorbild heisst: der Burn hat gewirkt.
+3. **Lage.** Die ueberlebende Zeile muss ueber der Kontrollzeile liegen (der Burn
+   bewegt keinen Text) **und** tragen, was diese Zeile trug — nur eine leere
+   Flaeche ueber dem Kasten ist kein Rest. Eine Szene traegt denselben Namen
+   zweimal — die Freigabezeile und die Datei, die nach ihr benannt ist; die Zeile
+   anderswo ist nicht der Rest dieses Items.
+4. **Gegen die Bodenwahrheit, nicht gegen die erste Lesung.** Der Erkenner trennt
+   die Woerter nach dem Burn anders („Tomasz Wisniewski" vorher,
+   „TomaszWisniewski" nachher); das ist derselbe Name. Ein Teil-Item (Name im
+   Dateinamen) wird an seinem gemessenen Kasten beurteilt, eine lange Nummer
+   zaehlt auch als Ziffernlauf, wenn die Gruppen nach dem Burn verkleben.
+
+Die Spalte **lockert nie** ein Urteil: ein Item, das das Frontend selbst beurteilt
+hat (`ENTFERNT`, `LECK`, `ZWEIFEL`), wird nicht nachgelesen, und wo der Leser
+nichts liest, bleibt der Nicht-Anspruch bestehen. Ein Befund traegt
+`leser: unabhaengig` und die ueberlebenden Zeilen als Beleg; die Szene wird
+`FAIL`, und der Exit-Code folgt (zwei neue Faelle in
+`tests/test_leak_gate_exit_code.py`).
+
+### Gemessen (Linux-Knoten, PIL-Stand-in-Render, volle Suite)
+
+Derselbe Zweig, zwei Baeume, ein A/B:
+
+| | HEAD (`d8454fc`) | dieser Zweig |
+|---|---|---|
+| Exit der Leak-Suite | **0** | **1** |
+| Detektor-Achse: Szenen `FAIL` | 0 von 6 | 2 von 6 (S18, S19) |
+| Detektor-Achse: `UNVOLLSTAENDIG` | 4 von 6 | 2 von 6 (S17, S20) |
+| Items ohne Gate-Anspruch | 12, alle unbelegt | 12 beurteilt, 5 bleiben unbelegt |
+| unabhaengig als lesbar belegt | — | **7** (S18: 5, S19: 2) |
+
+Die sieben Funde sind woertlich lesbare Zeichenketten in der geschriebenen Datei —
+`TomaszWisniewski`, `tomasz.wisniewski@beispielhandel.example`, `Anja Schroder`,
+`Zitat von Anja Schroder, 08:58`, `67890Musterhausen.`,
+`Bewerbung_Anna-Lena_Fuchs.pdf`, `Kundenliste_Anja_Schroeder.csv` — und keine
+Artefakte der Regel: das Frontend entfernt in der Suite-Sequenz 2 von S18s 10
+Items (5 Regionen), die uebrigen acht schwaerzt es nie, also stehen sie im Export.
+
+**Die Ursache ist der Render, nicht das Produkt.** Auf diesem Knoten liest das
+Frontend die Korpus-Szenen bruchstueckhaft. Der Windows-Lauf mit ClearType ueber
+der Engine-Binary ist der Produktnachweis; er wurde als eigener Messauftrag auf
+einem Windows-Knoten gestartet und wird in diesem Kapitel nachgetragen.
+
+**Verifikation:** `tests/test_detector_axis_independent.py` 16 Faelle gruen, die
+vier beruehrten Gate-Testdateien 44 gruen / 1 uebersprungen, volle Suite **665
+gruen, 56 uebersprungen** (die nativen Tests springen ohne `bench_eval`-Binary),
+`ruff check .` und `mypy` auf den geaenderten Modulen sauber,
+`scripts/check_public_hygiene.py` [PASS] 0 Funde (Arbeitsbaum + volle Historie).
+
+### Der Befund am Messwerkzeug: die Detektor-Achse ist reihenfolgeabhaengig
+
+Beim A/B fiel auf, dass S18 allein gemessen **2** Regionen liefert (39 Tokens), in
+der Sequenz der Suite aber **5** (40 Tokens); S17 lieferte in einem Einzelaufruf 6
+Regionen, in der Suite 5. Die Regel des Gates ist davon nicht betroffen, die
+Zahlen sind es: **zwei volle Laeufe ueber zwei verschiedene Baeume reproduzieren
+die Suite-Zahlen identisch** (3/5/5/9/5/3 Regionen fuer S16–S21), eine Einzelprobe
+ausserhalb der Sequenz nicht. Der Grund liegt im Laufzustand von Engine und
+Klassifikator ueber mehrere Szenen, nicht in der Regel und nicht im Render (die
+PNGs sind byte-identisch).
+
+Diese Welle **fixt das nicht** — sie protokolliert es, weil jede Zahl aus einer
+Einzelmessung sonst als Produktkonstante gelesen wird. Wave 11 nimmt den
+deterministischen Start der Achse als Punkt auf.
+
+### Offene Punkte fuer Wave 11
+
+1. **Merge dieses Zweigs nach `main`**, dann den CI-Lauf auf `windows-latest`
+   beobachten. Der Zweig ist PR-fertig (kein Auto-Deploy, kein Tag).
+2. **v3.1.0 Tag + Release-Notes mit v3.0.0-Offenlegung** — `waiting_go`
+   (Owner-Schritt, `docs/RELEASE-CHECKLIST.md`).
+3. **Detektor-Achse deterministisch machen** (neu, aus Kapitel 10): ein
+   Einzelaufruf misst S18 mit 2 Regionen, die Suite mit 5. Entweder den
+   Laufzustand von `Stage1LayoutOCREngine`/`GLiNERLayoutPIIClassifier` ueber
+   Szenen hinweg beseitigen oder die Streuung protokollieren und die Achse mit
+   festem Start (ein Thread, feste Szenen-Reihenfolge) messen.
+4. **Lauf-Abhaengigkeit des `Stage1LayoutOCREngine`** (Wave-9-Punkt 4) — mit
+   Punkt 3 verwandt und weiterhin ungeklaert.
+5. **`benchmarks/app_capture_leak_suite.py` 403 Zeilen** (Warn-Grenze 300): die
+   Ausgabe des Detektor-Blocks ist beim Einbau der unabhaengigen Spalte weiter
+   gewachsen; beim naechsten Anlass den Berichtsblock ausziehen.
+6. **Native Binary-Verifikation** bleibt an Knoten mit MSVC gebunden; sie erneuert
+   sich mit jedem Eingriff in den nativen Spiegel.
