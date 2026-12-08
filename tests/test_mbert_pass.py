@@ -264,6 +264,33 @@ def test_fuzzy_match_variant_rule_needs_the_length_floor() -> None:
     assert fuzzy_treffer("tom", {"tomasz"}) is None
 
 
+def test_fuzzy_match_is_deterministic() -> None:
+    """The report names the survivor: the same file must not name a different one per run.
+
+    Set order follows the process's hash seed, so an unsorted walk over names
+    that all matched reported whichever came first in that run. Every candidate
+    below matches, so an unsorted walk names the expected one in one run out of
+    a hundred; three such sets miss a regression in one run out of a million.
+    """
+    assert fuzzy_treffer("bergmann", {"bergmann", "berg"}) == "bergmann"  # the exact name wins
+    assert fuzzy_treffer("annemann", {"annemanny", "annemannx"}) == "annemannx"  # alphabetically first
+    for stamm in ("annemann", "bergmann", "schneider"):
+        bekannte = {f"{stamm}{n:02d}" for n in range(100)}
+        assert fuzzy_treffer(stamm, bekannte) == f"{stamm}00"
+
+
+def test_an_exact_short_name_is_that_name() -> None:
+    """The length floor guards a fragment of a word, not a word that is the whole name.
+
+    Before wave 12 a three-letter name among the covered items was a finding: the
+    walk skipped it as too short, exact or not.
+    """
+    assert fuzzy_treffer("kim", {"kim"}) == "kim"
+    assert fuzzy_treffer("kim", {"kim", "schneider"}) == "kim"
+    assert fuzzy_treffer("ki", {"kim"}) is None
+    assert fuzzy_treffer("kim", {"schneider"}) is None
+
+
 # --- gate logic -------------------------------------------------------------
 
 

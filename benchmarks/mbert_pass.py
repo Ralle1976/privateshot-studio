@@ -102,10 +102,18 @@ def fuzzy_treffer(form: str, bekannte: set[str]) -> str | None:
     -> 'Tornasz') is the same name with one glyph off, so one insertion, deletion
     or substitution counts as well. Returns the matched name, never a boolean:
     the leak report names what survived.
+
+    Deterministic: the exact name wins, then the alphabetically first match.
+    Set order follows the process's hash seed, so an unsorted walk reported
+    different survivors for the same file from run to run. An exact known name
+    is that name at any length: the floor guards fragments of a word, and a word
+    that is the whole name is none.
     """
     if not form or not bekannte:
         return None
-    for k in bekannte:
+    if form in bekannte:
+        return form
+    for k in sorted(bekannte):
         kurz, lang = (form, k) if len(form) <= len(k) else (k, form)
         if len(kurz) < MIN_TREFFER_LAENGE:
             continue
@@ -113,7 +121,7 @@ def fuzzy_treffer(form: str, bekannte: set[str]) -> str | None:
             return k
         if kurz in lang and len(lang) <= 2 * len(kurz) + 2:
             return k
-    for k in bekannte:
+    for k in sorted(bekannte):
         if len(form) >= MIN_TREFFER_LAENGE and _ein_zeichen_abweichung(form, k):
             return k
     return None
