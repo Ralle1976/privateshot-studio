@@ -373,3 +373,28 @@ def test_indep_lesung_ohne_positive_kontrolle_bleibt_void(engine, tmp_path: Path
     assert bericht["indep_leaks"] == []
     assert bericht["indep_funde"] == []
     assert bericht["status"] == "PARTIAL", bericht
+
+
+def test_indep_reads_a_word_of_a_burned_merged_carrier_fails_the_scene(engine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """The engine reads the two-word name as ONE merged carrier token and the write
+    path burns the carrier box, so its words count as burned. When the independent
+    reader still reads a single word of that item from the written file, that is a
+    burn failure - the gate may not file it as evidence (`indep_funde`) just
+    because carrier and word form differ."""
+    from src.pipeline.ocr_engine import OCRToken
+
+    merged = OCRToken(token_id=0, text="MaximilianvonBergmann", x=205, y=484, w=200, h=11,
+                      confidence=1.0, line_id=0, block_id=0)
+    aufrufe = {"n": 0}
+
+    def _lesen(png, _engine):
+        aufrufe["n"] += 1
+        return [merged] if aufrufe["n"] == 1 else []
+
+    monkeypatch.setattr(sys.modules["app_capture_leak_suite"], "lesen", _lesen)
+    fake = _IndepFake(vor=["Maximilian", "Bergmann"], nach=["Bergmann"])
+    bericht = pruefe_szene("S16_IDE_Terminal_Build.png", SZENEN["S16_IDE_Terminal_Build.png"],
+                           MODELS, tmp_path, engine, mbert=_PassZweiLeer(), unabhaengig=fake)
+    assert bericht["indep_verfuegbar"] is True
+    assert bericht["indep_leaks"] == [norm("Bergmann")], bericht
+    assert bericht["status"] == "FAIL", bericht

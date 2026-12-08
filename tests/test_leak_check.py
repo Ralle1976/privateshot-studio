@@ -16,10 +16,17 @@ import sys
 from pathlib import Path
 
 import pytest
+from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parents[1]
 SUITE = ROOT / "benchmarks" / "leak_check_suite.py"
 EXE = ROOT / "build" / "PrivateShot.exe"
+
+if str(ROOT / "benchmarks") not in sys.path:
+    sys.path.insert(0, str(ROOT / "benchmarks"))
+
+import leak_check_suite
+from second_ocr import SecondOcr, normalize
 
 
 def test_leak_check_suite_passes():
@@ -39,3 +46,101 @@ def test_leak_check_suite_passes():
     output = proc.stdout + proc.stderr
     assert proc.returncode == 0, f"leak check failed:\n{output[-4000:]}"
     assert "destroyed in the file the app wrote" in output, output[-2000:]
+
+
+# ------------------------------------------------------------------ unit: REDACT precedence
+# The subprocess gate above needs the built exe; these unit tests run `_check_scene`
+# with a faked app run, so the REDACT-over-REVIEW precedence is pinned without the
+# binary and without a second full suite run.
+
+class _PassZweiLeer:
+    """Pass II stub: available and empty - Pass II logic lives in tests/test_mbert_pass.py."""
+
+    verfuegbar = True
+
+    def pruefe(self, zeilen, bekannte_formen):
+        return {"verfuegbar": True, "leaks": [], "funde": []}
+
+
+@pytest.fixture(scope="module")
+def second_ocr() -> SecondOcr:
+    return SecondOcr(ROOT / "models", intra_op_threads=8)
+
+
+def _zeile(szene, row_id: str) -> list[tuple]:
+    """One name's word entries: TortureScene.put() appends one entry per word."""
+    return [w for w in szene.words if w[6] == row_id]
+
+
+def _region_gruppe(worte: list[tuple], action: str, wuchs: int = 0) -> dict:
+    """Region over the bounding box of a word group, optionally grown."""
+    x0 = min(int(w[0]) for w in worte)
+    y0 = min(int(w[1]) for w in worte)
+    x1 = max(int(w[2]) for w in worte)
+    y1 = max(int(w[3]) for w in worte)
+    return {"action": action, "x": x0 - wuchs, "y": y0 - wuchs,
+            "w": (x1 - x0) + 2 * wuchs, "h": (y1 - y0) + 2 * wuchs}
+
+
+def _szene_laeuft(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ocr: SecondOcr,
+                  regionen: list[dict], brennen: list[dict] | None = None) -> dict:
+    """Run `_check_scene` on the cross-engine control scene with a faked app run."""
+    monkeypatch.setattr(leak_check_suite, "OUT", tmp_path)
+
+    def _fake_app(_exe, raw_png, _json_out, redacted_png):
+        bild = Image.open(raw_png)
+        stift = ImageDraw.Draw(bild)
+        for kasten in brennen or []:
+            stift.rectangle(
+                [kasten["x"], kasten["y"], kasten["x"] + kasten["w"], kasten["y"] + kasten["h"]],
+                fill="black",
+            )
+        bild.save(redacted_png)
+        return {"stage1_regions": regionen}
+
+    monkeypatch.setattr(leak_check_suite, "_redact_with_app", _fake_app)
+    return leak_check_suite._check_scene(
+        leak_check_suite._control_scene(), ocr, Path("egal.exe"), _PassZweiLeer(), None
+    )
+
+
+def test_redact_claim_wins_over_an_overlapping_review_box(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, second_ocr):
+    """A REDACT and a REVIEW box overlap the same name and the app did not burn:
+    both words of the name stay measured (ink gate) and stay in the OCR gate, the
+    REVIEW-only second name stays exempt. Before this fix the REVIEW exclusion
+    silently dropped the overlapped name from the whole gate."""
+    szene = leak_check_suite._control_scene()
+    a, b = _zeile(szene, "ctl1"), _zeile(szene, "ctl2")
+    ergebnis = _szene_laeuft(
+        tmp_path, monkeypatch, second_ocr,
+        [_region_gruppe(a, "REDACT"), _region_gruppe(a, "REVIEW", wuchs=6),
+         _region_gruppe(b, "REVIEW", wuchs=4)],
+    )
+    assert [label for label, _stiche in ergebnis["burned_leaks"]] == [w[4] for w in a], ergebnis
+    gelesen = {normalize(w) for w in ergebnis["ocr_leaks"]}
+    # Positive control of this front-end on this render: it demonstrably reads
+    # "Max" ("Mustermann" it does not - only demonstrable readings count). The
+    # Q2 bug dropped the REDACT-claimed words from the gate entirely, so the
+    # survivor 'max' is exactly the regression signal.
+    assert "max" in gelesen, ergebnis
+    assert not ({normalize(w[4]) for w in b} & gelesen), ergebnis
+    assert ergebnis["ocr_control_ok"] is True, ergebnis
+    assert ergebnis["undetected"] == [], ergebnis
+
+
+def test_overlapping_review_box_does_not_spoil_a_correct_burn(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, second_ocr):
+    """The same overlap with a real burn: the name is gone from the written file,
+    the gate stays PASS-shaped for both columns - the overlap may not corrupt a
+    correct burn's verdict."""
+    szene = leak_check_suite._control_scene()
+    a, b = _zeile(szene, "ctl1"), _zeile(szene, "ctl2")
+    ergebnis = _szene_laeuft(
+        tmp_path, monkeypatch, second_ocr,
+        [_region_gruppe(a, "REDACT"), _region_gruppe(a, "REVIEW", wuchs=6),
+         _region_gruppe(b, "REVIEW", wuchs=4)],
+        brennen=[_region_gruppe(a, "REDACT")],
+    )
+    assert ergebnis["burned_leaks"] == [], ergebnis
+    assert ergebnis["ocr_leaks"] == [], ergebnis
+    assert ergebnis["ocr_control_ok"] is True, ergebnis
+    assert ergebnis["undetected"] == [], ergebnis

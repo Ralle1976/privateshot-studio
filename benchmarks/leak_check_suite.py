@@ -18,6 +18,8 @@ cannot be satisfied by a weak OCR re-read, and it fails the moment the burn path
 leaves a readable fragment behind. Names the engine classified as `REVIEW` are
 *not* burned by design (the app asks the user to decide) and are excluded from the
 gate; names the engine never found are a recall gap and are reported separately.
+A `REDACT` claim wins over an overlapping `REVIEW` box: the burn decides, not the
+doubt.
 
 **The cross-engine OCR re-read is a reported number, not the gate.** The written
 file is re-read with the Python ONNX front-end (see `second_ocr.py`). Where that
@@ -125,35 +127,45 @@ def _check_scene(scene: TortureScene, ocr: SecondOcr, exe: Path, mbert: MbertPas
     redact_boxes = _boxes_by_action(result, "REDACT")
     review_boxes = _boxes_by_action(result, "REVIEW")
 
+    def _review_only(word) -> bool:
+        """REVIEW-claimed without a REDACT claim: readable by design, gate-exempt."""
+        box = tuple(int(v) for v in word[:4])
+        return _hits(review_boxes, *box) and not _hits(redact_boxes, *box)
+
     burned_leaks: list[tuple[str, int]] = []
     undetected: list[str] = []
     for word in scene.words:
         if word[5] != "name":
             continue
-        x0, y0, x1, y1 = (int(v) for v in word[:4])
+        box = tuple(int(v) for v in word[:4])
         label = word[4]
-        if _hits(review_boxes, x0, y0, x1, y1):
+        if _hits(redact_boxes, *box):
+            # A REDACT claim decides: the region was burned, and surviving ink in
+            # it is the write-path proof. An overlapping REVIEW box cannot unclaim
+            # a burn - the name stays measured and stays in the OCR gate below.
+            x0, y0, x1, y1 = box
+            surviving = _surviving_ink(
+                source[max(0, y0) : y1, max(0, x0) : x1],
+                written[max(0, y0) : y1, max(0, x0) : x1],
+            )
+            if surviving:
+                burned_leaks.append((label, surviving))
+        elif _review_only(word):
+            # REVIEW-only names are not burned by design (the app asks the user
+            # to decide) and are excluded from the gate - the documented contract.
             continue
-        if not _hits(redact_boxes, x0, y0, x1, y1):
+        else:
             undetected.append(label)
-            continue
-        surviving = _surviving_ink(
-            source[max(0, y0) : y1, max(0, x0) : x1],
-            written[max(0, y0) : y1, max(0, x0) : x1],
-        )
-        if surviving:
-            burned_leaks.append((label, surviving))
 
-    # Names behind REVIEW boxes are not burned by design (the app asks the user
-    # to decide) and are excluded from the gate - the documented contract. The
-    # OCR re-read gate kept REVIEW names in its expected set, so a REVIEW name
-    # readable before AND after would have been called a leak for correct app
-    # behaviour.
+    # Names claimed ONLY by REVIEW are not burned by design (the app asks the
+    # user to decide) and are excluded from the gate - the documented contract.
+    # A REDACT claim wins over an overlapping REVIEW box: every burned name
+    # stays in the re-read gate, the REVIEW exclusion cannot drop it.
     expected = {
         normalize(w[4])
         for w in scene.words
         if w[5] == "name" and len(normalize(w[4])) >= MIN_WORD_LEN
-        and not _hits(review_boxes, *(int(v) for v in w[:4]))
+        and not _review_only(w)
     }
     readable_before = ocr.readable_names(raw_png, expected)
     readable_before_norm = {normalize(w) for w in readable_before}
@@ -225,10 +237,8 @@ def _control_scene() -> TortureScene:
 
 
 def main() -> int:
-    try:
+    if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
-    except Exception:
-        pass
 
     exe = Path(sys.argv[sys.argv.index("--exe") + 1]) if "--exe" in sys.argv else DEFAULT_EXE
     if not exe.is_file():

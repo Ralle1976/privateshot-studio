@@ -141,6 +141,7 @@ def pruefe_szene(name: str, funktion, modelle: Path, arbeits: Path,
     items = erw.dateien[name]
     tokens_vor = lesen(png, engine)
     gelesen_normen: set[str] = set()
+    verbrannte_wort_normen: set[str] = set()
     erwartete_normen_alle: set[str] = set()
     typen: dict[str, str] = {}
     anker_items: list[dict] = []
@@ -176,6 +177,10 @@ def pruefe_szene(name: str, funktion, modelle: Path, arbeits: Path,
             ungedeckt.append(str(eintrag["text"]))
             continue
         gelesen_normen |= trager
+        # The words the reading demonstrably accounts for are burned inside their
+        # carrier - merged or not, their box ink is destroyed. Words without a
+        # carrier stay recall gaps: never read, never burned, evidence only.
+        verbrannte_wort_normen |= set(wort_normen) - set(fehlend)
         # The write axis stamps the corpus type onto what it burns, so the product's
         # fragment rule finds its EMAIL anchor - the write axis simulates the product.
         for form in trager:
@@ -209,20 +214,23 @@ def pruefe_szene(name: str, funktion, modelle: Path, arbeits: Path,
     # (RapidOCR) re-reads the same images. Positive control at column level -
     # only a reader that proves it can read this scene in the pre-image gets to
     # make claims about the written file. Burned pixels are destroyed: if that
-    # reader still reads a complete burned form from the written file, the burn
-    # demonstrably failed, regardless of which front-end read the form first.
-    # Items the fallback never read were never burned (its recall gap, not a
-    # write failure), so their independent re-reading is evidence, not a verdict.
+    # reader still reads a burned form from the written file - the carrier the
+    # engine read, or any word it demonstrably carried inside a merged carrier -
+    # the burn demonstrably failed, regardless of which front-end read the form
+    # first and whether carrier and word form differ. Words of a claimed item
+    # the fallback never read were never burned (its recall gap, not a write
+    # failure), so their independent re-reading is evidence, not a verdict.
     indep_verfuegbar = bool(unabhaengig is not None and unabhaengig.verfuegbar)
     indep_lecks: list[str] = []
     indep_funde: list[str] = []
-    if indep_verfuegbar:
+    if unabhaengig is not None and unabhaengig.verfuegbar:
         indep_vor = {norm(w) for w in unabhaengig.words(png) if norm(w) in erwartete_normen_alle}
         indep_nach = {norm(w) for w in unabhaengig.words(ablage)}
         if indep_vor:
-            indep_lecks = sorted(indep_nach & gelesen_normen)
+            gebrannte_formen = gelesen_normen | verbrannte_wort_normen
+            indep_lecks = sorted(indep_nach & gebrannte_formen)
             indep_funde = sorted(
-                indep_nach & (erwartete_normen_alle - gelesen_normen - set(indep_lecks))
+                indep_nach & (erwartete_normen_alle - gebrannte_formen - set(indep_lecks))
             )
     # Pass II: the NER judges the post-burn words per line, against the names the
     # first pass could actually read before the burn. A leak here is a person tag
