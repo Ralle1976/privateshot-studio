@@ -26,7 +26,7 @@ if str(ROOT / "benchmarks") not in sys.path:
     sys.path.insert(0, str(ROOT / "benchmarks"))
 
 import leak_check_suite
-from second_ocr import SecondOcr, normalize
+from second_ocr import normalize
 
 
 def test_leak_check_suite_passes():
@@ -62,9 +62,30 @@ class _PassZweiLeer:
         return {"verfuegbar": True, "leaks": [], "funde": []}
 
 
-@pytest.fixture(scope="module")
-def second_ocr() -> SecondOcr:
-    return SecondOcr(ROOT / "models", intra_op_threads=8)
+class _OcrSkript:
+    """Second front-end stand-in with a scripted reading: the pre-image first,
+    then the written file.
+
+    Which words the real engine reads in the control scene depends on the fonts
+    of the node (on a Linux render it reads the scene as single glyphs and no
+    name at all). The precedence rule under test does not - so the tests state
+    the reading instead of borrowing it from the render."""
+
+    def __init__(self, vor: list[str], nach: list[str]):
+        self._vor, self._nach, self._aufrufe = vor, nach, 0
+
+    def _lesen(self) -> list[str]:
+        self._aufrufe += 1
+        return self._vor if self._aufrufe == 1 else self._nach
+
+    def readable_names(self, _png, expected: set[str]) -> set[str]:
+        return {w for w in self._lesen() if normalize(w) in expected}
+
+    def survivors(self, _png, readable_before: set[str]) -> list[str]:
+        return sorted({w for w in self._lesen() if normalize(w) in readable_before})
+
+    def words_by_line(self, _png) -> list[list[str]]:
+        return [self._lesen()]
 
 
 def _zeile(szene, row_id: str) -> list[tuple]:
@@ -82,7 +103,7 @@ def _region_gruppe(worte: list[tuple], action: str, wuchs: int = 0) -> dict:
             "w": (x1 - x0) + 2 * wuchs, "h": (y1 - y0) + 2 * wuchs}
 
 
-def _szene_laeuft(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ocr: SecondOcr,
+def _szene_laeuft(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ocr: _OcrSkript,
                   regionen: list[dict], brennen: list[dict] | None = None) -> dict:
     """Run `_check_scene` on the cross-engine control scene with a faked app run."""
     monkeypatch.setattr(leak_check_suite, "OUT", tmp_path)
@@ -104,7 +125,11 @@ def _szene_laeuft(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ocr: SecondOc
     )
 
 
-def test_redact_claim_wins_over_an_overlapping_review_box(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, second_ocr):
+# What a front-end that can read the control scene reads in it: both names, word by word.
+_NAMEN = ["Max", "Mustermann", "Sabine", "Kraemer"]
+
+
+def test_redact_claim_wins_over_an_overlapping_review_box(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     """A REDACT and a REVIEW box overlap the same name and the app did not burn:
     both words of the name stay measured (ink gate) and stay in the OCR gate, the
     REVIEW-only second name stays exempt. Before this fix the REVIEW exclusion
@@ -112,30 +137,28 @@ def test_redact_claim_wins_over_an_overlapping_review_box(tmp_path: Path, monkey
     szene = leak_check_suite._control_scene()
     a, b = _zeile(szene, "ctl1"), _zeile(szene, "ctl2")
     ergebnis = _szene_laeuft(
-        tmp_path, monkeypatch, second_ocr,
+        tmp_path, monkeypatch, _OcrSkript(_NAMEN, _NAMEN),
         [_region_gruppe(a, "REDACT"), _region_gruppe(a, "REVIEW", wuchs=6),
          _region_gruppe(b, "REVIEW", wuchs=4)],
     )
     assert [label for label, _stiche in ergebnis["burned_leaks"]] == [w[4] for w in a], ergebnis
     gelesen = {normalize(w) for w in ergebnis["ocr_leaks"]}
-    # Positive control of this front-end on this render: it demonstrably reads
-    # "Max" ("Mustermann" it does not - only demonstrable readings count). The
-    # Q2 bug dropped the REDACT-claimed words from the gate entirely, so the
-    # survivor 'max' is exactly the regression signal.
-    assert "max" in gelesen, ergebnis
+    # The Q2 bug dropped the REDACT-claimed words from the gate entirely, so the
+    # survivors are exactly the regression signal.
+    assert gelesen == {normalize(w[4]) for w in a}, ergebnis
     assert not ({normalize(w[4]) for w in b} & gelesen), ergebnis
     assert ergebnis["ocr_control_ok"] is True, ergebnis
     assert ergebnis["undetected"] == [], ergebnis
 
 
-def test_overlapping_review_box_does_not_spoil_a_correct_burn(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, second_ocr):
+def test_overlapping_review_box_does_not_spoil_a_correct_burn(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     """The same overlap with a real burn: the name is gone from the written file,
     the gate stays PASS-shaped for both columns - the overlap may not corrupt a
     correct burn's verdict."""
     szene = leak_check_suite._control_scene()
     a, b = _zeile(szene, "ctl1"), _zeile(szene, "ctl2")
     ergebnis = _szene_laeuft(
-        tmp_path, monkeypatch, second_ocr,
+        tmp_path, monkeypatch, _OcrSkript(_NAMEN, []),
         [_region_gruppe(a, "REDACT"), _region_gruppe(a, "REVIEW", wuchs=6),
          _region_gruppe(b, "REVIEW", wuchs=4)],
         brennen=[_region_gruppe(a, "REDACT")],
