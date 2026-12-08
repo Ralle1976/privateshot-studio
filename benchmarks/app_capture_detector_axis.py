@@ -59,7 +59,6 @@ from app_capture_ink_gate import ueberlebende_ink
 from app_capture_unabhaengig import unabhaengiger_rest
 from independent_ocr import IndependentOcr
 from PIL import Image
-from testkorpus.daten import Erwartungen
 
 from src.pipeline.memory_guard import SecurePixelBuffer
 from src.pipeline.ocr_engine import Stage1LayoutOCREngine
@@ -278,28 +277,4 @@ def detektor_achse(
         "ausgabe": ablage.name,
         "render_sha": render_sha,
         "lesung_signatur": lesung,
-    }
-
-
-def pruefe_kontrolle(
-    renden, modelle: Path, arbeits: Path, engine: Stage1LayoutOCREngine, datei: str
-) -> dict:
-    """The control screen without personal data must produce no redaction at all.
-
-    Every finding there is a false alarm - that is where the false-alarm rate of
-    the detector is measured.
-    """
-    erw = Erwartungen()
-    png = arbeits / datei
-    renden(erw, arbeits, datei)
-    classifier = classifier_fuer(modelle)
-    bild = Image.open(png).convert("RGBA")
-    puffer = SecurePixelBuffer.from_rgba_array(np.array(np.asarray(bild), copy=True))
-    regionen = classifier.classify(engine.run_on_buffer(puffer))
-    treffer = sorted({r.text for r in regionen if r.action in ("REDACT", "REVIEW")})
-    return {
-        "szene": datei,
-        "status": "FAIL" if treffer else "PASS",
-        "regionen": len(regionen),
-        "fehlalarme": treffer,
     }

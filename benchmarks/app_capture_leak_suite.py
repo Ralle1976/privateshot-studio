@@ -61,6 +61,7 @@ axis's reading of the same bytes (`render_sha`, `lesung_signatur` - the helpers 
 The suite orchestrates and exits; the work lives in its axes:
   `app_capture_schreib_achse.py`  - the write axis (render, positive control, burn, gate)
   `app_capture_detector_axis.py`  - the detector axis (the real classifier's own regions)
+  `app_capture_kontrolle.py`      - the control screen (the false-alarm measurement)
   `app_capture_bericht.py`        - the printed report
   `app_capture_determinismus.py`  - the fixed-start receipt helpers
 
@@ -87,8 +88,8 @@ from app_capture_bericht import (
 from app_capture_detector_axis import (
     classifier_fuer,
     detektor_achse,
-    pruefe_kontrolle,
 )
+from app_capture_kontrolle import pruefe_kontrolle
 from app_capture_schreib_achse import pruefe_szene
 from independent_ocr import IndependentOcr, require_indep_ocr
 from mbert_pass import MbertPass
