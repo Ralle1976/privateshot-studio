@@ -67,9 +67,12 @@ die Eingaenge jedes Binaries und entscheidet damit an fuenf Stellen gleich:
   Binaries stale, bis neu gebaut wurde. Das ist gewollt, aber auf einem Knoten
   ohne MSVC kommt dann ein lauter Fehlschlag statt des gewohnten Skips. Die
   Meldung nennt die Datei, deren Entfernung den Skip zurueckbringt.
-- Gleichstand gilt als frisch. Zwei Schreibvorgaenge im selben Clock-Tick
-  teilen sich auf NTFS den Zeitstempel; ein echter Build landet nie im
-  selben Tick wie die letzte Aenderung seiner Quelle, ein Test schon.
+- Gleichstand gilt als stale. Zwei Schreibvorgaenge im selben Clock-Tick
+  (oder auf einem Dateisystem mit grober mtime-Aufloesung) lassen sich
+  nicht ordnen; die Regel preist den Fehler in die sichere Richtung - ein
+  falsch "stale" kostet ein Rechtkompilieren, ein falsch "frisch" ein
+  falsches Urteil. (`<=`, nachgetragen aus dem Cross-Family-Audit,
+  Abschnitt 6.)
 - Header sind ueberapproximiert: jeder Header in `src/native` zaehlt als
   Eingang jeder Uebersetzungseinheit. Ein falsch "stale" kostet ein
   Rechtkompilieren, ein falsch "frisch" ein falsches Urteil.
@@ -269,14 +272,34 @@ Hash-Seeds, Suite ohne `--exe`):
   Er ist ein eigener Schritt des Windows-Jobs und in CI-Lauf 56 auf
   `b0ff179` `success`.
 
-## 6. Review-Verfahren: Same-Family, nicht Cross-Family
+## 6. Review-Verfahren: Same-Family, dann Cross-Family
 
-Auf dem Knoten dieser Etappe ist nur eine Modellfamilie registriert (kein
-`subq`). Beide Reviews sind deshalb **Same-Family** aus je einem frischen
-Kontext, mit strikter Trennung von Umsetzer und Reviewer (der Reviewer liest
-nur, faehrt nichts und aendert nichts). **Das Cross-Family-Gegen-Audit ist
-NICHT erfolgt** und bleibt ein offener Uebergabepunkt fuer einen
-subq-faehigen Knoten bzw. den Orchestrator (Abschnitt 7).
+Auf dem Knoten der Abnahme-Etappe war nur eine Modellfamilie registriert.
+Beide Reviews sind deshalb **Same-Family** aus je einem frischen Kontext,
+mit strikter Trennung von Umsetzer und Reviewer (der Reviewer liest nur,
+faehrt nichts und aendert nichts).
+
+**Das Cross-Family-Gegen-Audit ist inzwischen erfolgt** (Etappe
+`job-mxetgsqe-ac82a7`, SubQ, beide fremde Familien auf einem anderen
+Knoten): einmal kalibriert (`subq-snap-latest`, sieben Ja/Nein-Gates) und
+einmal als strukturierter Zehn-Punkte-Verdict (`subq-savant-1.4`,
+reasoning minimal, ueber den vollstaendigen 109-kB-Code-Diff gegen
+`b0ff179`). Kalibrierte Selbst-Vertrauenswerte: Secrets 0.030,
+absolute Pfade 0.003, private IPs 0.002, KI-Artefakte 0.027,
+Korrektheits-Rote-Fahnen 0.082, Test-Gaming 0.369 - keine Schwelle
+ueberschritten.
+
+Der Savant-Verdict ("Q4: fix A, B and D before merge") gegen die
+Repo-Evidenz geprueft:
+
+| Fund | Savant-Einwand | Verdict |
+|---|---|---|
+| A - `unlesbar_fuer_alle` liefert `[]` bei unter zwei anwesenden Lesern | eine anwesende Lesung, die ein Item nicht liest, sei trotzdem Blindstelle | **zurueckgewiesen.** Bewusstes Design: die eigene Fehlzahl jedes Readers steht separat im Bericht (Fallback-Spalte); die gemeinsame Kategorie ist per Definition der Schnitt. In der leckrelevanten Konfiguration (Binary vorhanden) sind immer mindestens zwei Leser anwesend - die Exit-1-Route ist davon nicht beruehrt |
+| B - `LECK` ohne `tinte` endet auf Exit 0 | ungemessene Tinte muesse Exit 2 sein | **zurueckgewiesen.** `tinte` ist hier eine **gemessene** Null, nicht ungemessen: `befunde` vergibt `LECK` auch fuer einen Kasten, der nie Tinte trug, und `tinte` zaehlt die stehende Tinte in Pixeln. Ungemessen (kein Binary) heisst die Spalte ausdruecklich "nicht messbar", und das native Benchmark in CI faellt ueber **jeden** `LECK`, mit oder ohne Tinte (Abschnitt 3). Genau die Bedingung, unter der der Savant "report-apart" gelten lassen wollte ("tinte=False means measured-no-ink"), ist erfuellt |
+| C - Exit-2-Neuzuordnung | zustimmend | bestaetigt |
+| D - striktes `<` bei Gleichstand von mtimes | Gleichstand gelte als frisch, das sei die falsche Fehlerrichtung | **angenommen und behoben.** `stale()` vergleicht jetzt `<=`; gleichalte Dateien gelten als stale, `tests/test_build_bench_stale.py::test_equal_mtime_is_stale` pinnt es (Abschnitt 2) |
+| E - mbert-Determinismus | zustimmend | bestaetigt |
+| F - Exit-Codes nur gepinnt, wenn Tests jeden Pfad fahren | bedingt zustimmend | bestaetigt: die Tests pinnen jeden Pfad (`test_gate_exit_codes`, Suite-Tests, `test_release_readiness`) |
 
 **Erstes Review (auf `77ff21d`):** 15 Befunde - 2 MAJOR, 8 MINOR, 5 NOTE -
 alle als `local_patch` klassifiziert: kein architektonischer Rueckschlag,
@@ -316,9 +339,20 @@ Messung stattfand.
 
 ## 7. Offene Punkte fuer die naechste Welle
 
-- **Cross-Family-Gegen-Audit:** auf dem gepushten Stand nachziehen
-  (`subq-savant-1.4` oder eine andere registrierte Fremdfamilie). Bis dahin
-  ist der Diff nur same-family gegengelesen.
+- **Cross-Family-Gegen-Audit: erledigt** (Abschnitt 6) - Rest: die beiden
+  zurueckgewiesenen Savant-Funde A und B stehen als Design-Begruendung nur
+  in dieser Note; ein Reviewer, der sie aendern will, liest zuerst
+  Abschnitt 6 und den `befunde`-Docstring.
+- **Launch-Kit Hygiene-Fix vor Merge (Roadmap-Pflicht):** der Branch
+  `fleet/job-mxenfplj-99494f` traegt in `scripts/render_launch_visuals.py`
+  Zeile 1 eine hart einkodierte `FONT_DIR` auf einem Windows-Systempfad -
+  genau das Muster, das das Hygiene-Gate als `[PATH:win_user_or_drive_path]` meldet.
+  Der Fix gehoert auf **jenen** Branch (die Datei existiert auf `main`
+  nicht): den Font-Pfad nicht hart einkodieren, sondern aus einer
+  Umgebungsvariablen lesen oder in `build/` cachen und die Datei so
+  schreiben, dass der Gate-Lauf des Branches gruen endet. Erst danach
+  mergen; der Scope-Fix dieser Etappe (Abschnitt 8) stellt sicher, dass
+  der ungemergte Leak main-CI nicht mehr faerbt.
 - **Ein Spawn-Helfer fuer alle Binary-Verbraucher (`architectural_ripple`,
   MINOR 6):** elf Skripte unter `benchmarks/` starten `bench_eval.exe` oder
   `PrivateShot.exe` aus `build/` - `--exe` mit Vorgabe oder fester Pfad -,
@@ -360,3 +394,35 @@ Messung stattfand.
   - fail-closed, aber die Meldung nennt das Falsche. Nicht geaendert.
 - `v3.1.0` Release-Tag und Release-Notes (mit der v3.0.0-Offenlegung) bleiben
   `waiting_go` auf den Owner-Termin.
+
+## 8. Etappe PR-Readiness (`job-mxetgsqe-ac82a7`, 08.12.2026)
+
+Diese Etappe stellte den gepushten Stand merge-fertig Richtung `main`:
+
+1. **CI auf `dd64769` beobachtet - und der Grund fuer Rot gefunden.** Der
+   erste push-Run (Run 57) fiel ueber
+   `[PATH:win_user_or_drive_path] git-history:scripts/render_launch_visuals.py:1`
+   rot. Der Leak lebt **nur** auf dem ungemergten Launch-Branch
+   `fleet/job-mxenfplj-99494f`; das Gate scannte aber `git log --all -p`
+   und CI checkt mit `fetch-depth: 0` aus - damit hing das Urteil ueber
+   `main` davon ab, welche Fleet-Branches zufaellig gepusht sind. Ein
+   Leak auf einem ungemergten Branch faerbte main-CI, ohne je gemergt zu
+   werden. **Behoben, nicht umgangen:** das Gate scannt jetzt die
+   Ancestrie von HEAD (`git log HEAD -p` + Commit-Header von HEAD); ein
+   Pull Request checkt seinen eigenen Head aus, also scheitert ein
+   Leak-Branch weiterhin an der Merge-Grenze, wo es zaehlt.
+   `tests/test_public_hygiene.py::test_history_scope_is_head_not_all_refs`
+   beweist beide Richtungen auf einem Baum: alter Scope findet den
+   Sibling-Leak, HEAD-Scope nicht, auf dem Sibling selbst weiterhin rot.
+   `ci.yml` benennt den Scope im Schritt-Namen und checkt den PR-Head
+   aus (`github.event.pull_request.head.sha`). Auf dem echten Baum
+   gemessen: alter Scope 1 Treffer, neuer Scope PASS 0 Funde - mit dem
+   Launch-Branch-Ref noch im Baum, also bewusst im alten Fehlerfall-Setup.
+2. **Cross-Family-Gegen-Audit durchgefuehrt** (Abschnitt 6): kalibriert
+   via `subq-snap-latest`, strukturierter Verdict via `subq-savant-1.4`.
+   Vier Funde bestaetigt, zwei zurueckgewiesen (A, B) - mit Begruendung
+   in Abschnitt 6 -, ein echter Fix daraus gebaut (D, Abschnitt 2).
+3. **Merge-Ready-Marker:** `ruff` sauber, `mypy` sauber (39 Dateien),
+   Hygiene-Gate PASS (0 Funde, working tree + HEAD history), volle Suite
+   737 gruen / 57 skipped (Linux-Knoten; die Skips sind Windows-only-
+   Tests und die nicht gefetchten Modell-Gewichte).
