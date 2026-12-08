@@ -255,7 +255,7 @@ weiterhin lesbar, wenn **vier** Bedingungen zusammen kommen:
 1. **Positivkontrolle im Vorbild.** Eine Zeile des Vorbilds traegt das Item
    nachweislich — nur dann ist bewiesen, dass der Leser das Item auf diesem
    Render liest. Ohne Kontrolle waere ein Fund in der geschriebenen Datei ein
-   Recall-Befund (Beleg), kein Ueberlebender.
+   Recall-Befund ohne Beleg.
 2. **Vor und nach dem Burn.** Nur was in beiden Lesungen steht, hat den Burn
    ueberlebt. Eine Zeile nur im Vorbild heisst: der Burn hat gewirkt.
 3. **Lage.** Die ueberlebende Zeile muss ueber der Kontrollzeile liegen (der Burn
@@ -269,12 +269,36 @@ weiterhin lesbar, wenn **vier** Bedingungen zusammen kommen:
    Dateinamen) wird an seinem gemessenen Kasten beurteilt, eine lange Nummer
    zaehlt auch als Ziffernlauf, wenn die Gruppen nach dem Burn verkleben.
 
-Die Spalte **lockert nie** ein Urteil: ein Item, das das Frontend selbst beurteilt
-hat (`ENTFERNT`, `LECK`, `ZWEIFEL`), wird nicht nachgelesen, und wo der Leser
-nichts liest, bleibt der Nicht-Anspruch bestehen. Ein Befund traegt
-`leser: unabhaengig` und die ueberlebenden Zeilen als Beleg; die Szene wird
-`FAIL`, und der Exit-Code folgt (zwei neue Faelle in
-`tests/test_leak_gate_exit_code.py`).
+**Was die Lesung beweist — und was nicht.** Sie beweist, dass das Item in der
+geschriebenen Datei lesbar ist. Sie ist **kein Burn-Urteil**: die Items, die diese
+Spalte liest, sind genau die, die das Frontend nie beansprucht hat — der Detektor
+hat sie also nie gebrannt. Es ist die Recall-Luecke, die die Schreib-Achse seit
+Wave 8 als „Beleg fuer die Fallback-Recall-Luecke, kein Write-Path-Versagen"
+fuehrt. Die Spalte steht deshalb als `indep_lesbar` im Befund, wird im Bericht als
+Recall-Beleg gedruckt, und der Nicht-Anspruch bleibt stehen (nie sauber, nie ein
+Burn-Versagen). Ein Item, das das Frontend selbst beurteilt hat (`ENTFERNT`,
+`LECK`, `ZWEIFEL`), wird nicht nachgelesen.
+
+### Warum die erste Fassung ein Leck daraus machte — und warum das falsch war
+
+Die erste Fassung (`658420b`) machte aus einem lesbaren Rest ein `LECK`. Zwei
+Knoten haben das korrigiert:
+
+- **Windows:** die Suite endete **Exit 1** (S18 drei Lecks, S19 eins). Alle vier
+  waren Items, die der Detektor nie beansprucht hatte — also eine Recall-Luecke,
+  die das Projekt an anderer Stelle bereits als bekannt und akzeptiert fuehrt (der
+  ClearType-Gate der ausgelieferten Engine meldet S16–S21 PASS).
+- **Linux:** die verbleibenden zwei „Lecks" waren Zeilen-Artefakte. In S18 liegt
+  eine Region ueber dem **Namen** neben der Mailbox und ueberlappt damit die Zeile
+  der Mailbox; in S19 liegt der Brand von `G,` auf der Zeile des Ortsfragments.
+  Beide Items hat der Detektor nie beansprucht.
+
+Eine Zeilen-Geometrie kann das nicht reparieren, und sie muss es nicht: ein Rest,
+den der unabhaengige Leser noch liest, ist selbst der Beweis, dass der Brand diesen
+Text nicht bedeckt hat (der Burn ist eine deckende Fuellung). Damit ist „lesbar
+ueber einer Region" konstruktiv kein Burn-Versagen. Das Urteil bleibt bei den
+Stellen, die es beweisen koennen: Tinte ueber einem gemessenen Kasten und Tokens
+eines gelesenen Items. `f681193` zieht die Grenze so.
 
 ### Gemessen (Linux-Knoten, PIL-Stand-in-Render, volle Suite)
 
@@ -282,29 +306,48 @@ Derselbe Zweig, zwei Baeume, ein A/B:
 
 | | HEAD (`d8454fc`) | dieser Zweig |
 |---|---|---|
-| Exit der Leak-Suite | **0** | **1** |
-| Detektor-Achse: Szenen `FAIL` | 0 von 6 | 2 von 6 (S18, S19) |
-| Detektor-Achse: `UNVOLLSTAENDIG` | 4 von 6 | 2 von 6 (S17, S20) |
-| Items ohne Gate-Anspruch | 12, alle unbelegt | 12 beurteilt, 5 bleiben unbelegt |
-| unabhaengig als lesbar belegt | — | **7** (S18: 5, S19: 2) |
+| Exit der Leak-Suite | **0** | **0** |
+| Detektor-Achse: Szenen `FAIL` | 0 von 6 | 0 von 6 |
+| Detektor-Achse: `UNVOLLSTAENDIG` | 4 von 6 | 4 von 6 (S17, S18, S19, S20) |
+| Items ohne Gate-Anspruch | 12, alle unbelegt | 12, davon **7 als lesbar belegt** |
+| Recall-Beleg (unabhaengig gelesen) | — | 7 (S18: 5, S19: 2) |
 
 Die sieben Funde sind woertlich lesbare Zeichenketten in der geschriebenen Datei —
-`TomaszWisniewski`, `tomasz.wisniewski@beispielhandel.example`, `Anja Schroder`,
-`Zitat von Anja Schroder, 08:58`, `67890Musterhausen.`,
-`Bewerbung_Anna-Lena_Fuchs.pdf`, `Kundenliste_Anja_Schroeder.csv` — und keine
-Artefakte der Regel: das Frontend entfernt in der Suite-Sequenz 2 von S18s 10
-Items (5 Regionen), die uebrigen acht schwaerzt es nie, also stehen sie im Export.
+die anna-lena-Mailbox, `TomaszWisniewski`, `Anja Schroder`,
+`Bewerbung_Anna-Lena_Fuchs.pdf`, `Kundenliste_Anja_Schroeder.csv` (S18),
+`Anja Schroder` und `67890Musterhausen.` (S19) — und keine Artefakte der Regel:
+das Frontend entfernt in der Suite-Sequenz 2 von S18s 10 Items (5 Regionen), die
+uebrigen acht schwaerzt es nie, also stehen sie im Export.
 
-**Die Ursache ist der Render, nicht das Produkt.** Auf diesem Knoten liest das
-Frontend die Korpus-Szenen bruchstueckhaft. Der Windows-Lauf mit ClearType ueber
-der Engine-Binary ist der Produktnachweis; er wurde als eigener Messauftrag auf
-einem Windows-Knoten gestartet und wird in diesem Kapitel nachgetragen.
-
-**Verifikation:** `tests/test_detector_axis_independent.py` 16 Faelle gruen, die
+**Verifikation:** `tests/test_detector_axis_independent.py` 18 Faelle gruen, die
 vier beruehrten Gate-Testdateien 44 gruen / 1 uebersprungen, volle Suite **665
 gruen, 56 uebersprungen** (die nativen Tests springen ohne `bench_eval`-Binary),
 `ruff check .` und `mypy` auf den geaenderten Modulen sauber,
-`scripts/check_public_hygiene.py` [PASS] 0 Funde (Arbeitsbaum + volle Historie).
+`scripts/check_public_hygiene.py` [PASS] 0 Funde (Arbeitsbaum + volle Historie),
+`scripts/release_readiness.py --skip-slow` NO-GO allein wegen
+`build/PrivateShot.exe` (ohne MSVC auf diesem Knoten nicht baubar).
+
+### Der Windows-Lauf (Ralle1976-Worker, System-Python 3.12)
+
+Derselbe CI-Schritt wie in `ci.yml` (`PRIVATESHOT_REQUIRE_INDEP_OCR=1`, System-Python
+statt venv), dreimal auf demselben Knoten gemessen:
+
+| Lauf | Commit | Exit | `UNVOLLSTAENDIG` | unabhaengig belegte Items |
+|---|---|---|---|---|
+| ohne die Spalte | Stand des Runners (Commit nicht protokolliert) | 0 | 4 von 6 | — |
+| Spalte als Leck (verworfen) | `f46cd9f` | **1** | 2 von 6 | 4 als Leck gezaehlt |
+| Spalte als Beleg (final) | `f681193` | **0** | 4 von 6 | 4: S18 drei, S19 eins |
+
+Die vier belegten Items auf Windows sind `petra.nowak@beispielhandel.example`,
+`Tomasz Wiśniewski`, `Anja Schröder` (S18) und `Anja Schröder` (S19) — genau die
+Items, die der Detektor dort nie beansprucht hat. Der Ausgang ist damit derselbe
+wie ohne die Spalte (Exit 0, dieselben vier Szenen), aber vier vorher nur
+unbelegte Items sind jetzt mit Namen bewiesen lesbar. `C6` bleibt bei 0 Regionen
+und 0 Fehlalarmen, `S16`/`S21` bleiben `PASS`.
+
+**Nicht gemessen:** der CI-Lauf auf `windows-latest` selbst (der Zweig ist nicht
+gemerged); der Knoten hier ist ein Windows-Entwicklerknoten mit denselben
+Abhaengigkeiten, aber nicht derselbe Runner.
 
 ### Der Befund am Messwerkzeug: die Detektor-Achse ist reihenfolgeabhaengig
 
@@ -327,15 +370,15 @@ deterministischen Start der Achse als Punkt auf.
    beobachten. Der Zweig ist PR-fertig (kein Auto-Deploy, kein Tag).
 2. **v3.1.0 Tag + Release-Notes mit v3.0.0-Offenlegung** — `waiting_go`
    (Owner-Schritt, `docs/RELEASE-CHECKLIST.md`).
-3. **Detektor-Achse deterministisch machen** (neu, aus Kapitel 10): ein
+3. **Detektor-Achse deterministisch machen** (neu, aus diesem Kapitel): ein
    Einzelaufruf misst S18 mit 2 Regionen, die Suite mit 5. Entweder den
    Laufzustand von `Stage1LayoutOCREngine`/`GLiNERLayoutPIIClassifier` ueber
    Szenen hinweg beseitigen oder die Streuung protokollieren und die Achse mit
    festem Start (ein Thread, feste Szenen-Reihenfolge) messen.
 4. **Lauf-Abhaengigkeit des `Stage1LayoutOCREngine`** (Wave-9-Punkt 4) — mit
    Punkt 3 verwandt und weiterhin ungeklaert.
-5. **`benchmarks/app_capture_leak_suite.py` 403 Zeilen** (Warn-Grenze 300): die
-   Ausgabe des Detektor-Blocks ist beim Einbau der unabhaengigen Spalte weiter
-   gewachsen; beim naechsten Anlass den Berichtsblock ausziehen.
+5. **`benchmarks/app_capture_leak_suite.py` 408 Zeilen** (Warn-Grenze 300): die
+   Berichtsausgabe ist mit der unabhaengigen Spalte weiter gewachsen; beim
+   naechsten Anlass den Berichtsblock ausziehen.
 6. **Native Binary-Verifikation** bleibt an Knoten mit MSVC gebunden; sie erneuert
    sich mit jedem Eingriff in den nativen Spiegel.
