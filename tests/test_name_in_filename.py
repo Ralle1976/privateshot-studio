@@ -12,7 +12,6 @@ import sys
 from pathlib import Path
 
 import numpy as np
-import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -84,9 +83,9 @@ def test_verschmolzenes_token_behaelt_die_trennerbalken():
     dem Token, das bleibt: die Engine misst die verschmolzenen Token, und ein neu
     gebautes Token traegt keine Balken - die Dateinamen-Regel liefe an ihm nie."""
     from src.pipeline.ocr_engine import (
+        OCRToken,
         _annotate_separator_bars,
         _merge_split_numeric_tokens,
-        OCRToken,
     )
 
     pixels = np.full((40, 90, 4), 255, dtype=np.uint8)
