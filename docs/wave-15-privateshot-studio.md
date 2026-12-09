@@ -1,146 +1,97 @@
 # Wave 15 Handover — privateshot-studio
 
-Wave 15 (`job-mxg8o05m-d7a5c7`) had one hard law: ship a real end-user feature, a
-missing core function, or a verified functional fix — no meta-documentation wave.
-It shipped **a verified leak fix in the shipped engine**, measured on the engine
-binary, plus two user-facing defects in the help file.
+Wave 15 hatte ein hartes Gesetz: ein echtes Endnutzer-Feature, eine fehlende
+Kernfunktion oder einen verifizierten Funktions-Fix — keine Meta-Welle. Sie hat
+**einen verifizierten Leak-Fix in der ausgelieferten Engine** geliefert, plus die
+Messschicht, auf der jedes Gate urteilt. Drei Etappen, drei Fleet-Branches;
+nichts gemergt, nichts getaggt, nichts publiziert — der Merge ist der PR, und der
+Merge ist Owner-Aktion.
 
-The branch builds on `c675be5` (= `main`). No merge, no tag, no publish.
+## Die Etappen
 
-## 0. Rollen-Grill vor dem Coding (intern, ohne Rueckfragen)
+| Etappe | Job | Branch | Ergebnis |
+|---|---|---|---|
+| Umsetzung | `job-mxg8o05m-d7a5c7` | `fleet/job-mxg8o05m-d7a5c7` | der Engine-Fail-Safe für den verlorenen Dateinamen-Trenner, der headless-fahrbare `tok`-Modus, drei Regressionstests, zwei Hilfe-Korrekturen |
+| Abnahme | `job-mxga31ko-d77014` | `fleet/job-mxga31ko-d77014` | vier verifizierte Fixes an der Messschicht, Gegen-Audit (Fremdfamilie), der native Nachweis über CI-Lauf 62, Visual-Proof über alle sieben Szenen |
+| PR-Readiness & Handover | `job-mxgbuuj1-7fabff` | `fleet/job-mxgbuuj1-7fabff` | Re-Verifikation auf dem Merge-Kandidaten, PR Richtung `main`, dieser konsolidierte Handover-Stand |
 
-| Rolle | Frage | Antwort / Entscheidung |
-|---|---|---|
-| **Produktleiter** | Was sieht der Nutzer im 15-Minuten-Test? | Er redactiert eine Dateiliste. Bei `Bewerbung_Anna-Lena_Fuchs.pdf` bleibt der Name geschwaerzt — ausser der OCR verliert einen Trenner: dann blieb **der Name lesbar**. Das ist kein Komfortthema, das ist das Produktversprechen. |
-| **Architekt** | Welche Schicht besitzt den Fehler? | Die Engineschicht, und er war eine Paritaetsluecke: die Referenz (`post_passes.file_name_regions`) deckte das ganze Wort, die ausgelieferte Engine brach mit `continue` ab. Zweiter Befund: `RunFileNameNameSelfTest()` lief nur im GUI-`--selftest`, also nie auf einem headless Knoten — deshalb ueberlebte die Luecke. |
-| **UX/Handling** | Was ist die richtige Bedienung? | Unveraendert. Die Hilfe nannte zwei Dinge falsch, die ein Nutzer sofort merkt: 40 statt 50 Undo-Schritte, und Auto-Maske auf `Strg+Z` (das ist Undo). |
-| **Security/Zero-Leak** | Neue Angriffsflaeche? | Keine. Die Aenderung kann nur **mehr** abdecken, nie weniger. Kein Netzwerk, kein Dienst, keine Secrets, keine absoluten Pfade in Meldungen. |
-| **QA** | Wie wird das bewiesen? | Gemessen, nicht gelesen: der Engine-Binary wurde mit und ohne Fix gebaut und ueber `tok`-Zeilen mit gemessenen Trennern gefahren. |
+Das vollständige Abnahmeprotokoll (Mess-Tabellen, Gegen-Audit, Grenzen) steht in
+`docs/wave-15-abnahme-privateshot-studio.md`; die Produktänderungen stehen im
+CHANGELOG unter `[Unreleased]`.
 
-**Dokumenten-Befund:** `docs/SPEC_WALL.md` und `docs/ACCEPTANCE_TESTS.md` existieren
-weiterhin nicht (wie in Wave 14); der Rahmenplan ist `ARCHITECTURE_NOTE.md`, die
-Abnahmekriterien liegen als ausfuehrbare Tests vor. **Issues:** #1 und #5 sind laut
-ROADMAP ausgeliefert, #4 (winget) wartet auf den CLA-Klick zu PR #500041. Schliessen
-ist eine Owner-Aktion.
+## Was die Welle dem Nutzer bringt
 
-## 1. Der Leak: die Engine schwieg, wo die Referenz abdeckte
+1. **Der Leak ist zu:** die Engine brach den Dateinamen-Durchlauf ab, wenn der
+   OCR einen Trenner verlor (`Baverbung/nna-Lena_Fuchs.pdf`, 2 Balken / 1
+   Unterstrich) — der Name blieb in der geschriebenen Datei lesbar. Der
+   Fail-Safe-Zweig der Referenz deckt jetzt auch in der Engine das **ganze Wort**;
+   gemessen auf dem Engine-Binary: vorher `regs=0` (Name lesbar), nachher eine
+   `REDACT`-Region über das ganze Wort. Ein konsistentes Dokument-Dateiname
+   (`Protokoll_KW45.pdf`) bleibt unberührt.
+2. **Der native Dateinamen-Pfad ist headless beweisbar:** `bench_eval` nimmt
+   gemessene Trennerbalken im `tok`-Format (striktes Feldmuster; ein kaputtes
+   Feld endet mit Exit 2, nicht mit einem Abbruch) und führt den
+   Dateinamen-Selbsttest bei jedem Lauf aus. Drei Regressionstests pinnen ihn.
+3. **Die Messschicht urteilt nach der Szene, nicht nach der Aufrufreihenfolge:**
+   der Font-Cache des Korpus trägt die Staerke, die Trennerbalken werden **nach**
+   dem Ziffern-Merge gemessen, die Endungs-Schnitt ist mit der Engine paritätisch.
+   Vorher meldete dasselbe Gate über die Einzelszene einen Fehlalarm in der
+   Kontrollszene — jetzt nicht mehr (gemessen, vor/nach).
+4. **Die Hilfe nennt die Realität:** 50 statt 40 Undo-Schritte, Auto-Maske ist
+   die Schaltfläche, nicht `Strg+Z`.
+5. **Der native Nachweis (CI-Lauf 62 auf dem Branch):** alle fünfzehn Schritte
+   grün — volle Suite **818 grün, 6 übersprungen** mit nativen Tests,
+   ClearType-Gate über die **ausgelieferte Engine** alle sieben Szenen **PASS**
+   (S18 mit 10 Regionen, Kontrolle 0 Fehlalarme), Corpus-Leak-Gate 0 Lecks /
+   0 Fehlalarme, Blind-Spot-Gate „ohne jeden Besitz: 0, Engine-LECK: 0" — die
+   beiden S18-Dateinamen werden von der Engine **mit Tinte weg** entfernt (2/2).
 
-- **Befund:** `src/native/privateshot_inference.cpp` brach den Dateinamen-Durchlauf
-  mit `if (!DetectFileNameName(...)) continue;` ab. Die Referenz hat an dieser
-  Stelle einen Fail-Safe-Zweig: zeigt das Bild **mehr** Balken als der Text
-  Unterstriche hat und traegt ein Teil eine Namensform, wird das **ganze Wort**
-  gedeckt (`post_passes.py:42-57`).
-- **Warum das ein Leak ist:** `Baverbung/nna-Lena_Fuchs.pdf` (die S18-Form) hat
-  einen Unterstrich, das Bild zwei Balken. `DetectFileNameName` braucht zwei
-  aufeinanderfolgende Namensformen und findet nur `Fuchs` — also `continue`.
-  Die Engine lieferte **keine Region**; `Anna-Lena` und `Fuchs` blieben in der
-  geschriebenen Datei lesbar.
-- **Gemessen auf dem Engine-Binary (`build/bench/bench_eval.exe`):**
+## Verifiziert auf dem Merge-Kandidaten (diese Etappe)
 
-  | Fall | ohne Fix | mit Fix |
-  |---|---|---|
-  | `Baverbung/nna-Lena_Fuchs.pdf`, 2 Balken / 1 Unterstrich | `regs=0` — **Name lesbar** | `regs=1`, ganzes Wort `REDACT` |
-  | `Protokoll_KW45.pdf`, 1 Balken / 1 Unterstrich | `regs=0` | `regs=0` (unveraendert) |
-  | `Bewerbung_Anna-Lena_Fuchs.pdf`, 2 Balken / 2 Unterstriche | `regs=1`, `x=815 w=134` | `regs=1`, `x=815 w=134` (unveraendert) |
-
-- **Fix:** der Fail-Safe-Zweig der Referenz ist 1:1 in die Engine gespiegelt,
-  inklusive des `reason`-Textes. Er kann nur abdecken, nie weniger.
-
-## 2. Die Engine ist jetzt headless pruefbar
-
-- **Befund:** die Unter-Token-Geometrie war headless **nicht** fahrbar — die Balken
-  kommen im Bildmodus aus den Pixeln, und `LoadTokTsv` konnte sie nicht uebergeben.
-  `RunFileNameNameSelfTest()` lief nur aus `main_win32.cpp:7236` (`--selftest`).
-- **Jetzt:** `benchmarks/bench_eval.cpp` liest ein optionales 7. Feld
-  (`"l:r;l:r"`) als gemessene Balken — mit einem strikten Musterwaechter
-  (`0123456789:;`), damit ein Textfeld nie als Balkenliste gelesen wird — und
-  ruft `RunFileNameNameSelfTest()` bei jedem Lauf auf (Exit 4 bei Fehler).
-- **Damit** ist der native Dateinamen-Pfad erstmals als Regressionstest gepinnt
-  (`tests/test_name_in_filename.py`, drei Tests, `skip` ohne Binary).
-
-## 3. Der Dateiendungs-Punkt ist gemessen — und bleibt offen
-
-Der ROADMAP-Punkt „die Endung `.pdf` wird mitgedeckt" wurde in dieser Welle
-**gemessen** statt weiter geraten, mit dem Ergebnis, dass er **ohne Fontmetriken
-nicht schliessbar** ist:
-
-- Auf dem echten 14-px-Segoe-UI-Rendering von `Bewerbung_Anna-Lena_Fuchs.pdf`
-  traegt der Punkt (Spalten 183–185) keine Tinte ueber dem Basislinien-Band —
-  aber **neun weitere Laeufe** im selben Wort tun dasselbe: die Bodenstriche von
-  `u`, `c` und `s` sehen unter diesem Test identisch aus.
-- Auf der Basislinie **verschmilzt** der Punkt mit seinen Nachbarn zu einem
-  durchgehenden Lauf (Zeile 13: Spalten 181–188). Er ist also auch ueber freie
-  Spalten nicht isolierbar.
-- Eine Regel, die auf einem punktfoermigen Lauf endet, muesste sich daher auf eine
-  Positions**schaetzung** stuetzen. Landet sie ein Zeichen zu weit links, bleibt
-  der Nachname teilweise lesbar. Genau das verweigert dieser Pfad bewusst.
-
-**Entscheidung:** nicht ausgeliefert. Ein erster Entwurf (Pixelbeweis + Anteilpruefung)
-wurde implementiert, gemessen, als nicht belastbar verworfen und **vollstaendig
-zurueckgenommen** — kein toter Code, kein halber Beweis. Der Befund steht in
-`ROADMAP.md`, damit eine spaetere Welle nicht erneut eine undichte Heuristik baut.
-
-## 4. Verhaltensaenderungen (bewusst)
-
-1. **Die Engine deckt ein Dateiname-Wort ab, dessen Trenner der OCR verloren hat**
-   (vorher: keine Region). Referenz und Engine sind an dieser Stelle jetzt gleich.
-2. **`bench_eval.exe` fuehrt den Dateinamen-Selbsttest bei jedem Lauf aus** und
-   nimmt optionale Balken im `tok`-Format an. Ein bestehendes 6-Feld-TSV ist
-   unveraendert.
-3. **Die Hilfe nennt 50 statt 40 Undo-Schritte** und dokumentiert Auto-Maske nicht
-   mehr auf `Strg+Z` (das ist Undo; Auto-Maske ist die Schaltflaeche).
-
-## 5. Verifiziert (auf diesem Knoten gemessen)
-
-| Pruefung | Ergebnis |
+| Prüfung | Ergebnis |
 |---|---|
-| Volle Suite, Python 3.12 | **795 gruen, 23 uebersprungen** (vorher 759/56 — der Bench-Binary existiert jetzt, 33 native Tests laufen statt zu skippen, plus 3 neue) |
-| `tests/test_name_in_filename.py` | **19 gruen**, davon 3 neue Engine-Tests |
-| Engine-Binary mit/ohne Fix | Tabelle in Abschnitt 1 — der Leak ist gemessen, nicht behauptet |
+| Hygiene-Gate (Arbeitsbaum + HEAD-Historie) | **PASS, 0 Funde** |
+| Volle Suite, Python 3.12, Linux, ohne Windows-Binary | **763 grün, 61 übersprungen, 0 failed** |
+| `ruff` | **All checks passed** |
 | `mypy` | sauber (39 Dateien) |
-| `ruff` | **nicht ausfuehrbar auf diesem Knoten** — `ruff 0.7.4` kennt `UP045` nicht, `pyproject.toml` ist unveraendert. Mit dem Regelsatz des Projekts isoliert geprueft: **keine neuen Fehler** (die 2 `E402` sind der `sys.path`-Bootstrap und auf HEAD identisch) |
-| Hygiene-Gate | **PASS, 0 Funde** (Arbeitsbaum + HEAD-Historie) |
-| `bench_eval.exe` | neu gebaut, Dateinamen-Selbsttest laeuft und ist gruen |
 
-## 6. Grenzen (bewusst, ehrlich)
+Die Code-Änderungen der Welle sind seit CI-Lauf 62 unverändert; diese Etappe
+trägt nur Dokumentation und den PR. Der PR-CI-Lauf wiederholt dieselben Gates
+auf der Spitze des PR-Branches.
 
-- **`PrivateShot.exe` konnte auf diesem Knoten nicht gebaut werden.**
-  `build_native.py` bricht in `ensure_sha256_code_signing` ab:
-  `New-SelfSignedCertificate` scheitert mit `0x8007007b ERROR_INVALID_NAME` — auch
-  fuer ein minimales Zertifikat ohne Provider-Angabe. Das ist eine Umgebungsgrenze
-  dieses Knotens, kein Codefehler. **Es wurde nicht mit dem persoenlichen Zertifikat
-  des Owners (`CN=Ralf Arnold`) signiert, um das zu umgehen.** Verifiziert wurde
-  deshalb ueber `benchmarks/build_bench.py` → `build/bench/bench_eval.exe`, das
-  dieselbe Engine linkt und nicht signiert.
-- **Daraus folgt fuer die naechsten Wellen:** die drei wirklich fehlenden
-  Endnutzer-Funktionen — **Bilddatei in den Editor oeffnen**, **Scrolling-Capture**,
-  **Window-Capture** — liegen alle in `main_win32.cpp` und sind auf einem Knoten ohne
-  App-Build **nicht verifizierbar**. Sie wurden deshalb bewusst nicht angefasst;
-  ein unkompilierter 9000-Zeilen-UI-Eingriff waere schlechter als keiner.
-- **Die Hilfe-Korrekturen sind gegen den Code geprueft, nicht gerendert** (kein
-  App-Binary, kein Screenshot).
-- **Der Endungs-Punkt bleibt offen** (Abschnitt 3) — gemessen, nicht geraten.
-- **Die Showcase-PNGs sind unberuehrt**: die Showcase-Szenen benutzen synthetische
-  `add_reg(...)`-Regionen und enthalten keinen Dateinamen, der Gate konnte hier
-  mangels App-Binary aber nicht gefahren werden.
-- **Kein Merge, kein Tag, kein Publish.** Show HN / Reddit / Scoop, winget-PR
-  (#500041, CLA) und `v3.1.0` bleiben `waiting_go` beim Owner.
+## Konkrete Restlücken für Wave 16 (priorisiert)
 
-## 7. Offene Punkte fuer die naechste Welle
+1. **Merge + `v3.1.0` (Owner):** den PR nach grüner Windows-CI mergen, den
+   gemergten Commit als `v3.1.0` taggen, Release-Notes **mit der Pflicht-Offenlegung
+   zu `v3.0.0`** (der veröffentlichte alte Tag predatet Export-Doubt-Gate,
+   Ink-Growth-Fix und IP-Schicht). Danach CI auf `main` beobachten.
+2. **Die zweite Lesung der Token-Box** (`architectural_ripple`, gemessen):
+   zerstört das OCR **einen** Namensteil, gibt die Dateinamen-Regel auf — auf der
+   ausgelieferten Engine **kein** Leck (nativ 2/2 entfernt), offen für den
+   ONNX-Fallback. Die Abhilfe ist eine **zweite Lesung** der Token-Box (Windows
+   OCR und ONNX-Fallback stehen der Engine beide zur Verfügung), **keine** Regel
+   auf zerstörtem Text: gemessen würde sie genau die zwei Kontroll-Dateinamen
+   (`Vertrieb_Q4_2026.xlsx`, zweimal) mitschwärzen, die lesbar bleiben müssen.
+3. **Die drei fehlenden Kernfunktionen** — die echten Lücken gegen
+   ShareX/Greenshot, alle in `main_win32.cpp`: **Bilddatei in den Editor
+   öffnen**, **Scrolling-Capture**, **Window-Capture**. Der native Build läuft
+   nachweisbar in der CI; abgenommen werden können sie nur mit einem
+   Screenshot-Beweis auf einem Windows-Knoten (Fleet-Windows-Knoten oder
+   Release-Maschine). Ein unkompilierter 9000-Zeilen-UI-Eingriff ist kein Plan.
+4. **Showcase-PNGs auf der Release-Maschine regenerieren** (`v3.1.0`-Binary,
+   Pipette-Cursor von der Callout-Beschriftung weg; Symbol-Glyphen-Drift) —
+   Owner-Aktion auf dem Windows-Knoten.
+5. **Show HN / Reddit / Scoop** nach dem Go einreichen; der winget-PR (#500041)
+   wartet auf den CLA-Klick.
 
-- **App-Build-Umgebung klaeren** (Owner): auf diesem Knoten laesst sich kein
-  Code-Signing-Zertifikat erzeugen. Solange das so ist, bleibt jede UI-Aenderung
-  unverifizierbar — und damit auch die drei fehlenden Kernfunktionen.
-- **Bilddatei oeffnen / Scrolling-Capture / Window-Capture** — die groessten
-  echten Luecken gegen ShareX/Greenshot, alle unverifizierbar ohne App-Build.
-- **CI auf dem naechsten `main`-Commit beobachten** (nach Merge dieses Branches):
-  erwartet wird ein gruener Windows-Job inklusive JUnit-Artefakt.
-- **v3.1.0:** Tag, Release-Notes inklusive der `v3.0.0`-Offenlegung, Show HN /
-  Reddit / Scoop und der winget-PR bleiben `waiting_go`.
+Stehende, gemessene Grenzen — nicht als Wave-16-Aufgabe missverstehen: der
+Endungs-Punkt (`.pdf` wird mit dem Namen gedeckt) ist ohne Fontmetriken nicht
+schliessbar (in der Umsetzungs-Etappe gemessen und begründet verworfen); die
+Frische-Regel der Binaries vergleicht Zeitstempel, keine Inhalte.
 
-## 8. Branch und Commits
+## Branch und Commits
 
-Alles liegt auf `fleet/job-mxg8o05m-d7a5c7` (aufgesetzt auf `c675be5` = `main`):
-der Engine-Fail-Safe, der headless-fahrbare `tok`-Modus mit Selbsttest, drei
-Engine-Regressionstests, die zwei Hilfe-Korrekturen und die ROADMAP-Notiz.
-Nichts gemergt, nichts getaggt, nichts publiziert.
+Alles liegt auf `fleet/job-mxgbuuj1-7fabff` (aufgesetzt auf
+`fleet/job-mxga31ko-d77014`, das `fleet/job-mxg8o05m-d7a5c7` enthält, das auf
+`c675be5` = `main` aufsetzt). Diese Etappe fügt nur den Handover-Stand hinzu; der
+PR trägt die ganze Welle. Kein Auto-Merge, kein Tag, kein Publish.
