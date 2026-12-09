@@ -144,7 +144,7 @@ def test_native_diagnose_fehlschlag_ist_kein_exit(monkeypatch, tmp_path):
 
 def test_ohne_lesung_besitz_referenz_spalte(monkeypatch, tmp_path):
     """modelle gesetzt, diag None: nur die Referenz-Spalte ist gemessen."""
-    stub = SimpleNamespace(classify=lambda tokens: [_region()])
+    stub = SimpleNamespace(classify=lambda tokens, **kwargs: [_region()])
     monkeypatch.setitem(sys.modules, "app_capture_detector_axis",
                         SimpleNamespace(classifier_fuer=lambda modelle: stub))
     items = [_item("schluessel", 10, 30, 10, 20)]
@@ -163,7 +163,7 @@ def test_ohne_lesung_besitz_nativ_spalte(tmp_path):
 
 def test_ohne_lesung_besitz_fuehrt_einen_zwilling_einmal(monkeypatch, tmp_path):
     """The readings are keyed by text, so the ownership report is too: one row, the worst box."""
-    stub = SimpleNamespace(classify=lambda tokens: [_region()])
+    stub = SimpleNamespace(classify=lambda tokens, **kwargs: [_region()])
     monkeypatch.setitem(sys.modules, "app_capture_detector_axis",
                         SimpleNamespace(classifier_fuer=lambda modelle: stub))
     _, _, abgedeckt, offen = _zwillinge(tmp_path)

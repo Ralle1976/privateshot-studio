@@ -259,7 +259,7 @@ def test_detector_axis_keeps_the_label_of_a_login_secret(engine, tmp_path: Path)
 def test_detector_axis_does_not_pass_vacuously(engine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     """A detector that claims nothing must fail the scene, not pass it."""
     class _Stumm:
-        def classify(self, tokens, enable_ip_address: bool = False):
+        def classify(self, tokens, enable_ip_address: bool = False, zweit_lesung=None):
             return []
 
     monkeypatch.setattr(sys.modules[__name__], "classifier_fuer", lambda _modelle: _Stumm())

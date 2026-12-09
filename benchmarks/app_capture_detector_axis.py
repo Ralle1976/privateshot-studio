@@ -33,7 +33,7 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
-from typing import List
+from typing import Any, List
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -64,6 +64,7 @@ from src.pipeline.memory_guard import SecurePixelBuffer
 from src.pipeline.ocr_engine import Stage1LayoutOCREngine
 from src.pipeline.pii_classifier import GLiNERLayoutPIIClassifier, RedactionRegion
 from src.pipeline.redactor import RedactionPipeline
+from src.pipeline.segment_reread import segment_leser
 
 _CLASSIFIER: dict[Path, GLiNERLayoutPIIClassifier] = {}
 
@@ -77,6 +78,37 @@ def classifier_fuer(modelle: Path) -> GLiNERLayoutPIIClassifier:
     if schluessel not in _CLASSIFIER:
         _CLASSIFIER[schluessel] = GLiNERLayoutPIIClassifier(schluessel, intra_op_threads=1)
     return _CLASSIFIER[schluessel]
+
+
+def fehlalarme_fuer(bleibt_lesbar: List[dict], tokens: List[Any], redact: List[Any]) -> List[str]:
+    """The redactions that cover a string the corpus says has to stay readable.
+
+    A part of a printed word is judged by the pixel box the corpus measured for it,
+    and by intersection: the box has to stay readable, so a region that touches it
+    at all is a false alarm. The token's centre said nothing there - a sub-token
+    region behind the separator (the name inside a file name) counted as covering
+    the word in front of it, so the right answer could never be certified, while a
+    whole-word region over the same token went unflagged whenever it missed the
+    centre.
+
+    The shipped-engine gate (`app_capture_bewertung.fehlalarme`) judges the same
+    entries by complete cover, which is looser: a region over half the box passes
+    there. That asymmetry is open - it can only be closed with an engine run.
+    """
+    treffer: List[str] = []
+    for eintrag in bleibt_lesbar:
+        teil = eintrag.get("teil")
+        if teil:
+            box = [int(wert) for wert in teil]
+            for r in redact:
+                if ueberlappt(r, box):
+                    treffer.append(f"{r.text!r} deckt {eintrag['text']!r}")
+            continue
+        for t in traeger(tokens, str(eintrag["text"])):
+            for r in redact:
+                if deckt(r, t):
+                    treffer.append(f"{r.text!r} deckt {eintrag['text']!r}")
+    return treffer
 
 
 def detektor_achse(
@@ -107,7 +139,9 @@ def detektor_achse(
     puffer = SecurePixelBuffer.from_rgba_array(np.array(np.asarray(bild), copy=True))
     tokens_vor = engine.run_on_buffer(puffer)
     lesung = lesung_signatur(tokens_vor)
-    regionen = classifier.classify(tokens_vor)
+    # The detector is the program: the file-name pass reads the boxes between the
+    # measured separators a second time, exactly as `RedactionPipeline` does.
+    regionen = classifier.classify(tokens_vor, zweit_lesung=segment_leser(engine, np.asarray(bild)))
 
     positionen = [lokalisieren(tokens_vor, eintrag) for eintrag in items]
     ablage = arbeits / ("detektor_" + name)
@@ -233,12 +267,7 @@ def detektor_achse(
     # A false alarm is a redaction that covers a string the corpus says has to
     # stay readable. A redaction that covers no ground-truth item is only
     # reported: it may be personal data the corpus does not describe.
-    fehlalarme: List[str] = []
-    for eintrag in bleibt_lesbar:
-        for t in traeger(tokens_vor, str(eintrag["text"])):
-            for r in redact:
-                if deckt(r, t):
-                    fehlalarme.append(f"{r.text!r} deckt {eintrag['text']!r}")
+    fehlalarme = fehlalarme_fuer(bleibt_lesbar, tokens_vor, redact)
 
     def attribuiert(r: RedactionRegion) -> bool:
         """A region is attributed when it covers a located token of an item or

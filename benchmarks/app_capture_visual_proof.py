@@ -32,6 +32,7 @@ from testkorpus.daten import Erwartungen
 from src.pipeline.memory_guard import SecurePixelBuffer
 from src.pipeline.ocr_engine import Stage1LayoutOCREngine
 from src.pipeline.redactor import RedactionPipeline
+from src.pipeline.segment_reread import segment_leser
 
 ROOT = Path(__file__).resolve().parents[1]
 SZENEN = {
@@ -63,7 +64,7 @@ def main() -> int:
         bild = Image.open(png).convert("RGBA")
         puffer = SecurePixelBuffer.from_rgba_array(np.array(np.asarray(bild), copy=True))
         tokens = engine.run_on_buffer(puffer)
-        regionen = classifier.classify(tokens)
+        regionen = classifier.classify(tokens, zweit_lesung=segment_leser(engine, np.asarray(bild)))
 
         RedactionPipeline.render_review_overlay(puffer, regionen).save(
             args.ausgabe / name.replace(".png", "_pruefung.png")

@@ -80,6 +80,31 @@ def split_parts(text: str) -> List[Tuple[str, int, int]]:
     return parts
 
 
+def ohne_endung(text: str) -> str:
+    """The word without a file extension - the cut `split_parts` applies to the last part.
+
+    A second reading of a segment comes back as the whole printed part
+    ('Fuchs.pdf'), and the shape test has to see what the rule sees.
+    """
+    treffer = EXTENSION.match(text)
+    return treffer.group("stem") if treffer else text
+
+
+def segment_boxen(token_x: int, token_w: int, bars: Sequence[Tuple[int, int]]) -> List[Tuple[int, int]]:
+    """The boxes between the measured separator bars, as (left, right) pixel edges.
+
+    The bars are the only anchors a word box has. With as many bars measured as the
+    text carries underscores, every part of the word sits in exactly one of these
+    boxes - which is what makes a second reading of a single part possible at all.
+    """
+    grenzen = [int(token_x)]
+    for links, rechts in bars:
+        grenzen.extend((int(links), int(rechts) + 1))
+    grenzen.append(int(token_x) + int(token_w))
+    boxen = [(grenzen[index], grenzen[index + 1]) for index in range(0, len(grenzen), 2)]
+    return [(links, rechts) for links, rechts in boxen if rechts > links]
+
+
 def detect_sub_token_name(text: str, is_name_shape: Callable[[str], bool]) -> Optional[SubTokenName]:
     """The person name inside a file name, or None.
 

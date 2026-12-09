@@ -145,12 +145,15 @@ def nativ_besitz(eintraege: list[dict], diag: dict, png: Path,
 
 def ohne_lesung_besitz(items: list[dict], keine_lesung: list[str], modelle: Path | None,
                        tokens_py: list[Any] | None, diag: dict | None,
-                       png: Path | None, redacted: Path | None) -> list[dict]:
+                       png: Path | None, redacted: Path | None,
+                       zweit_lesung: Any | None = None) -> list[dict]:
     """For each item no reader accounts for: what do the detectors own without reading?
 
     `nativ` is the shipped engine's verdict (None without an engine binary) and
     `tinte` the surviving ink it was proven with; `referenz` is the reference
-    classifier's claim (None without weights).
+    classifier's claim (None without weights). `zweit_lesung` is the reader the
+    file-name pass asks for a second reading of a segment box - the reference
+    column is measured over the same program the gates run.
     """
     eintraege = [e for e in items if str(e["text"]) in set(keine_lesung)]
     if not eintraege:
@@ -161,7 +164,9 @@ def ohne_lesung_besitz(items: list[dict], keine_lesung: list[str], modelle: Path
         # ONNX stack; the cache makes repeat scenes load it once.
         from app_capture_detector_axis import classifier_fuer
 
-        referenz = referenz_besitz(eintraege, classifier_fuer(modelle).classify(tokens_py))
+        referenz = referenz_besitz(
+            eintraege, classifier_fuer(modelle).classify(tokens_py, zweit_lesung=zweit_lesung)
+        )
     nativ: dict[str, tuple[str, int | None]] | None = None
     if diag is not None and png is not None and redacted is not None:
         nativ = nativ_besitz(eintraege, diag, png, redacted)

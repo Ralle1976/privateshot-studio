@@ -209,8 +209,8 @@ def test_mutation_drill_diakritika_name_schlaegt_feh(engine, tmp_path: Path):
         def __init__(self, inner):
             self.inner = inner
 
-        def classify(self, tokens):
-            regionen = self.inner.classify(tokens)
+        def classify(self, tokens, **kwargs):
+            regionen = self.inner.classify(tokens, **kwargs)
             for r in regionen:
                 if "Yilmaz" in r.text:
                     r.w = 40
@@ -244,7 +244,7 @@ def test_unlesbares_wort_wird_nie_als_entfernt_zertifiziert(tmp_path: Path):
     class Klassifikator:
         """The detector that covers the first name only."""
 
-        def classify(self, _tokens):
+        def classify(self, _tokens, **_kwargs):
             return [RedactionRegion(0, 725, 227, 40, 10, "Kenan", "FULL_NAME",
                                    1.0, "REDACT", "test")]
 

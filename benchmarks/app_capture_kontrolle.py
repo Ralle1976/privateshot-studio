@@ -23,6 +23,7 @@ from testkorpus.daten import Erwartungen
 
 from src.pipeline.memory_guard import SecurePixelBuffer
 from src.pipeline.ocr_engine import Stage1LayoutOCREngine
+from src.pipeline.segment_reread import segment_leser
 
 
 def pruefe_kontrolle(
@@ -39,7 +40,9 @@ def pruefe_kontrolle(
     classifier = classifier_fuer(modelle)
     bild = Image.open(png).convert("RGBA")
     puffer = SecurePixelBuffer.from_rgba_array(np.array(np.asarray(bild), copy=True))
-    regionen = classifier.classify(engine.run_on_buffer(puffer))
+    regionen = classifier.classify(
+        engine.run_on_buffer(puffer), zweit_lesung=segment_leser(engine, np.asarray(bild))
+    )
     treffer = sorted({r.text for r in regionen if r.action in ("REDACT", "REVIEW")})
     return {
         "szene": datei,

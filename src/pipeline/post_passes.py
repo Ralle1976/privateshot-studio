@@ -7,24 +7,104 @@ and their word lists stay the native engine's - this module only hosts them.
 
 from __future__ import annotations
 
-from typing import List, Sequence
+from typing import Callable, List, Sequence
 
 from src.pipeline.key_rescue import detect_garbled_secret_word
 from src.pipeline.label_value import SECRET, values_behind_label
 from src.pipeline.name_heuristics import is_name_shape_word
-from src.pipeline.name_in_filename import detect_sub_token_name, split_parts, sub_token_pixel_range
+from src.pipeline.name_in_filename import (
+    detect_sub_token_name,
+    ohne_endung,
+    segment_boxen,
+    split_parts,
+    sub_token_pixel_range,
+)
 from src.pipeline.ocr_engine import OCRToken
 from src.pipeline.pii_patterns import clean_word, fold_german
 from src.pipeline.redaction_region import RedactionRegion
 
+# (token, the boxes between its measured separator bars) -> one list of readings per box
+ZweitLesung = Callable[[OCRToken, Sequence[tuple[int, int]]], List[List[str]]]
 
-def file_name_regions(tokens: List[OCRToken], consumed: set[int]) -> List[RedactionRegion]:
+
+def _beste_lesung(lesung: Sequence[str]) -> str:
+    """The reading the rule judged: the first name-shaped one, else the first."""
+    for text in lesung:
+        if is_name_shape_word(ohne_endung(clean_word(text))):
+            return ohne_endung(clean_word(text))
+    return ohne_endung(clean_word(lesung[0])) if lesung else ""
+
+
+def _zweit_lesung_region(index: int, tok: OCRToken, zweit_lesung: ZweitLesung) -> RedactionRegion | None:
+    """The name a second reading finds in a word whose parts the page reading destroyed.
+
+    The rule is the file-name rule, unchanged: a run of at least two consecutive
+    name-shaped parts. New is only the reading of the parts - and it is taken per
+    segment box, so the region stays anchored at the measured separators.
+
+    The page reading stands wherever an isolated re-read confirms it: a document word
+    the page and the crop agree on ('Bewerbung') can never become a name through a
+    misread at another scale ('Bewerbunq'), which is what kept the file name in front
+    of the name readable. Only where the isolated re-read CONTRADICTS the page part is
+    that part destroyed, and only there do the further readings decide. A document
+    name whose parts read as they are ('Protokoll', 'KW45') has no run of two and
+    stays readable; a secret token with a bar in it has none either.
+    """
+    boxen = segment_boxen(tok.x, tok.w, tok.sep_bars)
+    teile = [clean_word(part) for part, _start, _end in split_parts(tok.text)]
+    if len(boxen) != len(teile):
+        return None
+    lesungen = zweit_lesung(tok, boxen)
+    if len(lesungen) != len(boxen):
+        return None
+    texte: List[str] = []
+    for teil, lesung in zip(teile, lesungen):
+        isoliert = ohne_endung(clean_word(lesung[0])) if lesung else ""
+        texte.append(teil if isoliert == teil else _beste_lesung(lesung))
+    geformt = [is_name_shape_word(text) for text in texte]
+    lauf: List[int] = []
+    best: List[int] = []
+    for position, shaped in enumerate([*geformt, False]):
+        if shaped:
+            lauf.append(position)
+            continue
+        if len(lauf) >= 2 and len(lauf) > len(best):
+            best = lauf
+        lauf = []
+    if not best:
+        return None
+    links, rechts = boxen[best[0]][0], boxen[best[-1]][1]
+    if rechts <= links:
+        return None
+    return RedactionRegion(
+        region_id=-1,
+        x=links,
+        y=tok.y,
+        w=max(1, rechts - links),
+        h=max(1, tok.h),
+        text="_".join(texte[position] for position in best),
+        data_type="FULL_NAME",
+        confidence=0.90,
+        action="REDACT",
+        reason="Personenname im Dateinamen (zweite Lesung der Segment-Boxen)",
+        token_ids=[index],
+        sub_token=True,
+    )
+
+
+def file_name_regions(
+    tokens: List[OCRToken], consumed: set[int], zweit_lesung: ZweitLesung | None = None
+) -> List[RedactionRegion]:
     """A person name inside a file name: 'Bewerbung_Anna-Lena_Fuchs.pdf'.
 
     For the OCR the whole file name is one word, so the name inside it stayed
     readable. The region covers the name only, anchored at the separators in the
     picture. When the anchors cannot be proven, the whole word is covered instead:
     too much is a cosmetic loss, a readable name is a data leak.
+
+    `zweit_lesung` reads the boxes between the measured separators a second time.
+    Without it the pass behaves exactly as before: a word whose parts the page
+    reading destroyed is left alone.
     """
     regions: List[RedactionRegion] = []
     for index, tok in enumerate(tokens):
@@ -32,33 +112,42 @@ def file_name_regions(tokens: List[OCRToken], consumed: set[int]) -> List[Redact
             continue
         name = detect_sub_token_name(tok.text, is_name_shape_word)
         if name is None:
-            # The recogniser lost a separator: the picture shows more bars
-            # than the text has underscores ('Bewerbung_Anna-Lena_Fuchs.pdf'
-            # comes back as 'Baverbung/nna-Lena_Fuchs.pdf'), so the parts
-            # cannot be trusted and the name rule cannot run. That is the same
-            # unprovable position the geometry fails safe on - cover the whole
-            # word, but only when it actually carries a name-shaped part, so a
-            # plain document file name stays readable.
-            if len(tok.sep_bars) <= tok.text.count("_"):
-                continue
-            if not any(is_name_shape_word(part) for part, _start, _end in split_parts(tok.text)):
-                continue
-            regions.append(
-                RedactionRegion(
-                    region_id=-1,
-                    x=tok.x,
-                    y=tok.y,
-                    w=max(1, tok.w),
-                    h=max(1, tok.h),
-                    text=tok.text,
-                    data_type="FULL_NAME",
-                    confidence=0.90,
-                    action="REDACT",
-                    reason="Personenname im Dateinamen (Trenner vom OCR verloren, Wort gesichert geschwaerzt)",
-                    token_ids=[index],
-                    sub_token=False,
+            if len(tok.sep_bars) > tok.text.count("_"):
+                # The recogniser lost a separator: the picture shows more bars
+                # than the text has underscores ('Bewerbung_Anna-Lena_Fuchs.pdf'
+                # comes back as 'Baverbung/nna-Lena_Fuchs.pdf'), so the parts
+                # cannot be trusted and the name rule cannot run. That is the same
+                # unprovable position the geometry fails safe on - cover the whole
+                # word, but only when it actually carries a name-shaped part, so a
+                # plain document file name stays readable.
+                if not any(is_name_shape_word(part) for part, _start, _end in split_parts(tok.text)):
+                    continue
+                regions.append(
+                    RedactionRegion(
+                        region_id=-1,
+                        x=tok.x,
+                        y=tok.y,
+                        w=max(1, tok.w),
+                        h=max(1, tok.h),
+                        text=tok.text,
+                        data_type="FULL_NAME",
+                        confidence=0.90,
+                        action="REDACT",
+                        reason="Personenname im Dateinamen (Trenner vom OCR verloren, Wort gesichert geschwaerzt)",
+                        token_ids=[index],
+                        sub_token=False,
+                    )
                 )
-            )
+                continue
+            # Picture and text agree on the separators, so every part sits in a box
+            # of its own - only the reading of a part is destroyed. A second reading
+            # of those boxes is the one thing that can tell a name from a document
+            # name here; a text rule on the destroyed parts could not.
+            if len(tok.sep_bars) < tok.text.count("_") or zweit_lesung is None:
+                continue
+            region = _zweit_lesung_region(index, tok, zweit_lesung)
+            if region is not None:
+                regions.append(region)
             continue
         span = sub_token_pixel_range(tok.text, name, tok.sep_bars, tok.x, tok.w)
         if span is None:

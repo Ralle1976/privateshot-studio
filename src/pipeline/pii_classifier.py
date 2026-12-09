@@ -37,7 +37,12 @@ from src.pipeline.model_manifest import (
 from src.pipeline.ocr_engine import OCRToken
 from src.pipeline.pack_rules import PackRules
 from src.pipeline.pii_patterns import clean_word, is_date_shape
-from src.pipeline.post_passes import file_name_regions, key_rescue_regions, label_value_regions
+from src.pipeline.post_passes import (
+    ZweitLesung,
+    file_name_regions,
+    key_rescue_regions,
+    label_value_regions,
+)
 from src.pipeline.redaction_region import RedactionRegion
 
 STRUCTURED_TYPES = {
@@ -118,12 +123,15 @@ class GLiNERLayoutPIIClassifier:
         return build_layout_graph(tokens, enable_ip_address)
 
     def classify(
-        self, tokens: List[OCRToken], enable_ip_address: bool = False
+        self, tokens: List[OCRToken], enable_ip_address: bool = False,
+        zweit_lesung: ZweitLesung | None = None,
     ) -> List[RedactionRegion]:
         """Run GLiNER2.5 ONNX inference + layout region assembly.
 
         `enable_ip_address` mirrors the native engine's opt-in IP layer; with it off
-        (the factory default) no address is reported.
+        (the factory default) no address is reported. `zweit_lesung` is the reader the
+        file-name pass asks for a second reading of a segment box; without it that
+        pass behaves exactly as before.
         """
         if not tokens:
             return []
@@ -252,7 +260,7 @@ class GLiNERLayoutPIIClassifier:
                 )
             )
 
-        regions.extend(file_name_regions(tokens, consumed))
+        regions.extend(file_name_regions(tokens, consumed, zweit_lesung))
         regions.extend(key_rescue_regions(tokens, consumed))
         regions.extend(label_value_regions(tokens, consumed, label_origin))
         regions.extend(fragment_regionen(tokens, consumed, regions))

@@ -64,6 +64,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+import numpy as np
 from app_capture_gatentechnik import norm
 from app_capture_leak_suite import KONTROLLE, SZENEN, stelle_utf8_konsole
 from app_capture_schreib_achse import lesen
@@ -78,10 +79,12 @@ from blindstelle_besitz import (
 )
 from independent_ocr import IndependentOcr, require_indep_ocr
 from mbert_pass import MbertPass
+from PIL import Image
 from testkorpus import apps_leak
 from testkorpus.daten import Erwartungen
 
 from src.pipeline.ocr_engine import Stage1LayoutOCREngine
+from src.pipeline.segment_reread import segment_leser
 
 ROOT = Path(__file__).resolve().parents[1]
 KONTROLLE_FUNKTION = apps_leak.c6_kreditrechner
@@ -141,7 +144,10 @@ def szene_blindstelle(name: str, funktion, arbeits: Path, engine, mbert: MbertPa
     # being an open line and becomes a measured claim on both detector sides.
     keine_lesung = unlesbar_fuer_alle(py_unlesbar, native_unlesbar, indep_unlesbar)
     redacted = json_out.with_suffix(".redacted.png") if json_out else None
-    ohne_lesung = ohne_lesung_besitz(items, keine_lesung, modelle, tokens_py, diag, png, redacted)
+    ohne_lesung = ohne_lesung_besitz(
+        items, keine_lesung, modelle, tokens_py, diag, png, redacted,
+        zweit_lesung=segment_leser(engine, np.asarray(Image.open(png).convert("RGBA"))),
+    )
 
     zeilen: dict[int, list[str]] = {}
     for t in tokens_py:

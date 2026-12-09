@@ -17,6 +17,7 @@ from src.pipeline.export_policy import promote_open_doubts_to_redact
 from src.pipeline.memory_guard import SecurePixelBuffer, capture_screen_to_ram
 from src.pipeline.ocr_engine import OCRToken, Stage1LayoutOCREngine
 from src.pipeline.pii_classifier import GLiNERLayoutPIIClassifier, RedactionRegion
+from src.pipeline.segment_reread import segment_leser
 
 # Characters Windows rejects in file names, plus C0/C1 control characters.
 _ILLEGAL_FILENAME_CHARS = re.compile(r'[\x00-\x1f\x7f<>:"/\\|?*]')
@@ -129,7 +130,13 @@ class RedactionPipeline:
         else:
             tokens = precomputed_tokens
         t1 = time.perf_counter()
-        regions = self.classifier.classify(tokens, enable_ip_address=enable_ip_address)
+        # The file-name pass reads the boxes between the measured separators a second
+        # time; it needs the pixels the tokens were read from.
+        regions = self.classifier.classify(
+            tokens,
+            enable_ip_address=enable_ip_address,
+            zweit_lesung=segment_leser(self.ocr, sec_buf.as_numpy()),
+        )
         t2 = time.perf_counter()
 
         rss_mb = psutil.Process(os.getpid()).memory_info().rss / (1024 * 1024)
