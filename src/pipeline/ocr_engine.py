@@ -329,7 +329,11 @@ class Stage1LayoutOCREngine:
                     container_id=bid,
                 )
             )
-        return _merge_split_numeric_tokens(_annotate_separator_bars(tokens, rgba))
+        # The bars belong to the token that survives: the merge joins two tokens into
+        # one box, and a merged token built from scratch would carry no bars - the
+        # file-name rule would then never run on it. The native engine measures the
+        # merged tokens (privateshot_inference.cpp), the reference has to do the same.
+        return _annotate_separator_bars(_merge_split_numeric_tokens(tokens), rgba)
 
 
 def _annotate_separator_bars(tokens: List[OCRToken], rgba: np.ndarray) -> List[OCRToken]:

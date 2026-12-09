@@ -37,7 +37,10 @@ MIN_BAR_PX = 4
 # How far below the baseline a descender may reach.
 DESCENDER_ROWS = 4
 # A file extension is cut off the last part: it is never part of a name.
-EXTENSION = re.compile(r"^(?P<stem>.*?)\.(?P<ext>[A-Za-z0-9]{1,5})$")
+# The stem must not be empty - the native engine cuts the extension only behind
+# a dot that has a stem in front of it ('.pdf' stays '.pdf' there), and the two
+# sides have to read the same word.
+EXTENSION = re.compile(r"^(?P<stem>.+?)\.(?P<ext>[A-Za-z0-9]{1,5})$")
 # Safety margin on a side that no separator anchors (the OCR box is an estimate).
 UNANCHORED_MARGIN_PX = 2
 
