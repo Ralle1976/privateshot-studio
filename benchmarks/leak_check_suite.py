@@ -47,7 +47,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import binary_spawn as bsp
 import numpy as np
-from binary_freshness import fehlt_meldung, messfehler
 from independent_ocr import IndependentOcr, require_indep_ocr
 from mbert_pass import MbertPass
 from PIL import Image
@@ -238,14 +237,14 @@ def main() -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
 
-    exe = Path(sys.argv[sys.argv.index("--exe") + 1]) if "--exe" in sys.argv else DEFAULT_EXE
+    # Exit 1 is a leak or a false alarm. Without a binary no scene ran: the
+    # refusal comes before the models load. startpfad judges the in-tree binary
+    # path-free and names the remedy; a foreign path is the caller's words, so
+    # the existence check stays local, by name - the spawn would only say so
+    # later, with the path on it.
+    exe = bsp.startpfad(DEFAULT_EXE, root=ROOT)
     if not exe.is_file():
-        # Exit 1 is a leak or a false alarm. Without a binary no scene ran. The
-        # tree rule refuses path-free; a foreign path stays the caller's words.
-        print(fehlt_meldung(exe, ROOT) or f"[MESSFEHLER] {exe.name} fehlt unter dem angegebenen Pfad.")
-        return 2
-    if zeile := messfehler(exe, ROOT):
-        print(zeile)
+        print(f"[MESSFEHLER] {exe.name} fehlt unter dem angegebenen Pfad.")
         return 2
 
     OUT.mkdir(parents=True, exist_ok=True)

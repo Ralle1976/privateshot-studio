@@ -34,12 +34,20 @@ def _gates():
 
 
 def _gate_laeufe(exe: Path, wurzel: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, int]:
-    """Each gate's main() over `exe`: gate -> exit code."""
+    """Each gate's main() over `exe`: gate -> exit code.
+
+    A refusal used to be main()'s `return 2`; over the one spawn helper it is a
+    SystemExit(2). Both reach the shell as the same process exit, so the helper
+    reads either route as the gate's exit code.
+    """
     app_capture_native_benchmark, check_showcase_freshness, leak_check_suite, shared_blindspot_suite = _gates()
 
     def mit_argv(argv: list[str], main) -> int:
         monkeypatch.setattr(sys, "argv", argv)
-        return main()
+        try:
+            return main()
+        except SystemExit as abbruch:
+            return int(abbruch.code)
 
     for modul in (app_capture_native_benchmark, leak_check_suite, shared_blindspot_suite):
         monkeypatch.setattr(modul, "ROOT", wurzel)
@@ -88,3 +96,18 @@ def test_an_unknown_scene_is_no_verdict(tmp_path, monkeypatch, capsys):
                                       "--szenen", "gibt_es_nicht"])
     assert native_benchmark.main() == 2
     assert "[MESSFEHLER] unbekannte Szene: gibt_es_nicht" in capsys.readouterr().out
+
+
+def test_an_exe_without_a_path_is_a_measurement_error(monkeypatch, capsys):
+    """`--exe` as the last word used to end the leak gate on an IndexError traceback.
+
+    The raw `sys.argv` parse read `argv[index + 1]` before any judgment; over the
+    spawn helper the same slip is the canonical measurement error, exit 2.
+    """
+    import leak_check_suite
+
+    monkeypatch.setattr(sys, "argv", ["x", "--exe"])
+    with pytest.raises(SystemExit) as abbruch:
+        leak_check_suite.main()
+    assert abbruch.value.code == 2
+    assert "[MESSFEHLER] --exe ohne Pfad. Aufruf: --exe <pfad zum Binary>." in capsys.readouterr().out

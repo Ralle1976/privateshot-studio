@@ -9,6 +9,13 @@ All notable changes and development milestones for **PrivateShot** are documente
 
 ## [Unreleased]
 
+### Wave 14, PR-Readiness-Etappe: die zwei Corpus-Gates loesen `--exe` ueber die eine Spawn-Regel auf (`benchmarks/leak_check_suite.py`, `benchmarks/app_capture_native_benchmark.py`, `tests/test_gate_exit_codes.py`)
+
+- **Vorher:** beide Corpus-Gates (Windows-Schreibachse, nativer ClearType-Benchmark) trugen die Beurteilung des `--exe`-Pfads selbst — `is_file` + `fehlt_meldung` + `messfehler` + `return 2` — und das Leak-Gate las `--exe` roh aus `sys.argv`: `--exe` als letztes Wort endete in einem IndexError-Traceback.
+- **Jetzt:** beide loesen den Pfad ueber die eine Spawn-Regel (`startpfad`/`verlange_frisch`): die Absage kommt vor dem Szenen-Rendern aus einer Quelle, pfadfrei fuer das In-Tree-Binary und mit dem Rebuild-Befehl; `--exe` ohne Pfad ist der kanonische `[MESSFEHLER]` + Exit 2 statt eines Tracebacks; ein fremder, fehlender Pfad bleibt die Worte des Aufrufers und wird lokal nach dem Binary-Namen abgelehnt (die Welle-13-Zusage „ein fremder, fehlender Pfad antwortet mit dem Binary-Namen").
+- **Bewusst unveraendert:** die Blindstellen-Suite traegt ihre Beurteilung weiter selbst — ihr `--exe` ist optional (ohne sie keine native Lesung), und ihre Meldung erklaert die Konsequenz („die native Lesung wurde verlangt und hat nicht stattgefunden").
+- **Verifiziert (dieser Knoten, Linux, ohne Windows-Binary):** die Gate-/Spawn-/Leak-/Detektor-Tests (61) gruen; volle Suite **757 gruen, 57 uebersprungen** (Windows-nativ, 0 failed); `ruff`/`mypy` sauber (39 Dateien); Hygiene-Gate **PASS, 0 Funde**; `release_readiness.py --skip-slow` 7 PASS — der Showcase-Check bleibt auf diesem Knoten unverifizierbar (kein Windows-Binary; auf dem Windows-Knoten **4/4 byte-identisch**, s. Abschnitt darunter).
+
 ### Wave 14: die UI-Glyphen haengen nicht mehr am Font-Linking, das Showcase ist wieder das Produkt, und der rote CI-Lauf ist an der Wurzel erklaert (`src/native/ui_text.cpp`, 21 Zeichenstellen, `docs/screenshots/`, `tests/test_binary_freshness.py`)
 
 - **Vorher — der Drift:** das UI zeichnet Statusmarken (`✓ ⚠ ⊘ ⌨ ⇧ ⇩ ↺ ↻ ↶ ↷ ▶ ◀ ▾ ▸ ◂ ①②③ ✕ ⚡`) mit `Segoe UI`. Keine dieser 20 Marken ist in `segoeui.ttf`/`segoeuib.ttf` enthalten; GDI+ loest sie per Font-Linking auf, und die gewaehlte Glyphe haengt vom installierten Fontsatz ab. Gemessen: `⊘ Hotkey Aus` zeichnete auf dem Release-Knoten den durchgestrichenen Kreis, auf diesem Knoten bei 12 px fett eine **Tastatur** — und `check_showcase_freshness.py` meldete alle vier oeffentlichen PNGs als Drift, weil das Showcase aus einem anderen Fontzustand kam als das Binary. Die vier PNGs zeigten damit nicht das ausgelieferte Produkt.

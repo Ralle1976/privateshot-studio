@@ -53,7 +53,6 @@ from app_capture_gatentechnik import (
     norm,
     teil_tragende,
 )
-from binary_freshness import fehlt_meldung, messfehler
 from PIL import Image
 from testkorpus import apps_leak
 from testkorpus.daten import Erwartungen
@@ -168,22 +167,21 @@ def main() -> int:
     parser.add_argument("--json", type=Path, help="write the full report as JSON")
     args = parser.parse_args()
 
-    if not args.exe.is_file():
-        # Exit 1 is a scene that failed. Without a binary no scene ran. The
-        # tree rule refuses path-free; a foreign path stays the caller's words.
-        print(fehlt_meldung(args.exe, ROOT) or f"[MESSFEHLER] {args.exe.name} fehlt unter dem angegebenen Pfad.")
-        return 2
-    if zeile := messfehler(args.exe, ROOT):
-        print(zeile)
+    # Exit 1 is a scene that failed. Without a binary no scene ran: the refusal
+    # comes before the scenes render. verlange_frisch judges the in-tree binary
+    # path-free and names the remedy; a foreign path is the caller's words, so
+    # the existence check stays local, by name.
+    exe = bsp.verlange_frisch(args.exe, root=ROOT)
+    if not exe.is_file():
+        print(f"[MESSFEHLER] {exe.name} fehlt unter dem angegebenen Pfad.")
         return 2
     unbekannt = [name for name in args.szenen if name not in SZENEN]
     if unbekannt:
         print(f"[MESSFEHLER] unbekannte Szene: {', '.join(unbekannt)}")
         return 2
-    # The engine runs with the binary's directory as its working directory, so every
-    # path it gets has to be absolute - a relative one would be looked up below
-    # build/ and the engine would report a missing file.
-    args.exe = args.exe.resolve()
+    # The engine runs with the binary's directory as its working directory, so
+    # every path on its command line has to be absolute - the output path rides
+    # that command line, the binary's path is resolved by verlange_frisch.
     args.ausgabe = args.ausgabe.resolve()
     args.ausgabe.mkdir(parents=True, exist_ok=True)
     (args.ausgabe / "heuristics.json").unlink(missing_ok=True)
@@ -192,7 +190,7 @@ def main() -> int:
     fehler = 0
     unvollstaendig = 0
     for name in args.szenen:
-        bericht = pruefe_szene(name, SZENEN[name], args.exe, args.ausgabe)
+        bericht = pruefe_szene(name, SZENEN[name], exe, args.ausgabe)
         berichte.append(bericht)
         if bericht["status"] == "FAIL":
             fehler += 1
@@ -208,7 +206,7 @@ def main() -> int:
         for t in bericht["unzugeordnet"]:
             print(f"      (keinem Item zugeordnet) {t!r}")
 
-    kontrolle = pruefe_kontrolle(args.exe, args.ausgabe)
+    kontrolle = pruefe_kontrolle(exe, args.ausgabe)
     berichte.append(kontrolle)
     if kontrolle["status"] == "FAIL":
         fehler += 1

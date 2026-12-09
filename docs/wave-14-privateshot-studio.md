@@ -241,9 +241,8 @@ kein Kaeufer-Veto.
 - **CI auf dem naechsten `main`-Commit beobachten** (nach Merge dieses Branches):
   erwartet wird ein gruener Windows-Job inklusive des neuen JUnit-Artefakts.
 - **v3.1.0:** Tag und Release-Notes inklusive der `v3.0.0`-Offenlegung —
-  `waiting_go`; Show HN / Reddit / Scoop-Bucket und der winget-PR ebenso.
-- **Optional:** die beiden Corpus-Gates koennten `--exe` ebenfalls ueber
-  `startpfad` aufloesen (ihre argparse-Meldungen sind gepinnt, kein Zwang).
+  `waiting_go`; Show HN / Reddit / Scoop-Bucket und der winget-PR (#500041, CLA)
+  ebenso.
 - **Optional:** ein headless-Renderer fuer den File-Guard-Tab, damit dessen
   Statusmasten visuell gepinnt werden koennen (heute nur der gemeinsame
   Zeichenweg).
@@ -259,3 +258,24 @@ Etappe `fleet/job-mxfofeyt-408aac` setzt darauf auf und traegt die Befunde aus
 Abschnitt 7 (21. Zeichenstelle, vier fehlende Marken, Carrier-Pins, ehrliche
 Fallback-Formulierung, Tests); jeder Baum fuer sich getestet, nichts gemergt,
 nichts getaggt.
+
+Die PR-Readiness-Etappe (`fleet/job-mxfqmr6z-2af4f1`, aufgesetzt auf dem
+Abnahme-Branch) verifiziert den gemeinsamen Stand auf dem Fleet-Linux-Knoten
+und schliesst den optionalen Restpunkt aus Abschnitt 9: die zwei Corpus-Gates
+(Windows-Schreibachse, nativer ClearType-Benchmark) loesen `--exe` ueber die
+eine Spawn-Regel (`startpfad`/`verlange_frisch`) auf — die Beurteilung hat
+eine Quelle, `--exe` ohne Pfad ist `[MESSFEHLER]` + Exit 2 statt eines
+IndexError-Tracebacks (der rohe `sys.argv`-Zugriff des Leak-Gates), und die
+Welle-13-Zusage „ein fremder, fehlender Pfad antwortet mit dem Binary-Namen"
+bleibt erhalten (lokale Existenzprüfung). Die Blindstellen-Suite traegt ihre
+Beurteilung bewusst weiter selbst (optionaler `--exe`-Vertrag, eigene
+Konsequenz-Meldung). Der Exit-Code-Test liest `return` und `SystemExit` als
+denselben Prozess-Exit; ein neuer Test pinnt `--exe` ohne Pfad.
+
+Gemessen auf dem Linux-Knoten (kein Windows-Binary, die nativen Schritte
+skippen): volle Suite **757 gruen, 57 uebersprungen, 0 failed**; `ruff`/
+`mypy` sauber (39 Dateien); Hygiene-Gate **PASS, 0 Funde** (Arbeitsbaum +
+HEAD-Historie); `release_readiness.py --skip-slow` **7 PASS** — der
+Showcase-Check bleibt hier unverifizierbar (kein `PrivateShot.exe`; auf dem
+Windows-Knoten **4/4 byte-identisch**, Abschnitt 7). Der Branch-CI-Lauf
+bleibt bis zum Merge unsichtbar (CI laeuft nur auf `main`/PR).
