@@ -7863,7 +7863,35 @@ std::vector<PS_Region> InferenceEngine::ClassifyTokensInternal(
         if (tok.sep_bars.empty()) continue;
         if (consumed.count(static_cast<int>(i))) continue;
         FileNameName fname;
-        if (!DetectFileNameName(tok.text, &IsNameShapeText, fname)) continue;
+        if (!DetectFileNameName(tok.text, &IsNameShapeText, fname)) {
+            // The recogniser lost a separator: the picture shows more bars than the
+            // text has underscores ('Bewerbung_Anna-Lena_Fuchs.pdf' comes back as
+            // 'Baverbung/nna-Lena_Fuchs.pdf'), so the parts cannot be trusted and the
+            // name rule cannot run. That is the same unprovable position the geometry
+            // fails safe on - cover the whole word, but only when it actually carries a
+            // name-shaped part, so a plain document file name stays readable.
+            const size_t underscores = static_cast<size_t>(std::count(tok.text.begin(), tok.text.end(), '_'));
+            if (tok.sep_bars.size() <= underscores) continue;
+            bool shaped = false;
+            for (const FileNamePart& part : SplitFileNameParts(tok.text)) {
+                if (IsNameShapeText(part.text)) { shaped = true; break; }
+            }
+            if (!shaped) continue;
+            PS_Region lost;
+            lost.id = reg_id++;
+            lost.x = tok.x;
+            lost.y = tok.y;
+            lost.w = std::max(1, tok.w);
+            lost.h = std::max(1, tok.h);
+            lost.text = tok.text;
+            lost.data_type = "FULL_NAME";
+            lost.confidence = 0.90f;
+            lost.action = "REDACT";
+            lost.reason = "Personenname im Dateinamen (Trenner vom OCR verloren, Wort gesichert geschwaerzt)";
+            lost.token_ids = { static_cast<int>(i) };
+            regions.push_back(lost);
+            continue;
+        }
         int left = 0;
         int right = 0;
         const bool proven = FileNamePixelRange(tok.text, fname, tok.sep_bars, tok.x, tok.w, left, right);

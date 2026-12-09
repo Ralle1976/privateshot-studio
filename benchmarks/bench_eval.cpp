@@ -26,6 +26,7 @@
 #include <vector>
 
 #include "privateshot_inference.h"
+#include "name_in_filename.h"
 
 using namespace privateshot;
 
@@ -83,6 +84,27 @@ static std::vector<PS_Token> LoadTokTsv(const std::string& path) {
         t.x = std::stoi(f[0]); t.y = std::stoi(f[1]); t.w = std::stoi(f[2]); t.h = std::stoi(f[3]);
         t.line_id = std::stoi(f[4]); t.block_id = std::stoi(f[5]);
         t.text = line.substr(p);
+        // An optional 7th field carries the measured separator bars as "l:r;l:r", so
+        // the sub-token geometry can be driven headlessly: the bars come from pixels
+        // in the image modes and cannot be reconstructed from a token file.
+        const size_t bar_pos = t.text.rfind('\t');
+        if (bar_pos != std::string::npos) {
+            const std::string bars = t.text.substr(bar_pos + 1);
+            if (!bars.empty() && bars.find_first_not_of("0123456789:;") == std::string::npos) {
+                t.text = t.text.substr(0, bar_pos);
+                size_t q = 0;
+                while (q < bars.size()) {
+                    const size_t semi = bars.find(';', q);
+                    const std::string one = bars.substr(q, semi == std::string::npos ? std::string::npos : semi - q);
+                    const size_t colon = one.find(':');
+                    if (colon != std::string::npos) {
+                        t.sep_bars.emplace_back(std::stoi(one.substr(0, colon)), std::stoi(one.substr(colon + 1)));
+                    }
+                    if (semi == std::string::npos) break;
+                    q = semi + 1;
+                }
+            }
+        }
         t.confidence = 0.96f;
         toks.push_back(t);
     }
@@ -98,6 +120,9 @@ int main(int argc, char** argv) {
                      GetEnvironmentVariableW(L"PRIVATESHOT_HEURISTICS_PATH", iso_p, MAX_PATH) > 0;
     if (!eng.InitializeFromEmbeddedResources(8, load_heur)) { std::cerr << "init failed\n"; return 2; }
     std::cerr << "ner_loaded=" << eng.GetResourceInfo().ner_mbert_loaded << "\n";
+    // The file-name rule's own table used to run only from the GUI app's --selftest,
+    // so a headless node never proved it. Every bench run proves it now.
+    if (privateshot::RunFileNameNameSelfTest() != 0) { std::cerr << "file-name self-test failed\n"; return 4; }
     std::ifstream jobs(argv[1], std::ios::binary);
     std::string line;
     while (std::getline(jobs, line)) {
