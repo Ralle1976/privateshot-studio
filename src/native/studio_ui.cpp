@@ -1296,7 +1296,7 @@ void PaintStudioContextBar(
     DrawRR(gr, lo.sidebar_toggle_rect, 6.0f, t_hov ? t.accent_cyan : t.surface_border, 1.0f);
     Gdiplus::SolidBrush togBr{Gdiplus::Color(t.text_sub)};
     const wchar_t* tog_lbl = st.sidebar_collapsed ? L"\u25C2 Ebenen" : L"Ebenen \u25B8";
-    gr.DrawString(tog_lbl, -1, &fPill, lo.sidebar_toggle_rect, &sfC, &togBr);
+    ui::DrawText(gr, tog_lbl, fPill, lo.sidebar_toggle_rect, &sfC, &togBr);
 }
 
 void PaintStudioToolRail(

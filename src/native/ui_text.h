@@ -4,9 +4,9 @@
 //
 // Segoe UI carries none of the marks the UI prefixes to status lines. Measured
 // against segoeui.ttf on Windows 10/11: U+2713 ✓, U+2715 ✕, U+26A0 ⚠, U+26A1 ⚡,
-// U+2298 ⊘, U+2328 ⌨, U+21E7/U+21E9 ⇧⇩, U+21BA/U+21BB ↺↻, U+25B6/25C0/25BE
-// ▶◀▾ and U+2460-U+2462 ①②③ are absent; only seguisym.ttf (Segoe UI Symbol)
-// has them. GDI+ resolves such a character through font linking, and the glyph
+// U+2298 ⊘, U+2328 ⌨, U+21E7/U+21E9 ⇧⇩, U+21BA/U+21BB ↺↻, U+21B6/U+21B7 ↶↷,
+// U+25B6/25C0/25BE/25B8/25C2 ▶◀▾▸◂ and U+2460-U+2462 ①②③ are absent; only
+// seguisym.ttf (Segoe UI Symbol) has them. GDI+ resolves such a character through font linking, and the glyph
 // it picks depends on the installed font set: on the release node U+2298 drew
 // the slashed circle, on the wave-14 node at 12 px bold it drew a keyboard.
 //

@@ -2,8 +2,8 @@
 
 Segoe UI carries none of the marks the UI prefixes to status lines (measured
 against segoeui.ttf: U+2713, U+2715, U+26A0, U+26A1, U+2298, U+2328,
-U+21E7/U+21E9, U+21BA/U+21BB, U+25B6/U+25C0/U+25BE, U+2460-U+2462 are absent;
-only seguisym.ttf has them). A `DrawString` with the primary family therefore
+U+21E7/U+21E9, U+21BA/U+21BB, U+21B6/U+21B7, U+25B6/U+25C0/U+25BE/U+25B8/U+25C2,
+U+2460-U+2462 are absent; only seguisym.ttf has them). A `DrawString` with the primary family therefore
 resolves them through font linking, and the glyph depends on the installed font
 set: on the release node U+2298 drew the slashed circle, on the wave-14 node at
 12 px bold it drew a keyboard - which is what `check_showcase_freshness.py`
@@ -26,8 +26,10 @@ NATIVE = REPO_ROOT / "src" / "native"
 
 # The measured gap between segoeui.ttf and seguisym.ttf (ui_text.cpp).
 MARKS = {
-    0x21E7, 0x21E9, 0x21BA, 0x21BB, 0x2298, 0x2328, 0x2460, 0x2461, 0x2462,
-    0x25B6, 0x25C0, 0x25BE, 0x26A0, 0x26A1, 0x2713, 0x2715,
+    0x21B6, 0x21B7, 0x21E7, 0x21E9, 0x21BA, 0x21BB, 0x2298, 0x2328,
+    0x2460, 0x2461, 0x2462,
+    0x25B6, 0x25B8, 0x25C0, 0x25C2, 0x25BE,
+    0x26A0, 0x26A1, 0x2713, 0x2715,
 }
 ESC = re.compile(r"\\u([0-9A-Fa-f]{4})")
 CALL = re.compile(r"\bDrawString\s*\(")
@@ -106,6 +108,9 @@ def test_the_runtime_mark_carriers_use_the_symbol_family():
         "studio_ui.cpp": [
             "hovered_rb->tooltip",  # "Schritt-Nummern ①②③ (N)"
             "title.c_str()",  # layer row "Schritt ③"
+            "b.label.c_str()",  # header buttons carry "Ansicht ▾"/"Schutz ▾"
+            "tog_lbl",  # sidebar toggle "Ebenen ▸"/"◂ Ebenen"
+            "cp.label.c_str()",  # context pills carry "Nächster Schritt: ①②③"
         ],
     }
     missing = []

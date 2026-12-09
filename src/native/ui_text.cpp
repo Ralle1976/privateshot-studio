@@ -9,6 +9,8 @@ namespace {
 // segoeuib.ttf and present in seguisym.ttf.
 bool IsMark(wchar_t ch) {
     switch (ch) {
+    case 0x21B6:  // anticlockwise top semicircle arrow (undo)
+    case 0x21B7:  // clockwise top semicircle arrow (redo)
     case 0x21E7:  // upwards white arrow
     case 0x21E9:  // downwards white arrow
     case 0x21BA:  // anticlockwise open circle arrow
@@ -19,7 +21,9 @@ bool IsMark(wchar_t ch) {
     case 0x2461:  // circled digit two
     case 0x2462:  // circled digit three
     case 0x25B6:  // black right-pointing triangle
+    case 0x25B8:  // black right-pointing small triangle
     case 0x25C0:  // black left-pointing triangle
+    case 0x25C2:  // black left-pointing small triangle
     case 0x25BE:  // black down-pointing small triangle
     case 0x26A0:  // warning sign
     case 0x26A1:  // high voltage sign

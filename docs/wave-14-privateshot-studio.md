@@ -17,7 +17,7 @@ Kein Merge, kein Tag, kein Publish.
 | Rolle | Frage | Antwort / Entscheidung |
 |---|---|---|
 | **Produktleiter** | Was sieht der Nutzer im 15-Minuten-Test? | Er oeffnet die App, zieht eine Maske, exportiert. Der erste Eindruck im oeffentlichen Repo sind die vier Showcase-PNGs — und die zeigten ein **anderes Binary** als das ausgelieferte: `⊘ Hotkey Aus` erschien als Tastatur, alle vier PNGs waren Drift. Ein Datenschutzprodukt, das sein eigenes Fenster falsch zeigt, verliert genau die Glaubwuerdigkeit, die es verkauft. |
-| **Architekt** | Welche Schicht besitzt den Fehler? | Die Plattformschicht: GDI+ Font-Linking ist kein Vertrag. 16 Statusmarken fehlen in Segoe UI; welche Glyphe geliefert wird, entscheidet der installierte Fontsatz. Die App muss ihre Glyphen besitzen. Zweiter Architekturbefund: zwei Suiten kompilierten ihr eigenes Binary gegen `build/*.obj` — ein zweiter Build-Dialekt, den die Frische-Regel nicht sieht. |
+| **Architekt** | Welche Schicht besitzt den Fehler? | Die Plattformschicht: GDI+ Font-Linking ist kein Vertrag. 20 Statusmarken fehlen in Segoe UI (QA-Messung der Wellen-Abnahme; die Umsetzung hatte 16 gezählt und vier verpasst); welche Glyphe geliefert wird, entscheidet der installierte Fontsatz. Die App muss ihre Glyphen besitzen. Zweiter Architekturbefund: zwei Suiten kompilierten ihr eigenes Binary gegen `build/*.obj` — ein zweiter Build-Dialekt, den die Frische-Regel nicht sieht. |
 | **UX/Handling** | Was ist die richtige Bedienung? | Die Marken bleiben (✓/⚠ sind die Statussprache), aber sie kommen aus der Familie, die sie traegt. Der Pipette-Cursor darf nicht die Callout-Beschriftung verdecken, die er demonstriert — er samplet jetzt den festen gruenen KPI-Balken, die Lupe steht frei. |
 | **Security/Zero-Leak** | Neue Angriffsflaeche? | Keine. Kein Netzwerk, kein neuer Dienst; die Symbol-Familie ist eine Systemschrift. Keine Secrets, keine absoluten Pfade in Meldungen (die neue Test- und Build-Diagnostik bleibt relativ). |
 | **QA** | Wie wird das bewiesen? | Gemessen, nicht gelesen: cmap-Messung der Schriftluecke, gerenderte PNGs vorher/nachher, 30-Szenen-Suite und Deep-Suite durch den gemeinsamen Builder gefahren, CI-Fehler auf einem vollstaendigen Klon mit dem CI-Interpreter reproduziert. |
@@ -71,7 +71,8 @@ weiterhin nur auf dem Launch-Branch und ist auf `main` nicht vorhanden.
 
 - **Gemessen (cmap von `segoeui.ttf`/`segoeuib.ttf` gegen `seguisym.ttf`):**
   `✓` U+2713, `✕` U+2715, `⚠` U+26A0, `⚡` U+26A1, `⊘` U+2298, `⌨` U+2328,
-  `⇧`/`⇩` U+21E7/E9, `↺`/`↻` U+21BA/BB, `▶`/`◀`/`▾` U+25B6/C0/BE und
+  `⇧`/`⇩` U+21E7/E9, `↺`/`↻` U+21BA/BB, `↶`/`↷` U+21B6/B7,
+  `▶`/`◀`/`▾`/`▸`/`◂` U+25B6/C0/BE/B8/C2 und
   `①②③` U+2460–62 sind in Segoe UI **nicht** enthalten, nur in Segoe UI Symbol.
   GDI+ loest sie per Font-Linking auf; die gewaehlte Glyphe ist
   maschinenabhaengig. Auf diesem Knoten zeichnete `⊘ Hotkey Aus` bei 12 px
@@ -79,16 +80,18 @@ weiterhin nur auf dem Launch-Branch und ist auf `main` nicht vorhanden.
 - **Regel:** `privateshot::ui::DrawText` waehlt fuer eine Zeichenkette, die eine
   dieser Marken traegt, `Segoe UI Symbol` in gleicher Groesse und gleichem
   Schnitt — ein einziger `DrawString`-Aufruf, also unveraenderte Ausrichtung,
-  Truncation und Umbruch. Fehlt die Familie, bleibt das alte Verhalten (kein
-  Tofu). Kein Umbau der 84 String-Literale: nur die 20 Stellen, an denen
-  markentragende Texte gezeichnet werden, rufen den Helfer.
+  Truncation und Umbruch. Fehlt die Familie, bleibt das alte Font-Linking-
+  Verhalten — das bei einer fehlenden Glyphe auch eine Ersatzbox zeichnen kann.
+  Kein Umbau der 84 String-Literale: nur die Stellen, an denen
+  markentragende Texte gezeichnet werden, rufen den Helfer — 21 nach der
+  Wellen-Abnahme (die Sidebar-Toggle-Pill fehlte in der Umsetzung, s. Abschnitt 7).
 - **Verdrahtet:** Status-Banner und Status-Badge (File Guard), Hotkey-Status
   und Preset-Pills, Knowledge-Hub-Meldungen und -Buttons, Copy-Button,
   Toasts, Statusleiste, Hero-Card-Badge, Ebenen-Titel (Schritt ③), Combobox-
   Pfeile, „Bestand pruefen"/„Zurueck"/„Weiter"/„Datei loeschen", Dialog-Buttons
-  (⇧/⇩/⚡/↺/⊘/⌨).
+  (⇧/⇩/⚡/↺/⊘/⌨), Sidebar-Toggle-Pill (`Ebenen ▸`/`◂ Ebenen`, QA-Nachtrag).
 - **Test (`tests/test_ui_glyph_contract.py`):** (1) kein `DrawString`-Aufruf in
-  `src/native/*.cpp` erhaelt ein Literal mit einer der 16 Marken; (2) die
+  `src/native/*.cpp` erhaelt ein Literal mit einer der 20 Marken; (2) die
   Laufzeit-Traeger sind an `ui::DrawText` verdrahtet (Regex ueber die
   Aufrufstellen); (3) die Marken-Menge in `ui_text.cpp` ist exakt die gemessene
   Schriftluecke.
@@ -163,7 +166,56 @@ weiterhin nur auf dem Launch-Branch und ist auf `main` nicht vorhanden.
 | Glyphen-Vertrag | 3 Tests gruen; `⊘`/`✓` im gerenderten Hub korrekt |
 | CI auf `main @ 5b9ad07` (Ledger-Punkt) | Run 59 gruen (Wave 13); Run 60 auf `d4f1d01` rot → hier erklaert und gefixt |
 
-## 7. Grenzen (bewusst, ehrlich)
+## 7. Wellen-Abnahme (QA, Cross-Family-Gegen-Audit)
+
+Die Abnahme-Etappe (`fleet/job-mxfofeyt-408aac`, aufgesetzt auf dem
+Umsetzungs-Branch) hat die Welle gegengeprueft: ein Modell anderer Familie
+auditete den Fix blind gegen den Code, die Abnahme selbst mass zusaetzlich
+(cmap, Pixel-Diff, Re-Runs). Alle fuenf Befunde waren `local_patch` und sind
+im selben Arbeitsgang behoben — kein architectural_ripple, kein Rollback.
+
+- **Befund 1 — Marken-Menge (gemessen, nicht gelesen):** die Umsetzung hatte
+  16 Marken im IsMark-Switch; die cmap-Messung der Schriftluecke ergibt 20
+  (`↶`/`↷` U+21B6/B7 und `▸`/`◂` U+25B8/C2 fehlten). Fix: die vier Cases
+  ergaenzt; die Marken-Menge im Test ist exakt die gemessene Luecke.
+- **Befund 2 — eine rohe Zeichenstelle:** die Sidebar-Toggle-Pill
+  (`Ebenen ▸`/`◂ Ebenen`, `tog_lbl` in `studio_ui.cpp`) zeichnete ueber
+  `gr.DrawString` statt `ui::DrawText`. Fix: Verdrahtung; die Carrier-Pins
+  `b.label.c_str()` (Header-Buttons, „Ansicht ▾"/„Schutz ▾") und `tog_lbl`
+  ergaenzt. Beweis: Pixel-Diff der Showcase-PNGs gegen die des
+  Umsetzungs-Binarys aendert genau die Pill-Glyphen-Region (84 px,
+  bbox 1383,64–1407,71; Knowledge Hub 0 px).
+- **Befund 3 (Cross-Audit) — ungepinnter Carrier:** `cp.label.c_str()`
+  traegt via `CircledStepNumber` die Marken ①②③ („Nächster Schritt: ①",
+  „Schritt ①") und wird verdrahtet gezeichnet, war aber nicht gepinnt —
+  eine spaetere Regression an dieser Stelle haette der Vertrag nicht
+  bemerkt. Fix: Pin ergaenzt.
+- **Befund 4 (Cross-Audit) — ueberzogene Behauptung:** „kein Tofu" im
+  Fallback war nicht garantierbar; Font-Linking kann bei einer fehlenden
+  Glyphe eine Ersatzbox zeichnen. Fix: beide Doku-Stellen formulieren das
+  jetzt ehrlich; der Code verspricht nur „caller's font statt nichts".
+- **Befund 5 (Cross-Audit) — Zaehlwiderspruch:** Abschnitt 10 nannte „20
+  Zeichenstellen" neben Abschnitt 2 „21". Aufgeloest: 20 war der Stand des
+  Umsetzungs-Commits, die Abnahme ergaenzte die 21. Stelle (Befund 2).
+
+Nachmessung auf diesem Knoten (Python 3.12, frisch gebaute Binaries):
+
+| Pruefung | Ergebnis |
+|---|---|
+| Volle Suite | **809 gruen, 5 uebersprungen** (814 gesamt; ein Test flipped skip→pass zwischen Umgebungen, Gesamtzahl in beiden Zaehlungen 814) |
+| 30-Szenen-Torture-Suite | **93/93 (100 %), 0 Fehlalarme, 0 OCR-Lecks, Exit 0** |
+| Deep-Generalization | **62/62 (100 %), 0 Fehlalarme**, Crop-/DPI-Invarianz **PASS**, Exit 0; die d1-2B-Spalte war diesmal **echt gemessen** (S01 23,8 s → +12 REDACT hits, S02 16,9 s → +10 hits) — gegenueber der Umsetzungsmessung (`[HINWEIS]`, Modell dort nicht installiert) |
+| Showcase-Gate | 4/4 byte-identisch, PASS (Doppellauf zum Determinismus-Beweis) |
+| ruff / mypy | sauber (mypy: 39 Dateien, kanonischer Scope aus pyproject) |
+| release_readiness --skip-slow | alle Checks PASS; einziges NO-GO: der uncommittete Arbeitsbaum (vor dem Commit erwartet) |
+
+Visuell geprueft (eigene Anschauung, alle vier PNGs): Dark/Light Studio
+(„Ebenen ▸" sauber, ③②①-Badges korrekt), Pipette (Lupe frei auf dem
+gruennen KPI-Balken, Callout voll lesbar), Knowledge Hub (✓ ⌨ ⇧ ⇩ ⚡ ↺ ⊘
+korrekt). Fiktive Daten, eingebrannte Redactions, keine AI-Artefakte —
+kein Kaeufer-Veto.
+
+## 8. Grenzen (bewusst, ehrlich)
 
 - **Der CI-Lauf dieses Branches ist hier nicht sichtbar.** CI laeuft nur auf
   `main` und `pull_request`; der Fix ist auf einem vollstaendigen Klon mit dem
@@ -171,7 +223,8 @@ weiterhin nur auf dem Launch-Branch und ist auf `main` nicht vorhanden.
   Bestaetigung.
 - **`Segoe UI Symbol` ist eine Systemschrift.** Sie ist seit Vista auf jedem
   Windows vorhanden; fehlt sie, faellt `ui::DrawText` auf das alte
-  Font-Linking-Verhalten zurueck (kein Tofu, aber dann wieder maschinenabhaengig).
+  Font-Linking-Verhalten zurueck — dann wieder maschinenabhaengig, und wenn
+  keine verlinkte Schrift die Glyphe traegt, zeichnet es eine Ersatzbox.
 - **Die File-Guard-Oberflaeche hat keinen headless-Renderer.** Ihr Beweis ist
   der gemeinsame Zeichenweg (Compile + Test + gleiche Aufrufstellen), nicht ein
   Screenshot; die geaenderten Stellen in `file_guard_ui.cpp` liegen auf
@@ -183,7 +236,7 @@ weiterhin nur auf dem Launch-Branch und ist auf `main` nicht vorhanden.
 - **Kein Merge, kein Tag, kein Publish.** Show HN/Reddit/Scoop, winget-PR
   (#500041, CLA) und `v3.1.0` bleiben `waiting_go` beim Owner.
 
-## 8. Offene Punkte fuer die naechste Welle
+## 9. Offene Punkte fuer die naechste Welle
 
 - **CI auf dem naechsten `main`-Commit beobachten** (nach Merge dieses Branches):
   erwartet wird ein gruener Windows-Job inklusive des neuen JUnit-Artefakts.
@@ -197,9 +250,12 @@ weiterhin nur auf dem Launch-Branch und ist auf `main` nicht vorhanden.
 - **Die zwei ungemergten Remote-Geschwister** aus der Wave-13-Notiz koennen
   geloescht werden, sobald der Owner es bestaetigt.
 
-## 9. Branch und Commits
+## 10. Branch und Commits
 
-`fleet/job-mxf2l5s3-bbbd93`, aufgesetzt auf `d4f1d01` (= `main`). Die Welle
-liegt in einem Commit (ui_text, 20 Zeichenstellen, Showcase-PNGs, Bench-Suiten,
-deep-Split, CI-JUnit, Helper-Fix, Tests, Doku); jeder Baum fuer sich getestet,
-nichts gemergt, nichts getaggt.
+Die Umsetzungs-Etappe liegt auf `fleet/job-mxf2l5s3-bbbd93` (aufgesetzt auf
+`d4f1d01` = `main`) in einem Commit (ui_text, 20 Zeichenstellen, Showcase-PNGs,
+Bench-Suiten, deep-Split, CI-JUnit, Helper-Fix, Tests, Doku). Die Abnahme-
+Etappe `fleet/job-mxfofeyt-408aac` setzt darauf auf und traegt die Befunde aus
+Abschnitt 7 (21. Zeichenstelle, vier fehlende Marken, Carrier-Pins, ehrliche
+Fallback-Formulierung, Tests); jeder Baum fuer sich getestet, nichts gemergt,
+nichts getaggt.
