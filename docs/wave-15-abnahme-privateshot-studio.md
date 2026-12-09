@@ -182,6 +182,9 @@ Windows-Lesung sieht die Dateinamen und die Regel greift.
   Wave 15 gemessen und begründet verworfen.
 - **Kein Merge, kein Tag, kein Publish.** Show HN / Reddit / Scoop, der
   winget-PR (#500041, CLA) und `v3.1.0` bleiben `waiting_go` beim Owner.
+  *(Korrektur der dritten Etappe: `v3.1.0` ist seit 2026-12-07 veröffentlicht
+  — die Release-Notes tragen die `v3.0.0`-Offenlegung. `waiting_go` sind nur
+  noch Show HN / Reddit / Scoop und der winget-CLA-Klick.)*
 
 ## 7. Offene Punkte für die naechste Welle
 

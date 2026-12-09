@@ -61,10 +61,12 @@ auf der Spitze des PR-Branches.
 
 ## Konkrete Restlücken für Wave 16 (priorisiert)
 
-1. **Merge + `v3.1.0` (Owner):** den PR nach grüner Windows-CI mergen, den
-   gemergten Commit als `v3.1.0` taggen, Release-Notes **mit der Pflicht-Offenlegung
-   zu `v3.0.0`** (der veröffentlichte alte Tag predatet Export-Doubt-Gate,
-   Ink-Growth-Fix und IP-Schicht). Danach CI auf `main` beobachten.
+1. **Merge + nächste Release-Entscheidung (Owner):** den PR nach grüner
+   Windows-CI mergen. Danach liegt alles nach dem veröffentlichten `v3.1.0`
+   (2026-12-07, Tag `3abe0f9` — die Notes tragen die `v3.0.0`-Offenlegung bereits)
+   unreleased auf `main`: 36 Commits der Wellen 12–14 plus dieser PR. Die nächste
+   Release-Entscheidung (`v3.1.1` oder `v3.2.0`) und das Beobachten der CI auf
+   `main` sind die Folge-Aktionen.
 2. **Die zweite Lesung der Token-Box** (`architectural_ripple`, gemessen):
    zerstört das OCR **einen** Namensteil, gibt die Dateinamen-Regel auf — auf der
    ausgelieferten Engine **kein** Leck (nativ 2/2 entfernt), offen für den
@@ -81,8 +83,10 @@ auf der Spitze des PR-Branches.
 4. **Showcase-PNGs auf der Release-Maschine regenerieren** (`v3.1.0`-Binary,
    Pipette-Cursor von der Callout-Beschriftung weg; Symbol-Glyphen-Drift) —
    Owner-Aktion auf dem Windows-Knoten.
-5. **Show HN / Reddit / Scoop** nach dem Go einreichen; der winget-PR (#500041)
-   wartet auf den CLA-Klick.
+5. **Show HN / Reddit / Scoop** nach dem Go einreichen (weiterhin `waiting_go`);
+   der winget-PR (#500041) wartet auf den CLA-Klick. `v3.1.0` selbst ist seit
+   2026-12-07 veröffentlicht — die Welle-15-Aufzeichnungen, die den Tag noch als
+   `waiting_go` führen, sind an dieser Stelle korrigiert.
 
 Stehende, gemessene Grenzen — nicht als Wave-16-Aufgabe missverstehen: der
 Endungs-Punkt (`.pdf` wird mit dem Namen gedeckt) ist ohne Fontmetriken nicht
