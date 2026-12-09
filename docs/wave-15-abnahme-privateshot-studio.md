@@ -120,6 +120,32 @@ Der Audit hat keine Laeufigkeit gemeldet, die die Fixes nicht tragen.
 
 ## 5. Verifiziert auf diesem Knoten
 
+### 5a. Der native Nachweis (GitHub-CI-Lauf 62 auf dem Branch, Windows)
+
+Der Lauf `https://github.com/Ralle1976/privateshot-studio/actions/runs/48343018954`
+(head `f57acc2`) ist **vollstaendig gruen** — alle fuenfzehn Schritte, ohne
+Fehlalarm, ohne uebersprungene Gate-Schritte:
+
+| Schritt | Ergebnis |
+|---|---|
+| Zero-Leak Hygiene, Ruff & Mypy | **success** (0 Funde) |
+| Native Build (`PrivateShot.exe`, Setup) | **success** |
+| `bench_eval.exe` (**die geaenderte C++-Datei**) | **success** — der strikte Trenner-Parser kompiliert |
+| Volle Offline-Suite | **success — 818 gruen, 6 uebersprungen** (mit nativen Tests, ohne Skip; auf dem Linux-Knoten 763/61) |
+| **ClearType-Gate ueber die ausgelieferte Engine** | **success** — S16 **PASS** (3 Regionen), S17 **PASS** (5), **S18 PASS (10)**, S19 **PASS** (9), S20 **PASS** (4), S21 **PASS** (3), Kontrolle C6 **PASS** (0 Fehlalarme); zusammen: „[PASS] jedes erwartete Item wurde von der ausgelieferten Engine entfernt, kein Fehlalarm" |
+| Corpus-Leak-Gate (Schreibachse, Detektorachse, unabh. Leser) | **success** — 0 Lecks, 0 Fehlalarme; S16/S21/C6 PASS, S17/S18/S19/S20 `UNVOLLSTAENDIG` (die Recall-Luecke des **Referenz**-Detektors, nicht der Engine) |
+| Blind-Spot-Gate (Leserseite, native Lesung, Pass II) | **success** — geteilte Blindstelle 3 von 34; **ohne jeden Besitz: 0**, **Engine-LECK, Tinte steht: 0**; die beiden S18-Dateinamen: **nativ 2/2 (Engine-REDACT + Tinte weg)** |
+| Showcase-Renderer-Smoke | **success** |
+| Windows-Firewall-Outbound-Block | **success** |
+
+**Das ist die entscheidende Antwort auf Abschnitt 3:** die ausgelieferte Engine
+entfernt die beiden Dateinamen auf Windows (ClearType-Gate S18 PASS, Blind-Spot
+„nativ 2/2, Engine-LECK 0"). Die Luecke aus Abschnitt 3 ist damit die
+**Recall-Luecke des Linux-Fallback-OCR**, nicht ein Produktleck — die
+Windows-Lesung sieht die Dateinamen und die Regel greift.
+
+### 5b. Der Linux-Knoten (dieser Knoten, ohne Windows-Binary)
+
 | Pruefung | Ergebnis |
 |---|---|
 | Volle Suite, Python 3.12 | **763 gruen, 61 uebersprungen** (0 failed; vor dieser Welle 758/60 — 4 neue Tests, 1 neuer uebersprungener Engine-Test) |
@@ -136,9 +162,12 @@ Der Audit hat keine Laeufigkeit gemeldet, die die Fixes nicht tragen.
 
 - **Kein Windows-Build auf diesem Knoten.** `bench_eval.cpp` wurde hier
   **geaendert, aber nicht kompiliert** — die Aenderung ist der strenge Parser.
-  Sie wird auf einem Windows-Knoten gebaut (Fleet-Job, angefragt; der Knoten war
-  belegt) und durch die Windows-CI bestaetigt. Ohne diesen Nachweis gilt die
-  native Aenderung als **nicht** verifiziert.
+  Der native Nachweis kam ueber den **CI-Lauf 62** auf dem Branch (Abschnitt
+  5a): `bench_eval.exe` **kompiliert**, die volle Suite laeuft mit nativen Tests
+  (**818 gruen, 6 uebersprungen**), und alle drei Gates sind gruen. Die beiden
+  Flotte-Jobs auf Windows-Knoten (`job-mxgan6wx-e3cb10`, `job-mxgb9dux-20a803`)
+  sind ueberfluessig geworden und wurden abgebrochen, damit die belegten Knoten
+  wieder frei sind.
 - **Ein PR wurde nicht eroeffnet.** Die CI laeuft nur ueber `push` auf `main` oder
   ueber einen PR; die Erstellung eines PRs wurde vom Harness als Interaktions-
   formular angeboten und **nicht** bestaetigt. Fuer den nativen Nachweis ist
@@ -156,12 +185,14 @@ Der Audit hat keine Laeufigkeit gemeldet, die die Fixes nicht tragen.
 
 ## 7. Offene Punkte für die naechste Welle
 
-- **Windows-Bestaetigung** der drei Fixes: `bench_eval.exe` bauen, die volle
-  Suite mit den nativen Tests (die ohne Binary ueberspringen), das ClearType-Gate
-  und das Blind-Spot-Gate fahren.
 - **Die Dateinamen-Luecke** (Abschnitt 3) entweder mit einer zweiten Lesung
   angehen oder als Endung stehen lassen — sie ist jetzt gemessen und als
-  `architectural_ripple` klassifiziert.
+  `architectural_ripple` klassifiziert. Auf der ausgelieferten Engine ist sie
+  **kein** Leck (Abschnitt 5a); offen ist sie fuer den Fallback-OCR.
+- **Die drei fehlenden Kernfunktionen** (Bilddatei in den Editor oeffnen,
+  Scrolling-Capture, Window-Capture) liegen in `main_win32.cpp`. Der native
+  Build laeuft jetzt ueber die CI nachweisbar — die Aenderungen sind aber
+  weiterhin nur mit einem Screenshot-Beweis abzunehmen.
 - **Die Show-Case-PNGs** und der winget-PR bleiben beim Owner.
 
 ## 8. Branch und Commits
