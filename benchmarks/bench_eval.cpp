@@ -19,10 +19,12 @@
 #include <chrono>
 #include <climits>
 #include <cstdio>
+#include <cstdlib>
 #include <fstream>
 #include <iostream>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "privateshot_inference.h"
@@ -63,8 +65,41 @@ static bool LoadImageBGRA(const std::wstring& path, std::vector<uint8_t>& out, i
     return true;
 }
 
-static std::vector<PS_Token> LoadTokTsv(const std::string& path) {
-    std::vector<PS_Token> toks;
+// The measured separator bars of a token, written as "l:r;l:r".
+//
+// A malformed field is a MEASUREMENT error and has to end the run with the
+// measurement's exit code - std::stoi would throw on "12:" and abort the
+// process with exit code 3, which is neither a finding nor a measurement.
+static bool ParseSepBars(const std::string& feld, std::vector<std::pair<int, int>>& out, std::string& fehler) {
+    if (feld.empty()) { fehler = "leeres Trennerfeld"; return false; }
+    size_t q = 0;
+    while (true) {
+        const size_t semi = feld.find(';', q);
+        const std::string one = feld.substr(q, semi == std::string::npos ? std::string::npos : semi - q);
+        const size_t colon = one.find(':');
+        if (colon == std::string::npos || colon == 0 || colon + 1 >= one.size()) {
+            fehler = "Trennerpaar 'links:rechts' erwartet";
+            return false;
+        }
+        for (size_t i = 0; i < one.size(); ++i) {
+            if (i != colon && (one[i] < '0' || one[i] > '9')) {
+                fehler = "nur Ziffern im Trennerpaar erlaubt";
+                return false;
+            }
+        }
+        const long links = std::strtol(one.substr(0, colon).c_str(), nullptr, 10);
+        const long rechts = std::strtol(one.substr(colon + 1).c_str(), nullptr, 10);
+        if (links < 0 || rechts > 1000000) { fehler = "Trenner ausserhalb des Bildbereichs"; return false; }
+        if (links >= rechts) { fehler = "das linke Ende muss kleiner sein als das rechte"; return false; }
+        out.emplace_back((int)links, (int)rechts);
+        if (semi == std::string::npos) break;
+        q = semi + 1;
+        if (q >= feld.size()) { fehler = "leeres Trennerpaar am Ende"; return false; }
+    }
+    return true;
+}
+
+static bool LoadTokTsv(const std::string& path, std::vector<PS_Token>& toks, std::string& fehler) {
     std::ifstream ifs(path, std::ios::binary);
     std::string line;
     while (std::getline(ifs, line)) {
@@ -90,25 +125,19 @@ static std::vector<PS_Token> LoadTokTsv(const std::string& path) {
         const size_t bar_pos = t.text.rfind('\t');
         if (bar_pos != std::string::npos) {
             const std::string bars = t.text.substr(bar_pos + 1);
+            // Only digits, colons and semicolons make it a bar list. Any other
+            // character means the field belongs to the text and stays there.
             if (!bars.empty() && bars.find_first_not_of("0123456789:;") == std::string::npos) {
+                std::vector<std::pair<int, int>> gemessen;
+                if (!ParseSepBars(bars, gemessen, fehler)) return false;
+                t.sep_bars = gemessen;
                 t.text = t.text.substr(0, bar_pos);
-                size_t q = 0;
-                while (q < bars.size()) {
-                    const size_t semi = bars.find(';', q);
-                    const std::string one = bars.substr(q, semi == std::string::npos ? std::string::npos : semi - q);
-                    const size_t colon = one.find(':');
-                    if (colon != std::string::npos) {
-                        t.sep_bars.emplace_back(std::stoi(one.substr(0, colon)), std::stoi(one.substr(colon + 1)));
-                    }
-                    if (semi == std::string::npos) break;
-                    q = semi + 1;
-                }
             }
         }
         t.confidence = 0.96f;
         toks.push_back(t);
     }
-    return toks;
+    return true;
 }
 
 int main(int argc, char** argv) {
@@ -145,7 +174,11 @@ int main(int argc, char** argv) {
                 std::cerr << "learn mode refused: PRIVATESHOT_HEURISTICS_PATH is not set\n";
                 return 3;
             }
-            toks = LoadTokTsv(in);
+            std::string fehler;
+            if (!LoadTokTsv(in, toks, fehler)) {
+                std::cerr << "token file invalid: " << fehler << "\n";
+                return 2;
+            }
             std::vector<PS_Region> marks;
             std::ifstream mf(in + ".marks", std::ios::binary);
             std::string ml;
@@ -183,7 +216,11 @@ int main(int argc, char** argv) {
             if (!LoadImageBGRA(Utf8ToW(in), bgra, w, h)) { std::cerr << "load fail " << in << "\n"; continue; }
             toks = eng.ExtractTokensFromBGRA(bgra, w, h);
         } else {
-            toks = LoadTokTsv(in);
+            std::string fehler;
+            if (!LoadTokTsv(in, toks, fehler)) {
+                std::cerr << "token file invalid: " << fehler << "\n";
+                return 2;
+            }
         }
         auto t1 = std::chrono::steady_clock::now();
         if (mode == "s1dump_img" || mode == "s1dump_tok") {
