@@ -45,6 +45,7 @@ from app_capture_gatentechnik import (
     LECK,
     UNLESBAR,
     ZWEIFEL,
+    _achse,
     deckt,
     item_normen,
     item_wort_normen,
@@ -80,6 +81,36 @@ def classifier_fuer(modelle: Path) -> GLiNERLayoutPIIClassifier:
     return _CLASSIFIER[schluessel]
 
 
+def ist_failsafe_wort_region(region: Any, tokens: List[Any]) -> bool:
+    """The file-name fail-safe: a whole-word region over a token whose separator the
+    OCR lost - the picture shows more bars than the text has underscores.
+
+    There the geometry is unprovable by construction, so the corpus cannot demand
+    readability of the word's front, and the whole-word cover is the engine's
+    documented fail-safe ("too much is a cosmetic loss, a readable name is a data
+    leak"), not a misdetection. Where the geometry is provable - as many bars
+    measured as the text carries underscores - the strict rule stays: a whole-word
+    region over the prefix is exactly the wrong answer the sub-token region behind
+    the separator was introduced for.
+    """
+    if getattr(region, "sub_token", False):
+        return False
+    if getattr(region, "data_type", "") != "FULL_NAME":
+        return False
+    links = _achse(region, "x")
+    oben = _achse(region, "y")
+    rechts = links + _achse(region, "w")
+    unten = oben + _achse(region, "h")
+    for tok in tokens:
+        if (_achse(tok, "x") != links or _achse(tok, "y") != oben
+                or _achse(tok, "x") + _achse(tok, "w") != rechts
+                or _achse(tok, "y") + _achse(tok, "h") != unten):
+            continue
+        if len(getattr(tok, "sep_bars", [])) > tok.text.count("_"):
+            return True
+    return False
+
+
 def fehlalarme_fuer(bleibt_lesbar: List[dict], tokens: List[Any], redact: List[Any]) -> List[str]:
     """The redactions that cover a string the corpus says has to stay readable.
 
@@ -91,6 +122,12 @@ def fehlalarme_fuer(bleibt_lesbar: List[dict], tokens: List[Any], redact: List[A
     whole-word region over the same token went unflagged whenever it missed the
     centre.
 
+    The one exemption is the file-name fail-safe (`ist_failsafe_wort_region`): a
+    whole-word region over a token whose separator the OCR lost. There the corpus
+    cannot prove where the name starts, and the engine's documented answer is to
+    cover the word whole - suspending the expectation is honest, calling it a
+    misdetection is not.
+
     The shipped-engine gate (`app_capture_bewertung.fehlalarme`) judges the same
     entries by complete cover, which is looser: a region over half the box passes
     there. That asymmetry is open - it can only be closed with an engine run.
@@ -101,7 +138,7 @@ def fehlalarme_fuer(bleibt_lesbar: List[dict], tokens: List[Any], redact: List[A
         if teil:
             box = [int(wert) for wert in teil]
             for r in redact:
-                if ueberlappt(r, box):
+                if ueberlappt(r, box) and not ist_failsafe_wort_region(r, tokens):
                     treffer.append(f"{r.text!r} deckt {eintrag['text']!r}")
             continue
         for t in traeger(tokens, str(eintrag["text"])):

@@ -132,10 +132,10 @@ def test_ein_wort_ohne_balken_wird_nie_gelesen():
 
 # --------------------------------------------------------------------------- the gate
 
-def _region(x: int, y: int, w: int, h: int, text: str) -> RedactionRegion:
+def _region(x: int, y: int, w: int, h: int, text: str, sub_token: bool = True) -> RedactionRegion:
     return RedactionRegion(region_id=0, x=x, y=y, w=w, h=h, text=text, data_type="FULL_NAME",
                            confidence=0.9, action="REDACT", reason="Test", token_ids=[0],
-                           sub_token=True)
+                           sub_token=sub_token)
 
 
 def test_eine_region_hinter_dem_trenner_ist_kein_fehlalarm():
@@ -151,6 +151,31 @@ def test_eine_region_ueber_dem_praefix_ist_ein_fehlalarm():
     tok = _token("Bewerbung_/nnb[ynR_Fuchs.pdf", 741, 166, 234, 14, [(820, 826), (901, 907)])
     bleibt_lesbar = [{"text": "Bewerbung_", "teil": [740, 826, 166, 180]}]
     region = _region(741, 166, 234, 14, "Bewerbung_/nnb[ynR_Fuchs.pdf")
+    assert fehlalarme_fuer(bleibt_lesbar, [tok], [region]) == [
+        "'Bewerbung_/nnb[ynR_Fuchs.pdf' deckt 'Bewerbung_'"
+    ]
+
+
+def test_der_failsafe_ueber_einem_verlorenen_trenner_ist_kein_fehlalarm():
+    """'Baverbung/nna-Lena_Fuchs.pdf': the picture shows 2 bars, the text carries 1
+    underscore - the geometry is unprovable, so the engine covers the whole word by
+    the documented fail-safe. The corpus's readability expectation for the front
+    cannot be judged there; the whole-word cover is the deliberate answer, not a
+    misdetection. Measured on the Windows corpus reading (the PR CI gate went red
+    on exactly these two regions)."""
+    tok = _token("Baverbung/nna-Lena_Fuchs.pdf", 741, 166, 234, 14, [(820, 826), (901, 907)])
+    bleibt_lesbar = [{"text": "Bewerbung_", "teil": [740, 826, 166, 180]}]
+    region = _region(741, 166, 234, 14, "Baverbung/nna-Lena_Fuchs.pdf", sub_token=False)
+    assert fehlalarme_fuer(bleibt_lesbar, [tok], [region]) == []
+
+
+def test_ein_ganzes_wort_ueber_bewiesener_geometrie_bleibt_fehlalarm():
+    """Bars and underscores agree: the geometry is provable, so a whole-word region
+    is the wrong answer - the sub-token region behind the separator exists - and the
+    fail-safe exemption must not swallow it, whatever flags the region carries."""
+    tok = _token("Bewerbung_/nnb[ynR_Fuchs.pdf", 741, 166, 234, 14, [(820, 826), (901, 907)])
+    bleibt_lesbar = [{"text": "Bewerbung_", "teil": [740, 826, 166, 180]}]
+    region = _region(741, 166, 234, 14, "Bewerbung_/nnb[ynR_Fuchs.pdf", sub_token=False)
     assert fehlalarme_fuer(bleibt_lesbar, [tok], [region]) == [
         "'Bewerbung_/nnb[ynR_Fuchs.pdf' deckt 'Bewerbung_'"
     ]
