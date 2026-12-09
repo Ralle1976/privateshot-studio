@@ -127,6 +127,8 @@ Der Audit hat keine Laeufigkeit gemeldet, die die Fixes nicht tragen.
 | `ruff` | **All checks passed** (der Wave-15-Knoten hatte noch ruff 0.7.4, das `UP045` nicht kennt) |
 | Hygiene-Gate | **PASS, 0 Funde** (Arbeitsbaum + HEAD-Historie) |
 | Leak-Gate (Korpus, Linux-Fallback) | Exit 0; C6 **PASS** (0 Fehlalarme), S21 PASS, S18/S19/S20 `UNVOLLSTAENDIG` (die Recall-Luecke des Fallback-OCR, kein Write-Path-Versagen) |
+| Blind-Spot-Suite (Linux, ohne Engine-Binary) | Exit 0; 20 von 34 Items sind fuer die Fallback-Lesung unlesbar, **ohne jeden Besitz: 2** — genau die beiden Dateinamen aus Abschnitt 3. Die geteilte Blindstelle ist ohne Engine-Binary nicht messbar, und die Suite sagt das selbst, statt die eigene Fallback-Einsicht als Blindstelle auszugeben |
+| `release_readiness.py --skip-slow` | alle Pruefungen PASS (Arbeitsbaum, Hygiene, ruff, mypy, Release-Identitaet, CHANGELOG, Release-Kandidat); **NO-GO nur**, weil `PrivateShot.exe` auf diesem Knoten fehlt (Showcase-Vergleich). Die Warnung zu `v3.0.0` bleibt: der alte Tag traegt das alte Verhalten und muss in den Release-Notes benannt werden |
 | Visual-Proof (7 Szenen, `pruefung`/`nachher`) | gerendert und **gelesen**: jede vorgeschlagene Box ist in der geschriebenen Datei unlesbar, alles nicht Vorgeschlagene bleibt sichtbar |
 | Korpus-Reproduzierbarkeit | derselbe Aufruf liefert dieselben Bytes, mit und ohne Vorlauf-Szenen |
 
