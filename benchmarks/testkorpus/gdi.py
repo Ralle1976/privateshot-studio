@@ -131,7 +131,12 @@ else:  # non-Windows: PIL TrueType stand-ins so the corpus structure stays revie
         ("Times New Roman", True): ["timesbd.ttf", "DejaVuSerif-Bold.ttf", "LiberationSerif-Bold.ttf"],
     }
     _dateien: dict[tuple[str, bool], Path] = {}
-    _fonten: dict[tuple[str, int], ImageFont.FreeTypeFont] = {}
+    # The key carries the weight: 'Segoe UI' 14 and 'Segoe UI' 14 bold are two
+    # different files. A key without the weight made the drawn weight depend on
+    # which text of that size was drawn FIRST in the process - the same scene
+    # then rendered bold in one run and regular in the next, and a gate verdict
+    # depended on which scenes shared the process.
+    _fonten: dict[tuple[str, bool, int], ImageFont.FreeTypeFont] = {}
 
     def _datei(familie: str, fett: bool) -> Path:
         schluessel = (familie, fett)
@@ -152,7 +157,7 @@ else:  # non-Windows: PIL TrueType stand-ins so the corpus structure stays revie
         return _dateien[schluessel]
 
     def _font(s: Schrift) -> ImageFont.FreeTypeFont:
-        schluessel = (s.familie, s.groesse)
+        schluessel = (s.familie, s.fett, s.groesse)
         if schluessel not in _fonten:
             _fonten[schluessel] = ImageFont.truetype(str(_datei(s.familie, s.fett)), size=s.groesse)
         return _fonten[schluessel]
