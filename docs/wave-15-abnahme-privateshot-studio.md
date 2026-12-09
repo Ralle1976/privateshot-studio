@@ -122,7 +122,7 @@ Der Audit hat keine Laeufigkeit gemeldet, die die Fixes nicht tragen.
 
 | Pruefung | Ergebnis |
 |---|---|
-| Volle Suite, Python 3.12 | siehe Abschnitt 7 |
+| Volle Suite, Python 3.12 | **763 gruen, 61 uebersprungen** (0 failed; vor dieser Welle 758/60 — 4 neue Tests, 1 neuer uebersprungener Engine-Test) |
 | `mypy` | sauber (39 Dateien) |
 | `ruff` | **All checks passed** (der Wave-15-Knoten hatte noch ruff 0.7.4, das `UP045` nicht kennt) |
 | Hygiene-Gate | **PASS, 0 Funde** (Arbeitsbaum + HEAD-Historie) |
