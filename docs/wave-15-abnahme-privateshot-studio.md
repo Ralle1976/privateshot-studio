@@ -141,8 +141,11 @@ Der Audit hat keine Laeufigkeit gemeldet, die die Fixes nicht tragen.
   native Aenderung als **nicht** verifiziert.
 - **Ein PR wurde nicht eroeffnet.** Die CI laeuft nur ueber `push` auf `main` oder
   ueber einen PR; die Erstellung eines PRs wurde vom Harness als Interaktions-
-  formular angeboten und **nicht** bestaetigt. Der Windows-Nachweis laeuft daher
-  ueber den Fleet-Job, nicht ueber die GitHub-CI.
+  formular angeboten und **nicht** bestaetigt. Fuer den nativen Nachweis ist
+  deshalb `workflow_dispatch` in die CI gekommen (`ci.yml`): derselbe Workflow
+  laesst sich jetzt von Hand auf einem Branch starten — dieselben Jobs, dieselben
+  Gates, nur der Ausloeser kommt dazu. Ohne das hinge der native Nachweis an
+  einem belegten Windows-Knoten.
 - **Die drei fehlenden Kernfunktionen** (Bilddatei in den Editor oeffnen,
   Scrolling-Capture, Window-Capture) liegen weiter in `main_win32.cpp` und
   bleiben unverifizierbar ohne App-Build auf einem Windows-Knoten.
