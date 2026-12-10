@@ -7943,6 +7943,7 @@ std::vector<PS_Region> InferenceEngine::ClassifyTokensInternal(
             lost.token_ids = { static_cast<int>(i) };
             regions.push_back(lost);
             continue;
+            }
         }
         int left = 0;
         int right = 0;
