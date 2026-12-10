@@ -17,6 +17,10 @@ Alle Selbsttests laufen gegen die ausgelieferte Binärdatei:
 Die pytest-Wrapper (`tests/test_image_file_io.py`, `tests/test_window_capture.py`,
 `tests/test_snip_overlay.py`, `tests/test_scroll_capture.py`) rufen dieselben Schalter auf und werten die Zeilen aus.
 
+Die Windows-CI rendert die fünf Beweisbilder bei jedem Lauf und hält sie drei Tage als
+Artefakt `capture-proofs` bereit; der Lauf ist rot, wenn eines fehlt. Angesehen werden sie
+von Menschen — das Rücklesen des Renderers prüft nur Stichproben.
+
 ---
 
 ## A. Bilddatei öffnen — `--test-image-file-io`

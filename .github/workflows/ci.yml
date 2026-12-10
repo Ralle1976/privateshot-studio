@@ -111,6 +111,30 @@ jobs:
       - name: Showcase renderer smoke test (public screenshots)
         run: python scripts/check_showcase_freshness.py --render-only
 
+      - name: Render the capture proofs (the five pictures of the acceptance list)
+        # The command as docs/ACCEPTANCE_TESTS.md writes it. Its exit code alone
+        # is not enough: without an interactive desktop the window and the
+        # scroll proofs are skipped, and the renderer still ends on 0.
+        timeout-minutes: 5
+        shell: pwsh
+        run: |
+          .\build\PrivateShot.exe --render-capture-proof .\build\proofs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $wanted = 'hero', 'file_opened', 'window_hover', 'scroll_session', 'scroll_result'
+          $missing = $wanted | Where-Object { -not (Test-Path -LiteralPath "build/proofs/privateshot_capture_$_.png") }
+          if ($missing) { Write-Host "not rendered: $($missing -join ', ')"; exit 1 }
+
+      - name: Keep the capture proofs as a three-day artifact
+        # The one artifact a green run keeps: a picture is proven by looking at
+        # it. Everything on them is synthetic; they are never stored in the repo.
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: capture-proofs
+          path: build/proofs/*.png
+          if-no-files-found: ignore
+          retention-days: 3
+
       - name: Windows Firewall Outbound Block Test
         shell: powershell
         run: |
