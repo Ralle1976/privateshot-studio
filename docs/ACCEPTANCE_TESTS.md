@@ -11,11 +11,13 @@ Alle Selbsttests laufen gegen die ausgelieferte Binärdatei:
 .\build\PrivateShot.exe --test-window-capture
 .\build\PrivateShot.exe --test-snip-overlay
 .\build\PrivateShot.exe --test-scroll-capture
+.\build\PrivateShot.exe --test-editor-view
 .\build\PrivateShot.exe --render-capture-proof .\build\proofs
 ```
 
 Die pytest-Wrapper (`tests/test_image_file_io.py`, `tests/test_window_capture.py`,
-`tests/test_snip_overlay.py`, `tests/test_scroll_capture.py`) rufen dieselben Schalter auf und werten die Zeilen aus.
+`tests/test_snip_overlay.py`, `tests/test_scroll_capture.py`, `tests/test_editor_view.py`)
+rufen dieselben Schalter auf und werten die Zeilen aus.
 
 Die Windows-CI rendert die sechs Beweisbilder bei jedem Lauf und hält sie drei Tage als
 Artefakt `capture-proofs` bereit; der Lauf ist rot, wenn der Renderer scheitert oder eines
@@ -102,6 +104,48 @@ Screenshot-Beweis: `privateshot_capture_scroll_session.png` (Rahmen + Status-Lei
 Renderer liest die Statuszeile im Bild nach 1,5 s und vor `Fertig` noch einmal — sie muss mit
 dem Streifen gewachsen sein, sonst ist der Lauf rot), `privateshot_capture_scroll_result.png`
 (gesetztes Bild im Editor, unter dem vollständig lesbaren Banner).
+
+---
+
+## D. Im Editor verschieben und zoomen — `--test-editor-view`
+
+Neuer Selbsttest der Umsetzungswelle (Block D der Wand); der pytest-Wrapper heißt
+`tests/test_editor_view.py` und liest dieselben Zeilen aus. Der Streifen der Beweise ist
+größer als die Arbeitsfläche (in einem 1280-×-800-Fenster mehr als 6 240 Zeilen mit Banner —
+Herleitung in `DESIGN.md` §1).
+
+| # | Prüfung | Beleg im Selbsttest |
+| --- | --- | --- |
+| D1 | Mausrad über der Arbeitsfläche verschiebt das Bild senkrecht; über der Seitenleiste und der Verzögerungspille bleibt das bisherige Verhalten | Rad-Ereignis über der Arbeitsfläche ändert den Versatz; dieselbe Zahl über Seitenleiste/Pille tut es nicht |
+| D2 | Ziehen mit gehaltener Taste verschiebt frei — beide Achsen | zwei Zieh-Ereignisse; der Versatz folgt waagerecht und senkrecht |
+| D3 | Zoom hält den gesehenen Ausschnitt | Zoom-Knopf-Druck: der Fokuspunkt steht danach an derselben Bildschirmstelle (±1 px) |
+| D4 | Ein Streifen jenseits der Fensterhöhe ist an beiden Enden erreichbar | Beweisbilder: Streifen nach oben geschoben (erste Streifenzeile sichtbar, der Renderer liest sie zurück), nach unten geschoben (letzte Zeile sichtbar) |
+| D5 | Maßstab-Untergrenze 10 %: darunter wird verschoben, nicht weiter verkleinert | Zoom-Knopf unter 10 %: der Maßstab bleibt, der Versatz ändert sich nicht |
+| D6 | Was nach dem Verschieben gezeichnet wird, sind die Bildzeilen der neuen Lage | Pixelvergleich der gezeichneten Fläche gegen die Quelle an der neuen Lage |
+| D7 | Kein Bildinhalt verdeckt das Banner oder die Knöpfe des Wächters | die Banner- und Knopf-Rücklesungen der Wellen 16 (A/Bilder) laufen unverändert grün |
+| D8 | Beim Öffnen und nach einer Neueinpassung Versatz (0, 0), mittig | nach dem Öffnen und nach Bannerwechsel: Versatz 0 |
+
+Screenshot-Beweise: `privateshot_capture_editor_pan_top.png` und
+`privateshot_capture_editor_pan_bottom.png` (Streifen an beide Enden geschoben; der Renderer
+liest die erste bzw. letzte Streifenzeile zurück), `privateshot_capture_editor_zoom_anchor.png`
+(zoomed; der Renderer liest den Fokuspunkt zurück).
+
+---
+
+## E. Zweite Lesung der Token-Box (Fallback-Zweig) — Engine-Lauf
+
+Block E der Wand. Der Maßstab ist ein Engine-Lauf auf Windows mit dem vorgewählten
+ONNX-Fallback — kein Schluss aus dem Text. Der Aufruf (Schalter, Szenenauswahl) nennt die
+Umsetzungswelle im Wellenprotokoll; die Detektor-Achse (`benchmarks/app_capture_detector_axis.py`)
+ist das Messgerät.
+
+| # | Prüfung | Beleg im Selbsttest |
+| --- | --- | --- |
+| E1 | Boxen zwischen den gemessenen Trennbalken werden isoliert ein zweites Mal gelesen (1× und 2× Größe) | Selbsttest des Fallback-Pfads mit gerenderten Trennbalken-Szenen |
+| E2 | Ein zerstörter Namensbestandteil wird trotzdem überdeckt | S18: `entfernt=2`, `rest=0`, 0 Fehlalarme |
+| E3 | Dokumentwörter werden nie zu Namen | `Vertrieb_Q4_2026.xlsx` bleibt lesbar; keine andere Szene gewinnt eine Region |
+| E4 | Die Seitenlesung bleibt, wo die isolierte Lesung sie bestätigt | Selbsttest: bestätigende Lesung ändert keine Region |
+| E5 | Fail-Safe bleibt: nicht beweisbare Grenzen überdecken das ganze Wort | die bestehende Wellen-15-Prüfung läuft unverändert grün |
 
 ---
 

@@ -10,9 +10,11 @@ Referenzprodukte für den Vergleich sind ShareX und Greenshot (Datenschutz-Editi
 PrivatShot-eigener Anspruch: alles bleibt im RAM, nichts wird geschrieben). Beschrieben wird
 ausschließlich öffentlich sichtbares Verhalten.
 
-Stand: Wave 16. Ältere Module (Bereichsaufnahme, Monitor-Wähler, Timer, Editor, Export)
-beschreibt diese Wand nicht nachträglich; sie werden ergänzt, sobald sie das nächste Mal
-angefasst werden.
+Stand: Wave 17. Die Editor-Anzeige (Block D) und die zweite Token-Lesung (Block E) sind die
+durch die Wave-17-Blaupause (`DESIGN.md`, `docs/wave-17-privateshot-studio.md`) festgelegten
+Kernfunktionen der nächsten Umsetzungswelle. Ältere Module (Bereichsaufnahme, Monitor-Wähler,
+Timer, Export) beschreibt diese Wand nicht nachträglich; sie werden ergänzt, sobald sie das
+nächste Mal angefasst werden.
 
 ---
 
@@ -157,6 +159,64 @@ erzeugt wird, ist genau das, was der Rahmen zeigt.**
 - Alle Einzelbilder und der Streifen liegen nur im RAM und werden am Ende genullt — auch bei
   Abbruch und bei Fenstern, die während der Aufnahme erscheinen.
 - Es wird nichts geschrieben.
+
+---
+
+## D. Im Editor verschieben und zoomen
+
+### Warum
+Der Nutzer soll jede Schwärzung prüfen, bevor er speichert. Ein Streifen, der höher als die
+Arbeitsfläche ist (Fenster 1280 × 800: über 6 240 Zeilen mit Banner, über 6 500 ohne), wird
+beim Einpassen größer als die Fläche gezeichnet — seine Enden sind unerreichbar. Die
+Scroll-Aufnahme setzt bis 12 000 Zeilen. Die Herleitung der Zahlen steht in `DESIGN.md` §1.
+
+### Gesten
+| Geste | Ergebnis |
+| --- | --- |
+| **Mausrad über der Arbeitsfläche** | das Bild verschiebt sich senkrecht (über der Seitenleiste und der Verzögerungspille bleibt das bisherige Verhalten) |
+| **Ziehen mit gehaltener linker Taste über dem Bild** | frei verschieben, beide Achsen |
+| **Zoom-Knöpfe** | zoomen; der gesehene Ausschnitt bleibt stehen |
+
+### Regeln
+- Beim Öffnen und nach einer Neueinpassung steht das Bild mittig (Versatz 0).
+- Der Maßstab hat die Untergrenze 10 %. Weiter verkleinern geht nicht — verschoben wird stattdessen.
+- Zoom hält den gesehenen Ausschnitt fest: der Punkt unter dem Fokus (Zeiger über der
+  Arbeitsfläche, sonst Bildmitte) bleibt an derselben Bildschirmstelle.
+- Verschieben kopiert das Bild nicht: die Zeichenlage wird übersetzt, es entsteht keine zweite Bitmap.
+- Das Bild verdeckt nie das Banner oder die Knöpfe des Datei-Wächters (Wellen-16-Regel bleibt).
+
+### Bekannte Grenzen (bis entschieden)
+- Tastatur-Verschiebung (Pfeiltasten, Bild auf/ab) und `Strg`+Rad-Zoom sind Erweiterungshaken
+  (B-1), kein Umfang dieser Stufe.
+- Der 26-px-Neuanpass, wenn ein Banner erscheint oder verschwindet, bleibt — die
+  Eigentümer-Entscheidung über die immer freie Zeile steht aus; der Blueprint-Default ist
+  „bei Bedarf" (`DESIGN.md` §1).
+
+---
+
+## E. Zweite Lesung der Token-Box (Dateinamen, Fallback-Zweig)
+
+### Verhalten (Schutz-Versprechen)
+Ein Dateilisten-Eintrag, dessen Namensbestandteil die Texterkennung zerstört hat
+(z. B. `Bewerbung_Anna-Lena_Fuchs.pdf` als `Baverbung/nna-Lena_Fuchs.pdf` gelesen), wird
+trotzdem geschwärzt: die Box wird zwischen ihren gemessenen Trennbalken **isoliert ein zweites
+Mal gelesen** — eigener Hintergrund, eigene Grundlinie, einmal in eigener und einmal in
+doppelter Größe — und die unveränderte Dateinamen-Regel läuft über diese Lesungen. Das gilt
+für den Fallback-Zweig der Erkennung; das Windows-OCR-Frontend hat die Lücke nicht (CI-Lauf 62:
+2/2 mit Tinte entfernt).
+
+### Regeln
+- Die Seitenlesung bleibt, wo die isolierte Lesung sie bestätigt. Ein Dokumentwort
+  (etwa `Vertrieb_Q4_2026.xlsx`) wird dadurch nie zum Namen: nur wo die isolierte Lesung der
+  Seitenlesung widerspricht, entscheiden die weiteren Lesungen.
+- Nicht beweisbar gezeichnete Grenzen werden fail-safe über das ganze Wort geschwärzt
+  (bestehende Regel bleibt unverändert).
+- Die isolierte Lesung ist ein Schritt der Inferenz-Kette, den künftige Regeln ebenfalls
+  aufrufen können (Erweiterungshaken B-3).
+
+### Bekannte Grenzen
+- Geschlossen ist das Verhalten erst mit einem Engine-Lauf auf Windows (vorgewählter
+  Fallback): S18 `entfernt=2`, `rest=0`, 0 Fehlalarme; keine andere Szene gewinnt eine Region.
 
 ---
 
