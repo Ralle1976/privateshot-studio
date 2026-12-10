@@ -8947,7 +8947,7 @@ int RunEditorViewSelfTest(const std::wstring& out_dir) {
     const auto& lo = g_app->studio_layout;
 
     std::vector<uint8_t> px;
-    const auto gray_at = [&px](int x, int y) -> uint8_t {
+    const auto gray_at = [&px, W](int x, int y) -> uint8_t {
         return px[(static_cast<size_t>(y) * W + x) * 4 + 1];  // green == the band gray
     };
     auto render = [&](const wchar_t* fname) {
