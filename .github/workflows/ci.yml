@@ -153,34 +153,3 @@ jobs:
           } finally {
             Remove-NetFirewallRule -DisplayName "CI-Block-PrivateShot-Outbound" -ErrorAction SilentlyContinue
           }
-
-      - name: PROBE (reverted next) - both capture fixes reverted, their checks have to go red
-        # Commit 2286f51 changed two product files and added checks for them. With
-        # the product files back at their old state and the checks kept, the build
-        # has to refuse the binary, and both self-tests have to name failures.
-        # A check that was never red proves little.
-        timeout-minutes: 25
-        shell: powershell
-        run: |
-          git status --porcelain
-          git revert --no-commit 2286f51
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          git checkout HEAD -- src/native/snip_overlay_selftest.cpp src/native/window_capture_selftest.cpp
-          git --no-pager diff HEAD --stat
-          $py = (Get-Command python).Source
-          $b = Start-Process -FilePath $py -ArgumentList "build_native.py" -Wait -PassThru -NoNewWindow -RedirectStandardOutput "build/probe_build.out" -RedirectStandardError "build/probe_build.err"
-          Write-Host "PROBE build exit code with the fix reverted: $($b.ExitCode)"
-          Get-Content build/probe_build.out | Select-String -SimpleMatch '[FAIL]' | ForEach-Object { Write-Host ("  " + $_.Line) }
-          Get-Content build/probe_build.err -Tail 4 | ForEach-Object { Write-Host ("  " + $_) }
-          if ($b.ExitCode -eq 0) { Write-Host "PROBE failed: the build took the old behaviour"; exit 1 }
-          $exe = (Resolve-Path "build/PrivateShot.exe").Path
-          foreach ($t in 'window-capture', 'snip-overlay') {
-            $p = Start-Process -FilePath $exe -ArgumentList "--test-$t" -Wait -PassThru -NoNewWindow -RedirectStandardOutput "build/probe_$t.out" -RedirectStandardError "build/probe_$t.err"
-            $lines = @(Get-Content "build/probe_$t.out") + @(Get-Content "build/probe_$t.err")
-            $fails = @($lines | Select-String -SimpleMatch '[FAIL]').Count
-            Write-Host "PROBE --test-$t with the fix reverted: exit $($p.ExitCode), $fails failing checks"
-            $lines | Select-String -SimpleMatch '[FAIL]' | Select-Object -First 12 | ForEach-Object { Write-Host ("  " + $_.Line) }
-            if ($fails -eq 0) { Write-Host "PROBE failed: --test-$t stayed green with the fix reverted"; exit 1 }
-          }
-          Write-Host "PROBE ok: the build refused the old behaviour, both self-tests went red"
-          exit 0
