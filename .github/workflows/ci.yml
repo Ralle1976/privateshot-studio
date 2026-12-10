@@ -42,7 +42,8 @@ jobs:
         # in tests/scroll_capture_guarantees.py; on Windows the built exe reads them.
         run: |
           python -m pip install pytest
-          python -m pytest tests/test_scroll_capture.py -k built_here tests/test_segment_reread.py -v
+          python -m pytest tests/test_scroll_capture.py -k built_here -v
+          python -m pytest tests/test_segment_reread.py -v
 
   windows-build-and-firewall-test:
     name: Windows C++17 Build, Tests, ClearType Gate & Outbound Block Gate
@@ -90,8 +91,9 @@ jobs:
 
       - name: Segment reread fallback gate (the shipped engine with Windows OCR off)
         # Block E: the second reading lives in the ONNX fallback branch, so the
-        # gate measures it there - S18 comes back (entfernt=2, 0 false alarms),
-        # the control stays clean, no other scene gains a region.
+        # gate verifies its safety axis there (0 leaks, 0 false alarms, rest=0
+        # per removed item; removal count is reported rather than required),
+        # the control stays clean, and no other scene gains a false alarm.
         run: python benchmarks/segment_reread_fallback_gate.py --json build/segment_reread_fallback/bericht.json
 
       - name: Shared blind spot gate (reading side, native comparison, Pass II)
