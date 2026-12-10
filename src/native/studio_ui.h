@@ -348,6 +348,7 @@ struct StudioLayout {
 
     Gdiplus::RectF guard_replace_rect{};
     Gdiplus::RectF guard_back_rect{};
+    Gdiplus::RectF canvas_banner_rect{};
 
     float canvas_scale = 1.0f;
     float canvas_ox = 0.0f;

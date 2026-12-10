@@ -45,6 +45,37 @@ bool SavePng(std::vector<uint8_t>& bgra, int w, int h, const std::wstring& path)
     return v2::SaveBgraToPng(bgra, w, h, path);
 }
 
+bool BannerIsWhole(const std::vector<uint8_t>& bgra, int w, int h, const Gdiplus::RectF& banner, POINT* out_other) {
+    if (out_other) *out_other = POINT{-1, -1};
+    // The text of the banner ends above its last six rows and its corners are
+    // round: five rows under the text are read, clear of both ends.
+    const int x0 = static_cast<int>(banner.X) + 10;
+    const int x1 = static_cast<int>(banner.X + banner.Width) - 10;
+    const int top = static_cast<int>(banner.Y);
+    if (x0 < 0 || x1 >= w || top < 0 || top + 24 >= h) return false;
+    for (int y = top + 20; y <= top + 24; ++y) {
+        const uint8_t* own = Pixel(bgra, w, x0, y);
+        const UINT argb = 0xFF000000u | (static_cast<UINT>(own[2]) << 16) | (static_cast<UINT>(own[1]) << 8) | static_cast<UINT>(own[0]);
+        for (int x = x0 + 1; x <= x1; ++x) {
+            if (IsColour(Pixel(bgra, w, x, y), argb)) continue;
+            if (out_other) *out_other = POINT{x, y};
+            return false;
+        }
+    }
+    return true;
+}
+
+bool BannerReadBack(const char* picture, const std::vector<uint8_t>& bgra, int w, int h, const Gdiplus::RectF& banner) {
+    POINT other{-1, -1};
+    const bool read = bgra.size() == static_cast<size_t>(w) * h * 4;
+    if (read && BannerIsWhole(bgra, w, h, banner, &other)) return true;
+    // The banner's place goes into the line: the picture is read against it.
+    std::cerr << "[FAIL] capture proofs: the " << picture << " picture " << (read ? "lies over the status banner" : "was not read")
+              << " (banner at " << banner.X << ", " << banner.Y << ", " << banner.Width << " x " << banner.Height
+              << "; first pixel of another colour at " << other.x << ", " << other.y << ")\n";
+    return false;
+}
+
 namespace {
 
 constexpr int kSampleWidth = 960;

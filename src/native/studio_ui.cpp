@@ -737,6 +737,9 @@ void ComputeStudioLayout(
         out.guard_replace_rect = Gdiplus::RectF(out.canvas_rect.X + 16.0f, out.canvas_rect.Y + 8.0f, 234.0f, 28.0f);
         out.guard_back_rect = Gdiplus::RectF(out.canvas_rect.X + 258.0f, out.canvas_rect.Y + 8.0f, 148.0f, 28.0f);
     }
+    // The status banner, drawn or not: its place is one number for the paint
+    // and for the proof that reads it back.
+    out.canvas_banner_rect = Gdiplus::RectF(out.canvas_rect.X + 16.0f, out.canvas_rect.Y + 8.0f, out.canvas_rect.Width - 32.0f, 26.0f);
 
     // -------------------------------------------------------------------------
     // 3. Left Tool Icon Rail (54px wide, 11 tools)

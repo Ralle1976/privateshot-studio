@@ -4842,10 +4842,10 @@ void PaintMainWindow(HWND hwnd, HDC hdc, int cw, int ch) {
 
                 // LFM / learning status banner if active
                 if (g_app->lfm_scanning || !g_app->last_learn_banner.empty()) {
-                    const float bx = lo.canvas_rect.X + 16.0f;
-                    const float by = lo.canvas_rect.Y + 8.0f;
-                    const float bw = lo.canvas_rect.Width - 32.0f;
-                    const float bh = 26.0f;
+                    const float bx = lo.canvas_banner_rect.X;
+                    const float by = lo.canvas_banner_rect.Y;
+                    const float bw = lo.canvas_banner_rect.Width;
+                    const float bh = lo.canvas_banner_rect.Height;
                     const uint32_t bg_c = g_app->lfm_scanning ? st_theme.primary_bg : st_theme.accent_cyan_bg;
                     FillRoundRect(gr, bx, by, bw, bh, 6.0f, Gdiplus::Color(bg_c));
                     DrawRoundRect(gr, bx, by, bw, bh, 6.0f, Gdiplus::Color(st_theme.accent_cyan), 1.0f);
@@ -8461,8 +8461,9 @@ struct ProofApp {
     }
 };
 
-// The main window as it is now, as a PNG. No window exists for it.
-bool RenderMainToPng(const std::wstring& out_dir, const wchar_t* fname, int w, int h) {
+// The main window as it is now, as a PNG. No window exists for it. `pixels`
+// gets the picture when it is to be read.
+bool RenderMainToPng(const std::wstring& out_dir, const wchar_t* fname, int w, int h, std::vector<uint8_t>* pixels = nullptr) {
     BITMAPINFO bmi{};
     bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
     bmi.bmiHeader.biWidth = w;
@@ -8486,6 +8487,7 @@ bool RenderMainToPng(const std::wstring& out_dir, const wchar_t* fname, int w, i
     std::vector<uint8_t> out_bgra(static_cast<size_t>(w) * static_cast<size_t>(h) * 4u);
     std::memcpy(out_bgra.data(), bits, out_bgra.size());
     for (size_t i = 3; i < out_bgra.size(); i += 4) out_bgra[i] = 255;
+    if (pixels) *pixels = out_bgra;
     SelectObject(mem, old);
     DeleteObject(dib);
     DeleteDC(mem);
@@ -8831,9 +8833,12 @@ int RunRenderCaptureProof(const std::wstring& out_dir) {
     const bool opened = privateshot::proof::WriteSampleImage(sample) && LoadImageFileIntoEditor(nullptr, sample);
     DeleteFileW(sample.c_str());
     if (opened) {
-        const bool file_ok = RenderMainToPng(out_dir, L"privateshot_capture_file_opened.png", 1280, 800);
+        std::vector<uint8_t> pixels;
+        const bool file_ok = RenderMainToPng(out_dir, L"privateshot_capture_file_opened.png", 1280, 800, &pixels) &&
+                             privateshot::proof::BannerReadBack("file-opened", pixels, 1280, 800, g_app->studio_layout.canvas_banner_rect);
         if (!file_ok) std::cerr << "[FAIL] capture proofs: the file-opened picture failed\n";
         all_ok = file_ok && all_ok;
+        InferenceEngine::SecureZeroAndVerify(pixels);
     } else {
         std::cerr << "[FAIL] capture proofs: the sample file did not open\n";
         all_ok = false;
@@ -8858,9 +8863,13 @@ int RunRenderCaptureProof(const std::wstring& out_dir) {
             const bool long_enough = result.height > r.scrolling.bottom - r.scrolling.top + 400;
             if (result.end == scrollcap::CaptureEnd::Taken && long_enough) {
                 FinishScrollCapture(nullptr, result);
-                const bool result_ok = RenderMainToPng(out_dir, L"privateshot_capture_scroll_result.png", 1280, 800);
+                std::vector<uint8_t> pixels;
+                const bool result_ok =
+                    RenderMainToPng(out_dir, L"privateshot_capture_scroll_result.png", 1280, 800, &pixels) &&
+                    privateshot::proof::BannerReadBack("scroll-result", pixels, 1280, 800, g_app->studio_layout.canvas_banner_rect);
                 if (!result_ok) std::cerr << "[FAIL] capture proofs: the scroll result picture failed\n";
                 all_ok = result_ok && all_ok;
+                InferenceEngine::SecureZeroAndVerify(pixels);
             } else {
                 std::cerr << "[FAIL] capture proofs: the scroll capture took no strip\n";
                 all_ok = false;

@@ -1,8 +1,13 @@
 #pragma once
 
 #include <windows.h>
+#include <objidl.h>
 
+#include <cstdint>
 #include <string>
+#include <vector>
+
+#include <gdiplus.h>
 
 #include "capture_scene.h"
 #include "privateshot_inference.h"
@@ -26,6 +31,10 @@ bool RenderWindowHoverProof(InferenceEngine& engine, const RECT& backdrop, const
 // is handed out only when every row of it is a row of the list.
 scrollcap::ScrollCaptureResult RunScrollProofCapture(InferenceEngine& engine, const RECT& backdrop, const RECT& scrolling,
                                                      const std::wstring& session_png);
+
+// Reads the status banner back from an editor picture: nothing may lie over
+// it. False names the first pixel of another colour.
+bool BannerReadBack(const char* picture, const std::vector<uint8_t>& bgra, int w, int h, const Gdiplus::RectF& banner);
 
 } // namespace proof
 } // namespace privateshot
