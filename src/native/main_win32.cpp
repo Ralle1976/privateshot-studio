@@ -1026,6 +1026,7 @@ v3::StudioLayoutInput BuildStudioLayoutInput(int cw, int ch) {
     in.active_protect_layers = active_layers;
     in.pending_learning = in.has_image && HasPendingUserLearningEdits();
     in.lfm_scanning = g_app->lfm_scanning;
+    in.canvas_banner = g_app->lfm_scanning || !g_app->last_learn_banner.empty();
     in.can_undo = g_app->history.can_undo();
     in.can_redo = g_app->history.can_redo();
     in.redact_style = g_app->redact_style;
@@ -4841,7 +4842,7 @@ void PaintMainWindow(HWND hwnd, HDC hdc, int cw, int ch) {
                 }
 
                 // LFM / learning status banner if active
-                if (g_app->lfm_scanning || !g_app->last_learn_banner.empty()) {
+                if (in.canvas_banner) {
                     const float bx = lo.canvas_banner_rect.X;
                     const float by = lo.canvas_banner_rect.Y;
                     const float bw = lo.canvas_banner_rect.Width;

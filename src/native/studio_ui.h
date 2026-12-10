@@ -372,6 +372,8 @@ struct StudioLayoutInput {
     int delay_sec = 3;
     int guard_open_count = 0;
     bool guard_edit_active = false;
+    // A status banner is shown at the top of the canvas.
+    bool canvas_banner = false;
     bool all_protect_layers = true;
     int active_protect_layers = 6;
     bool pending_learning = false;

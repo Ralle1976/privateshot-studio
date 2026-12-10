@@ -703,7 +703,12 @@ void ComputeStudioLayout(
     // 2. Canvas Scale & Image Placement (needed before Zoom label & Loupe)
     // -------------------------------------------------------------------------
     const float canvas_pad_x = 18.0f;
-    const float top_banner_pad = in.guard_edit_active ? 44.0f : 18.0f;
+    // The guard's two buttons and the status banner lie in rows of their own at
+    // the top of the canvas, eight pixels apart. The picture is laid out below
+    // the rows that are shown, so that none of them lies over it.
+    const bool guard_row = in.guard_edit_active && in.has_image;
+    const int top_rows = (guard_row ? 1 : 0) + (in.canvas_banner ? 1 : 0);
+    const float top_banner_pad = top_rows > 0 ? top_rows * 36.0f + 8.0f : 18.0f;
     const float inner_w = std::max(80.0f, out.canvas_rect.Width - canvas_pad_x * 2.0f);
     const float inner_h = std::max(80.0f, out.canvas_rect.Height - top_banner_pad - 18.0f);
 
@@ -733,13 +738,15 @@ void ComputeStudioLayout(
         }
     }
 
-    if (in.guard_edit_active && in.has_image) {
+    if (guard_row) {
         out.guard_replace_rect = Gdiplus::RectF(out.canvas_rect.X + 16.0f, out.canvas_rect.Y + 8.0f, 234.0f, 28.0f);
         out.guard_back_rect = Gdiplus::RectF(out.canvas_rect.X + 258.0f, out.canvas_rect.Y + 8.0f, 148.0f, 28.0f);
     }
     // The status banner, drawn or not: its place is one number for the paint
-    // and for the proof that reads it back.
-    out.canvas_banner_rect = Gdiplus::RectF(out.canvas_rect.X + 16.0f, out.canvas_rect.Y + 8.0f, out.canvas_rect.Width - 32.0f, 26.0f);
+    // and for the proof that reads it back. Under the guard's buttons it takes
+    // the second row.
+    out.canvas_banner_rect = Gdiplus::RectF(out.canvas_rect.X + 16.0f, out.canvas_rect.Y + 8.0f + (guard_row ? 36.0f : 0.0f),
+                                           out.canvas_rect.Width - 32.0f, 26.0f);
 
     // -------------------------------------------------------------------------
     // 3. Left Tool Icon Rail (54px wide, 11 tools)
