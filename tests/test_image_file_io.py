@@ -69,11 +69,20 @@ def test_native_selftest_reports_all_guarantees(image_file_io_output: str) -> No
         "unsupported file extension rejected before reading",
         "empty file rejected with a reason",
         "successful decode reports no error text",
+        "a WebP that does not decode names the missing decoder as a cause",
         'open dialog filter names every supported type and "Alle Dateien"',
         "image_file_io self-test: all checks passed",
     ]
     missing = [line for line in required if line not in out]
     assert not missing, f"missing image file io guarantees: {missing}"
+
+
+def test_webp_decodes_with_its_decoder(image_file_io_output: str) -> None:
+    """WebP is the one offered format behind an optional part of Windows. Where the part is, the file has to decode."""
+    out = image_file_io_output
+    if "[SKIP] WebP: this Windows has no WebP decoder" in out:
+        pytest.skip("this Windows has no WebP decoder (optional part of the system)")
+    assert "WebP decodes pixel exact" in out
 
 
 def _source(name: str) -> str:
@@ -128,6 +137,22 @@ def test_a_file_that_does_not_decode_leaves_the_editor_untouched() -> None:
     adopted = body.index("g_app->raw_bgra = std::move(bgra);")
     assert zeroed < returned < adopted, "a failed decode must zero its scratch buffer and return before the editor"
     assert body.index("InferenceEngine::SecureZeroAndVerify(g_app->raw_bgra);") < adopted, "the old image is not zeroed"
+
+
+def test_learning_waits_for_the_new_image() -> None:
+    """Learning edits are saved to disk as they are applied; a file that does not decode must not save them."""
+    body = _body(_source("main_win32.cpp"), LOAD_SIGNATURE)
+    decoded = body.index("if (!imgio::DecodeImageFileToBGRA(path, bgra, w, h, &err)) {")
+    adopted = body.index("g_app->raw_bgra = std::move(bgra);")
+    assert decoded < body.index("CommitPendingLearning(hwnd);") < adopted
+    assert "CommitActiveScreenLearning" not in body, "the loader applies learning edits on its own"
+
+
+def test_a_failed_open_needs_a_window() -> None:
+    """The proofs open a file with no window; a message box there would wait for nobody."""
+    body = _body(_source("main_win32.cpp"), LOAD_SIGNATURE)
+    assert "if (IsWindow(hwnd)) MessageBoxW(hwnd, err.c_str()" in body
+    assert body.count("MessageBoxW(") == 1
 
 
 def test_the_open_dialog_leaves_no_trace_outside_the_app() -> None:

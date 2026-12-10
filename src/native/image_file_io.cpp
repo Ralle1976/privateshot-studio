@@ -274,12 +274,18 @@ bool DecodeImageFileToBGRA(
     }
     probe.close();
 
-    const bool ok = DecodeImageBytesToBGRA(bytes.data(), bytes.size(), LowerExtension(path), out_bgra, out_w, out_h);
+    const std::wstring ext = LowerExtension(path);
+    const bool ok = DecodeImageBytesToBGRA(bytes.data(), bytes.size(), ext, out_bgra, out_w, out_h);
     InferenceEngine::SecureZeroAndVerify(bytes);
     if (!ok) {
         InferenceEngine::SecureZeroAndVerify(out_bgra);
         out_bgra.clear();
-        SetError(out_err, L"Bild konnte nicht dekodiert werden (beschädigte oder unbekannte Bilddatei).");
+        // WebP is read by an optional part of Windows. Where it is missing, a
+        // good file fails the way a broken one does: the file is not to blame
+        // alone.
+        SetError(out_err, ext == L".webp"
+                              ? L"WebP konnte nicht dekodiert werden (beschädigte Datei, oder dieses Windows hat keinen WebP-Decoder)."
+                              : L"Bild konnte nicht dekodiert werden (beschädigte oder unbekannte Bilddatei).");
         return false;
     }
     return true;

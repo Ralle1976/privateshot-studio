@@ -2633,15 +2633,11 @@ void RunActiveMonitorCapture(HWND owner_hwnd) {
 }
 
 // Opens an image file from disk into the editor. The pixels are decoded into a
-// scratch buffer first: on any failure the editor keeps the image it had, and the
-// scratch buffer is zeroed before it goes out of scope.
+// scratch buffer first: on any failure the editor keeps the image it had and the
+// learning edits still open on it, and the scratch buffer is zeroed before it
+// goes out of scope.
 bool LoadImageFileIntoEditor(HWND hwnd, const std::wstring& path) {
     if (!g_app) return false;
-    bool auto_learned = false;
-    if (HasPendingUserLearningEdits()) {
-        auto_learned = CommitActiveScreenLearning(hwnd, false);
-    }
-
     std::vector<uint8_t> bgra;
     int w = 0, h = 0;
     std::wstring err;
@@ -2649,10 +2645,14 @@ bool LoadImageFileIntoEditor(HWND hwnd, const std::wstring& path) {
         // The editor keeps its image, so it keeps its banner too: nothing was
         // replaced that would have to be announced.
         InferenceEngine::SecureZeroAndVerify(bgra);
-        MessageBoxW(hwnd, err.c_str(), L"PrivateShot \u2014 Bilddatei", MB_OK | MB_ICONERROR);
+        // Without a window nobody could close the box: the proofs open a file too.
+        if (IsWindow(hwnd)) MessageBoxW(hwnd, err.c_str(), L"PrivateShot \u2014 Bilddatei", MB_OK | MB_ICONERROR);
         return false;
     }
 
+    // Learning edits belong to the image in the editor: they are applied only
+    // now that the file really replaces it.
+    CommitPendingLearning(hwnd);
     InferenceEngine::SecureZeroAndVerify(g_app->raw_bgra);
     g_app->raw_bgra = std::move(bgra);
     g_app->img_w = w;

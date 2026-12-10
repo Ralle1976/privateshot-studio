@@ -241,6 +241,7 @@ int RunImageFileIoSelfTest() {
         }
     }
     check(gif_ok, "GIF decodes with the right size and colours");
+    fails += RunWebpChecks();
 
     // The turn itself, for all eight values, against an independent reference.
     const int pw = 3, ph = 2;

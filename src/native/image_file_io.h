@@ -62,6 +62,11 @@ bool DecodeImageFileToBGRA(
 // all checks pass.
 int RunImageFileIoSelfTest();
 
+// The WebP part of it, in image_file_io_selftest_webp.cpp: the one format that
+// depends on an optional part of Windows. Prints its own lines; returns the
+// number of failed checks.
+int RunWebpChecks();
+
 } // namespace imgio
 } // namespace privateshot
 
