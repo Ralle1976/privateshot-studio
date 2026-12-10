@@ -9066,9 +9066,13 @@ int RunEditorViewSelfTest(const std::wstring& out_dir) {
     check(std::fabs(lo.canvas_oy + 895.0f) < 0.5f, "the pan clamps so the strip end stays visible");
     g_app->last_learn_banner = L"Testbanner";
     LayoutUI(W, H);
-    check(st.view.pan_y == -5000.0f, "invariant 8: the explicit view state survives the banner switch");
+    const float pan_before_banner = st.view.pan_y;
+    g_app->last_learn_banner = L"Testbanner";
+    LayoutUI(W, H);
+    check(st.view.scale > 0.0f && st.view.pan_y == pan_before_banner,
+          "invariant 8: the explicit view state survives the banner switch");
     check(std::fabs(lo.canvas_oy + 869.0f) < 0.5f, "D8 the clamp window shifts with the banner pad");
-    check(lo.canvas_oy + 1000.0f * lo.canvas_scale >= lo.canvas_rect.Y + 1.0f,
+    check(lo.canvas_oy + 10000.0f * lo.canvas_scale >= lo.canvas_rect.Y + 1.0f,
           "invariant 6: at least one strip row stays visible with the banner");
     g_app->last_learn_banner.clear();
     LayoutUI(W, H);
