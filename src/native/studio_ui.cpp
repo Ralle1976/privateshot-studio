@@ -708,21 +708,44 @@ void ComputeStudioLayout(
     // the rows that are shown, so that none of them lies over it.
     const bool guard_row = in.guard_edit_active && in.has_image;
     const int top_rows = (guard_row ? 1 : 0) + (in.canvas_banner ? 1 : 0);
-    const float top_banner_pad = top_rows > 0 ? top_rows * 36.0f + 8.0f : 18.0f;
+    // B-2: the banner-row reserve is one named constant - the owner decision
+    // (fit always reserves the row vs. reserve only when shown) stays a
+    // one-line flip here.
+    constexpr float kBannerRowH = 36.0f;
+    const float top_banner_pad = top_rows > 0 ? top_rows * kBannerRowH + 8.0f : 18.0f;
     const float inner_w = std::max(80.0f, out.canvas_rect.Width - canvas_pad_x * 2.0f);
+    const float base_y = out.canvas_rect.Y + top_banner_pad;
     const float inner_h = std::max(80.0f, out.canvas_rect.Height - top_banner_pad - 18.0f);
 
     if (in.has_image && in.img_w > 0 && in.img_h > 0) {
         const float fit_sx = inner_w / static_cast<float>(in.img_w);
         const float fit_sy = inner_h / static_cast<float>(in.img_h);
-        const float fit_scale = std::max(0.10f, std::min({1.0f, fit_sx, fit_sy}));
-        out.canvas_scale = (st.zoom_override > 0.05f)
-            ? std::max(0.20f, std::min(4.0f, st.zoom_override))
-            : fit_scale;
-        const float dw = static_cast<float>(in.img_w) * out.canvas_scale;
-        const float dh = static_cast<float>(in.img_h) * out.canvas_scale;
-        out.canvas_ox = out.canvas_rect.X + canvas_pad_x + (inner_w - dw) * 0.5f;
-        out.canvas_oy = out.canvas_rect.Y + top_banner_pad + (inner_h - dh) * 0.5f;
+        const float fit_raw = std::min({1.0f, fit_sx, fit_sy});
+        if (st.view.scale > 0.05f) {
+            // The explicit view: scale and pan persist over a banner change
+            // (invariant 8); the layout clamps the scale to the 10 % floor with
+            // a 400 % cap, and the pan so at least one image row and one column
+            // stay visible (invariant 6).
+            out.canvas_scale = std::clamp(st.view.scale, kEditorMinZoom, kEditorMaxZoom);
+            const float dw = static_cast<float>(in.img_w) * out.canvas_scale;
+            const float dh = static_cast<float>(in.img_h) * out.canvas_scale;
+            out.canvas_ox = out.canvas_rect.X + std::clamp(st.view.pan_x,
+                canvas_pad_x + 1.0f - dw, canvas_pad_x + inner_w - 1.0f);
+            out.canvas_oy = out.canvas_rect.Y + std::clamp(st.view.pan_y,
+                top_banner_pad + 1.0f - dh, top_banner_pad + inner_h - 1.0f);
+        } else {
+            out.canvas_scale = std::max(kEditorMinZoom, fit_raw);
+            const float dw = static_cast<float>(in.img_w) * out.canvas_scale;
+            const float dh = static_cast<float>(in.img_h) * out.canvas_scale;
+            out.canvas_ox = out.canvas_rect.X + canvas_pad_x + (inner_w - dw) * 0.5f;
+            // When the 10 % floor cuts the fit (strips between 6 500 and 12 000
+            // rows), the fit start state is the floor itself: the first image
+            // row sits at the top of the canvas - the check pass starts at the
+            // top, not centered in a cropped picture (invariant 1).
+            out.canvas_oy = (fit_raw < kEditorMinZoom)
+                ? base_y
+                : base_y + (inner_h - dh) * 0.5f;
+        }
     } else {
         out.canvas_scale = 1.0f;
         out.canvas_ox = out.canvas_rect.X + 18.0f;

@@ -210,6 +210,10 @@ struct AppState {
     float canvas_scale = 1.0f;
     float canvas_ox = 20.0f;
     float canvas_oy = 110.0f;
+    // Middle-button pan drag: the last pointer position while the drag runs.
+    bool view_dragging = false;
+    float view_drag_last_x = 0.0f;
+    float view_drag_last_y = 0.0f;
     bool dragging_manual = false;
     bool dragging_safe = false;
     POINT drag_safe_start_mouse{};
@@ -3911,7 +3915,7 @@ void ResetStudioDocumentState() {
     g_app->studio.drawing_ann = false;
     g_app->studio.dragging_ann = false;
     g_app->studio.step_counter = 1;
-    g_app->studio.zoom_override = 0.0f;
+    g_app->studio.view = v3::EditorView{};
     g_app->studio.layers_scroll = 0;
     g_app->studio.color_picker_open = false;
     g_app->studio.MarkPreviewDirty();
@@ -4120,7 +4124,7 @@ void HandleStudioContextCmd(HWND hwnd, int cmd) {
         st.sidebar_collapsed = !st.sidebar_collapsed;
         break;
     case v3::SCMD_ZOOM_RESET:
-        st.zoom_override = 0.0f;
+        st.view = v3::EditorView{};
         break;
     case v3::SCMD_REDACT_BLACKOUT: SetRedactStyle(hwnd, 0); return;
     case v3::SCMD_REDACT_PIXELATE: SetRedactStyle(hwnd, 1); return;
@@ -4469,6 +4473,44 @@ void RunQuickNameDialog(HWND owner_hwnd) {
     }
 }
 
+// The one pan entrance (hook B-1): wheel and middle-drag dock here. The pan is
+// stored as the picture placement offset relative to the canvas origin; the
+// layout clamps both axes on the next paint (invariant 6: at least one image
+// row and column stay visible).
+static void StudioPanBy(HWND hwnd, float dx, float dy) {
+    if (!g_app || g_app->raw_zeroed || g_app->raw_bgra.empty() || g_app->img_w <= 0 || g_app->img_h <= 0) return;
+    v3::StudioState& st = g_app->studio;
+    if (st.view.scale <= 0.05f) {
+        // Leaving the fit mode: the pan starts from where the picture sits now,
+        // so the first wheel notch moves it instead of teleporting it.
+        st.view.scale = g_app->canvas_scale;
+        st.view.pan_x = g_app->canvas_ox - g_app->studio_layout.canvas_rect.X;
+        st.view.pan_y = g_app->canvas_oy - g_app->studio_layout.canvas_rect.Y;
+    }
+    st.view.pan_x += dx;
+    st.view.pan_y += dy;
+    InvalidateRect(hwnd, nullptr, FALSE);
+}
+
+// The one zoom entrance (hook B-1): the buttons and Ctrl+wheel dock here. The
+// image point under the focus stays at its screen place (invariant 3); the
+// focus is the pointer over the canvas (Ctrl+wheel), else the image center
+// (the buttons). A zoom gesture leaves the fit mode; the layout clamps on the
+// next paint - invariant 6 wins over the anchor when both bite.
+static void StudioZoomAt(HWND hwnd, float delta, float fx, float fy) {
+    if (!g_app || g_app->raw_zeroed || g_app->raw_bgra.empty() || g_app->img_w <= 0 || g_app->img_h <= 0) return;
+    v3::StudioState& st = g_app->studio;
+    const float cur = (st.view.scale > 0.05f) ? st.view.scale : g_app->canvas_scale;
+    const float next = std::clamp(cur + delta, v3::kEditorMinZoom, v3::kEditorMaxZoom);
+    if (next == cur) return;
+    const float px = (fx - g_app->canvas_ox) / g_app->canvas_scale;
+    const float py = (fy - g_app->canvas_oy) / g_app->canvas_scale;
+    st.view.scale = next;
+    st.view.pan_x = (fx - px * next) - g_app->studio_layout.canvas_rect.X;
+    st.view.pan_y = (fy - py * next) - g_app->studio_layout.canvas_rect.Y;
+    InvalidateRect(hwnd, nullptr, FALSE);
+}
+
 void TriggerAction(HWND hwnd, int id) {
     if (!g_app) return;
     if (g_app->lfm_scanning && id == ID_BTN_DEEPSCAN) return; // one scan at a time; everything else stays usable
@@ -4767,17 +4809,18 @@ void TriggerAction(HWND hwnd, int id) {
         SetForegroundWindow(hwnd);
     } else if (id == ID_BTN_ZOOM_OUT) {
         if (!g_guard_ui.IsGuardTabActive() && has_img) {
-            float cur = (g_app->studio.zoom_override > 0.05f) ? g_app->studio.zoom_override : g_app->canvas_scale;
-            g_app->studio.zoom_override = std::max(0.25f, cur - 0.20f);
-            InvalidateRect(hwnd, nullptr, FALSE);
+            // The seen crop stays: the anchor is the image center (invariant 3).
+            const float fcx = g_app->canvas_ox + g_app->img_w * g_app->canvas_scale * 0.5f;
+            const float fcy = g_app->canvas_oy + g_app->img_h * g_app->canvas_scale * 0.5f;
+            StudioZoomAt(hwnd, -0.20f, fcx, fcy);
         } else {
             AdjustUiScale(hwnd, -0.15f);
         }
     } else if (id == ID_BTN_ZOOM_IN) {
         if (!g_guard_ui.IsGuardTabActive() && has_img) {
-            float cur = (g_app->studio.zoom_override > 0.05f) ? g_app->studio.zoom_override : g_app->canvas_scale;
-            g_app->studio.zoom_override = std::min(4.0f, cur + 0.20f);
-            InvalidateRect(hwnd, nullptr, FALSE);
+            const float fcx = g_app->canvas_ox + g_app->img_w * g_app->canvas_scale * 0.5f;
+            const float fcy = g_app->canvas_oy + g_app->img_h * g_app->canvas_scale * 0.5f;
+            StudioZoomAt(hwnd, +0.20f, fcx, fcy);
         } else {
             AdjustUiScale(hwnd, +0.15f);
         }
@@ -4827,42 +4870,6 @@ void PaintMainWindow(HWND hwnd, HDC hdc, int cw, int ch) {
             Gdiplus::SolidBrush mutedBr(Gdiplus::Color(st_theme.text_sub));
 
             if (has_img) {
-                // Optional File-Guard edit action bar at top of canvas
-                if (in.guard_edit_active) {
-                    Gdiplus::Font fGb(&ff, 11.2f, Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
-                    Gdiplus::StringFormat sfC;
-                    sfC.SetAlignment(Gdiplus::StringAlignmentCenter);
-                    sfC.SetLineAlignment(Gdiplus::StringAlignmentCenter);
-                    FillRoundRect(gr, lo.guard_replace_rect.X, lo.guard_replace_rect.Y, lo.guard_replace_rect.Width, lo.guard_replace_rect.Height, 6.0f, Gdiplus::Color(st_theme.safe_col));
-                    Gdiplus::SolidBrush gFg(Gdiplus::Color(v3::ContrastTextForBg(st_theme.safe_col)));
-                    gr.DrawString(L"Originaldatei geschw\u00E4rzt ersetzen", -1, &fGb, lo.guard_replace_rect, &sfC, &gFg);
-                    FillRoundRect(gr, lo.guard_back_rect.X, lo.guard_back_rect.Y, lo.guard_back_rect.Width, lo.guard_back_rect.Height, 6.0f, Gdiplus::Color(st_theme.surface_bg));
-                    DrawRoundRect(gr, lo.guard_back_rect.X, lo.guard_back_rect.Y, lo.guard_back_rect.Width, lo.guard_back_rect.Height, 6.0f, Gdiplus::Color(st_theme.surface_border), 1.0f);
-                    gr.DrawString(L"Zur\u00FCck zum W\u00E4chter", -1, &fGb, lo.guard_back_rect, &sfC, &mainBr);
-                }
-
-                // LFM / learning status banner if active
-                if (in.canvas_banner) {
-                    const float bx = lo.canvas_banner_rect.X;
-                    const float by = lo.canvas_banner_rect.Y;
-                    const float bw = lo.canvas_banner_rect.Width;
-                    const float bh = lo.canvas_banner_rect.Height;
-                    const uint32_t bg_c = g_app->lfm_scanning ? st_theme.primary_bg : st_theme.accent_cyan_bg;
-                    FillRoundRect(gr, bx, by, bw, bh, 6.0f, Gdiplus::Color(bg_c));
-                    DrawRoundRect(gr, bx, by, bw, bh, 6.0f, Gdiplus::Color(st_theme.accent_cyan), 1.0f);
-                    Gdiplus::Font fBan(&ff, 11.2f, Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
-                    Gdiplus::SolidBrush banFg(Gdiplus::Color(g_app->lfm_scanning ? 0xFFFFFFFFu : st_theme.accent_cyan_fg));
-                    Gdiplus::StringFormat sfVC;
-                    sfVC.SetLineAlignment(Gdiplus::StringAlignmentCenter);
-                    if (g_app->lfm_scanning) {
-                        wchar_t progBuf[240];
-                        swprintf_s(progBuf, L"LFM3 d1-2B-ONNX Tiefenscan l\u00E4uft lokal im RAM (0 Sockets) \u2014 %.1f s ...", g_app->lfm_elapsed_sec);
-                        ui::DrawText(gr, progBuf, fBan, Gdiplus::RectF(bx + 12.0f, by, bw - 24.0f, bh), &sfVC, &banFg);
-                    } else {
-                        ui::DrawText(gr, g_app->last_learn_banner.c_str(), fBan, Gdiplus::RectF(bx + 12.0f, by, bw - 24.0f, bh), &sfVC, &banFg);
-                    }
-                }
-
                 // Clip image + overlays to canvas well
                 Gdiplus::Region old_clip;
                 gr.GetClip(&old_clip);
@@ -4986,6 +4993,42 @@ void PaintMainWindow(HWND hwnd, HDC hdc, int cw, int ch) {
                 v3::PaintStudioSelectionOverlay(gr, lo, g_app->studio, st_theme, g_app->img_w, g_app->img_h);
 
                 gr.SetClip(&old_clip);
+
+                // File-Guard edit row and status banner paint OVER the picture:
+                // in the explicit view the picture can slide up under their rows,
+                // and no image content may cover them (invariant 5).
+                if (in.guard_edit_active) {
+                    Gdiplus::Font fGb(&ff, 11.2f, Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
+                    Gdiplus::StringFormat sfC;
+                    sfC.SetAlignment(Gdiplus::StringAlignmentCenter);
+                    sfC.SetLineAlignment(Gdiplus::StringAlignmentCenter);
+                    FillRoundRect(gr, lo.guard_replace_rect.X, lo.guard_replace_rect.Y, lo.guard_replace_rect.Width, lo.guard_replace_rect.Height, 6.0f, Gdiplus::Color(st_theme.safe_col));
+                    Gdiplus::SolidBrush gFg(Gdiplus::Color(v3::ContrastTextForBg(st_theme.safe_col)));
+                    gr.DrawString(L"Originaldatei geschw\u00E4rzt ersetzen", -1, &fGb, lo.guard_replace_rect, &sfC, &gFg);
+                    FillRoundRect(gr, lo.guard_back_rect.X, lo.guard_back_rect.Y, lo.guard_back_rect.Width, lo.guard_back_rect.Height, 6.0f, Gdiplus::Color(st_theme.surface_bg));
+                    DrawRoundRect(gr, lo.guard_back_rect.X, lo.guard_back_rect.Y, lo.guard_back_rect.Width, lo.guard_back_rect.Height, 6.0f, Gdiplus::Color(st_theme.surface_border), 1.0f);
+                    gr.DrawString(L"Zur\u00FCck zum W\u00E4chter", -1, &fGb, lo.guard_back_rect, &sfC, &mainBr);
+                }
+                if (in.canvas_banner) {
+                    const float bx = lo.canvas_banner_rect.X;
+                    const float by = lo.canvas_banner_rect.Y;
+                    const float bw = lo.canvas_banner_rect.Width;
+                    const float bh = lo.canvas_banner_rect.Height;
+                    const uint32_t bg_c = g_app->lfm_scanning ? st_theme.primary_bg : st_theme.accent_cyan_bg;
+                    FillRoundRect(gr, bx, by, bw, bh, 6.0f, Gdiplus::Color(bg_c));
+                    DrawRoundRect(gr, bx, by, bw, bh, 6.0f, Gdiplus::Color(st_theme.accent_cyan), 1.0f);
+                    Gdiplus::Font fBan(&ff, 11.2f, Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
+                    Gdiplus::SolidBrush banFg(Gdiplus::Color(g_app->lfm_scanning ? 0xFFFFFFFFu : st_theme.accent_cyan_fg));
+                    Gdiplus::StringFormat sfVC;
+                    sfVC.SetLineAlignment(Gdiplus::StringAlignmentCenter);
+                    if (g_app->lfm_scanning) {
+                        wchar_t progBuf[240];
+                        swprintf_s(progBuf, L"LFM3 d1-2B-ONNX Tiefenscan l\u00E4uft lokal im RAM (0 Sockets) \u2014 %.1f s ...", g_app->lfm_elapsed_sec);
+                        ui::DrawText(gr, progBuf, fBan, Gdiplus::RectF(bx + 12.0f, by, bw - 24.0f, bh), &sfVC, &banFg);
+                    } else {
+                        ui::DrawText(gr, g_app->last_learn_banner.c_str(), fBan, Gdiplus::RectF(bx + 12.0f, by, bw - 24.0f, bh), &sfVC, &banFg);
+                    }
+                }
 
                 // Live 9x9 Pipette Magnifier Loupe (clipped inside canvas well)
                 v3::PaintPipetteLoupe(gr, lo, g_app->studio, st_theme, disp_buf, g_app->img_w, g_app->img_h);
@@ -5993,13 +6036,19 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
     case WM_MOUSEWHEEL: {
         if (g_app) {
             int delta = GET_WHEEL_DELTA_WPARAM(wParam);
-            if (GetKeyState(VK_CONTROL) & 0x8000) {
-                TriggerAction(hwnd, (delta > 0) ? ID_BTN_ZOOM_IN : ID_BTN_ZOOM_OUT);
-                return 0;
-            }
             POINT pt{ static_cast<short>(LOWORD(lParam)), static_cast<short>(HIWORD(lParam)) };
             ScreenToClient(hwnd, &pt);
             float fx = static_cast<float>(pt.x), fy = static_cast<float>(pt.y);
+            if (GetKeyState(VK_CONTROL) & 0x8000) {
+                // With a picture the wheel zooms it at the pointer (hook B-1);
+                // without one the documented UI-scale gesture stays alive.
+                if (g_app->raw_zeroed || g_app->raw_bgra.empty() || g_app->img_w <= 0 || g_app->img_h <= 0) {
+                    TriggerAction(hwnd, (delta > 0) ? ID_BTN_ZOOM_IN : ID_BTN_ZOOM_OUT);
+                } else {
+                    StudioZoomAt(hwnd, (delta > 0) ? 0.20f : -0.20f, fx, fy);
+                }
+                return 0;
+            }
             if (g_guard_ui.IsGuardTabActive()) {
                 g_guard_ui.OnMouseWheel(hwnd, fx, fy, delta, g_app->ui_scale);
                 return 0;
@@ -6026,8 +6075,37 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
                 LayoutUI(rc.right, rc.bottom);
                 InvalidateRect(hwnd, nullptr, FALSE);
             }
+            // Wheel over the canvas pans vertically (Blueprint §1 Bedienung).
+            // Windows' wheel-forward scrolls down, so the picture moves up; the
+            // layers sidebar above uses the same 44 px per notch.
+            if (ContainsPoint(g_app->studio_layout.canvas_rect, fx, fy)) {
+                StudioPanBy(hwnd, 0.0f, -(delta / 120) * 44.0f);
+                return 0;
+            }
         }
         return 0;
+    }
+    case WM_MBUTTONDOWN: {
+        if (g_app && !g_app->raw_zeroed && !g_app->raw_bgra.empty() && g_app->img_w > 0) {
+            const float mx = static_cast<float>(static_cast<short>(LOWORD(lParam)));
+            const float my = static_cast<float>(static_cast<short>(HIWORD(lParam)));
+            if (ContainsPoint(g_app->studio_layout.canvas_rect, mx, my)) {
+                g_app->view_dragging = true;
+                g_app->view_drag_last_x = mx;
+                g_app->view_drag_last_y = my;
+                SetCapture(hwnd);
+                return 0;
+            }
+        }
+        break;
+    }
+    case WM_MBUTTONUP: {
+        if (g_app && g_app->view_dragging) {
+            g_app->view_dragging = false;
+            if (GetCapture() == hwnd) ReleaseCapture();
+            return 0;
+        }
+        break;
     }
     case WM_MOUSEMOVE: {
         if (!g_app) return 0;
@@ -6039,6 +6117,12 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         int mx = static_cast<int>(static_cast<short>(LOWORD(lParam)));
         int my = static_cast<int>(static_cast<short>(HIWORD(lParam)));
         float fx = static_cast<float>(mx), fy = static_cast<float>(my);
+        if (g_app->view_dragging && (wParam & MK_MBUTTON)) {
+            StudioPanBy(hwnd, fx - g_app->view_drag_last_x, fy - g_app->view_drag_last_y);
+            g_app->view_drag_last_x = fx;
+            g_app->view_drag_last_y = fy;
+            return 0;
+        }
         bool has_img = !g_app->raw_zeroed && !g_app->raw_bgra.empty() && g_app->img_w > 0 && g_app->img_h > 0;
         auto& st = g_app->studio;
         const auto& lo = g_app->studio_layout;
@@ -8814,6 +8898,203 @@ int RunRenderStudioProof(const std::wstring& out_dir) {
     return 1;
 }
 
+// The editor view (kernel feature A): the checks of acceptance block D, driven
+// through the real commands the gestures invoke - StudioPanBy, StudioZoomAt and
+// the SCMD_ZOOM_RESET of the scale button - and read back from the layout and
+// the painted picture. The wheel and middle-button routing lives in the window
+// procedure: its branching (pointer over canvas vs. sidebar vs. delay pill) is
+// handler structure, the selftest proves the commands themselves.
+int RunEditorViewSelfTest(const std::wstring& out_dir) {
+    EnablePerMonitorDpiAwareness();
+    ProofApp app(out_dir);
+    if (!app.ready) {
+        std::cerr << "[FAIL] GdiplusStartup failed in --test-editor-view\n";
+        return 1;
+    }
+    g_auto_deepscan = false;
+    g_app->dark_mode = true;
+
+    v3::StudioState& st = g_app->studio;
+    int fails = 0;
+    auto check = [&](bool cond, const char* what) {
+        if (cond) return;
+        std::cerr << "[FAIL] " << what << "\n";
+        ++fails;
+    };
+
+    // The strip: 800 x 10000 synthetic rows. The first and the last 100 rows
+    // carry their own gray (30 / 220), the middle 127 - so the strip row of a
+    // read-back pixel decodes from the picture, and both ends of the strip are
+    // tellable apart from the middle.
+    const int img_w = 800, img_h = 10000;
+    g_app->raw_bgra.assign(static_cast<size_t>(img_w) * img_h * 4u, 0);
+    for (int y = 0; y < img_h; ++y) {
+        const uint8_t gray = (y < 100) ? 30u : ((y >= img_h - 100) ? 220u : 127u);
+        uint8_t* row = g_app->raw_bgra.data() + static_cast<size_t>(y) * img_w * 4;
+        for (int x = 0; x < img_w; ++x) {
+            row[x*4 + 0] = gray; row[x*4 + 1] = gray; row[x*4 + 2] = gray; row[x*4 + 3] = 255;
+        }
+    }
+    g_app->img_w = img_w;
+    g_app->img_h = img_h;
+    g_app->raw_zeroed = false;
+    g_app->regions.clear();
+    st.view = v3::EditorView{};
+    EnsureStudioPreviewBuffer(st, g_app->raw_bgra, img_w, img_h, g_app->regions);
+
+    const int W = 1280, H = 800;
+    LayoutUI(W, H);
+    const auto& lo = g_app->studio_layout;
+
+    std::vector<uint8_t> px;
+    const auto gray_at = [&px](int x, int y) -> uint8_t {
+        return px[(static_cast<size_t>(y) * W + x) * 4 + 1];  // green == the band gray
+    };
+    auto render = [&](const wchar_t* fname) {
+        return RenderMainToPng(out_dir, fname, W, H, &px);
+    };
+
+    // --- D9 the open: the fit of a 10000-row strip at 1280x800 lands on the
+    // 10% floor, top-anchored (inner height 650 / 10000 = 6.5% < 10%), first
+    // row 18 px below the canvas top, centered on the 880 px of inner width.
+    check(std::fabs(lo.canvas_scale - 0.10f) < 0.0005f, "D9 the open fit of the strip lands on the 10% floor");
+    check(std::fabs(lo.canvas_oy - 104.0f) < 0.5f, "D9 the first strip row sits 18 px below the canvas top");
+    check(std::fabs(lo.canvas_ox - 472.0f) < 0.5f, "D9 the strip is centered on the inner width");
+    check(st.view.pan_x == 0.0f && st.view.pan_y == 0.0f, "invariant 1: the fit keeps the pan at (0,0)");
+    check(render(L"privateshot_capture_editor_strip_open.png"), "the strip-open picture rendered");
+    check(gray_at(512, 106) == 30, "D9 the first strip rows (gray 30) read at the canvas top");
+    check(gray_at(512, 300) == 127, "the strip body reads at its placed rows");
+
+    // --- D8, fit side: the banner switch re-fits below the banner row and the
+    // view stays the fit (pan (0,0), invariant 1); without the banner the same
+    // placement comes back.
+    g_app->last_learn_banner = L"Testbanner";
+    LayoutUI(W, H);
+    check(std::fabs(lo.canvas_oy - 130.0f) < 0.5f, "D8 the fit re-anchors below the banner row (44 px pad)");
+    check(st.view.pan_x == 0.0f && st.view.pan_y == 0.0f, "invariant 1: the re-fit keeps the pan at (0,0)");
+    g_app->last_learn_banner.clear();
+    LayoutUI(W, H);
+
+    // --- D1 (the command side), D2: the pan command moves both axes out of
+    // the fit (fit placement (472,104): the stored pan starts at (418, 18)).
+    StudioPanBy(nullptr, 120.0f, -300.0f);
+    check(st.view.scale > 0.0f, "D1 a pan leaves the fit mode");
+    check(st.view.pan_x == 418.0f + 120.0f && st.view.pan_y == 18.0f - 300.0f,
+          "D2 the pan command moves the placement on both axes");
+    LayoutUI(W, H);
+    check(std::fabs(lo.canvas_ox - 592.0f) < 0.5f && std::fabs(lo.canvas_oy + 196.0f) < 0.5f,
+          "D1 the pan reaches the placement the paint reads");
+
+    // --- D12: the scale button restores the fit.
+    HandleStudioContextCmd(nullptr, v3::SCMD_ZOOM_RESET);
+    LayoutUI(W, H);
+    check(st.view.pan_x == 0.0f && st.view.pan_y == 0.0f && st.view.scale == 0.0f,
+          "D12 the scale button restores the fit state");
+    check(std::fabs(lo.canvas_scale - 0.10f) < 0.0005f && std::fabs(lo.canvas_oy - 104.0f) < 0.5f,
+          "D12 the scale button restores the fit placement");
+
+    // --- D11: the view gestures write no history (and the positive control
+    // proves that the check itself can see a history entry).
+    check(!g_app->history.can_undo(), "D11 precondition: the fresh document has no history");
+    const size_t regions0 = g_app->regions.size();
+    StudioPanBy(nullptr, 0.0f, -100.0f);
+    StudioZoomAt(nullptr, 0.20f, 512.0f, 604.0f);
+    LayoutUI(W, H);
+    check(g_app->regions.size() == regions0, "D11 the view gestures create no regions");
+    check(!g_app->history.can_undo(), "D11 the view gestures write no history");
+    PushRegionHistory();
+    check(g_app->history.can_undo(), "D11 positive control: a region change writes history");
+
+    // --- D3 the zoom anchor: the focus is the strip center on the screen;
+    // both steps must hold the image point under it at its screen place.
+    st.view = v3::EditorView{};
+    LayoutUI(W, H);
+    const float f0x = lo.canvas_ox + lo.canvas_scale * img_w * 0.5f;
+    const float f0y = lo.canvas_oy + lo.canvas_scale * img_h * 0.5f;
+    StudioZoomAt(nullptr, 0.20f, f0x, f0y);
+    LayoutUI(W, H);
+    check(std::fabs(st.view.scale - 0.30f) < 0.0005f, "D3 the first step landed on 30%");
+    check(std::fabs(lo.canvas_oy + lo.canvas_scale * img_h * 0.5f - f0y) <= 1.0f,
+          "D3 the zoom holds the strip center row at its screen place");
+    check(std::fabs(lo.canvas_ox + lo.canvas_scale * img_w * 0.5f - f0x) <= 1.0f,
+          "D3 the zoom holds the strip center column at its screen place");
+    StudioZoomAt(nullptr, 0.20f, f0x, f0y);
+    LayoutUI(W, H);
+    check(std::fabs(st.view.scale - 0.50f) < 0.0005f, "D3 the second step landed on 50%");
+    check(std::fabs(lo.canvas_oy + lo.canvas_scale * img_h * 0.5f - f0y) <= 1.0f,
+          "D3 the second step still holds the strip center at its screen place");
+    check(render(L"privateshot_capture_editor_zoom_anchor.png"), "the zoom-anchor picture rendered");
+    check(gray_at(512, 604) == 127, "D3 the picture shows the strip center at the focus");
+
+    // --- D5 below the floor: at the 10% floor a further zoom-out step changes
+    // neither the scale nor the pan.
+    st.view = v3::EditorView{};
+    LayoutUI(W, H);
+    StudioPanBy(nullptr, 0.0f, -10.0f);
+    const float pan_before = st.view.pan_y;
+    StudioZoomAt(nullptr, -0.20f, 512.0f, 604.0f);
+    check(st.view.scale == 0.10f && st.view.pan_y == pan_before,
+          "D5 at the 10% floor a further zoom-out changes nothing");
+
+    // --- D6: at 100% the drawn canvas matches the source pixel for pixel.
+    st.view.scale = 1.0f;
+    st.view.pan_x = 0.0f;
+    st.view.pan_y = 0.0f;
+    LayoutUI(W, H);
+    check(std::fabs(lo.canvas_scale - 1.0f) < 0.0005f && std::fabs(lo.canvas_ox - 54.0f) < 0.5f
+          && std::fabs(lo.canvas_oy - 86.0f) < 0.5f, "D6 the 100% view sits at the canvas origin");
+    EnsureStudioPreviewBuffer(st, g_app->raw_bgra, img_w, img_h, g_app->regions);
+    check(render(L"privateshot_capture_editor_d6_scale100.png"), "the 100% comparison picture rendered");
+    bool d6_ok = true;
+    const auto band_gray = [&](int row) -> uint8_t {
+        return (row < 100) ? 30u : ((row >= img_h - 100) ? 220u : 127u);
+    };
+    for (int y = 90; y < 300 && d6_ok; y += 9) {
+        const uint8_t want = band_gray(y - 86);  // placement (54, 86)
+        for (int dx = 0; dx < 64 && d6_ok; dx += 9) {
+            if (gray_at(200 + dx, y) != want) d6_ok = false;
+        }
+    }
+    check(d6_ok, "D6 the drawn canvas matches the source rows pixel for pixel");
+
+    // --- D8, explicit side: the banner switch keeps the explicit view state;
+    // the clamp window shifts with the banner pad and shifts back.
+    st.view = v3::EditorView{};
+    LayoutUI(W, H);
+    StudioPanBy(nullptr, 0.0f, -5000.0f);
+    LayoutUI(W, H);
+    check(std::fabs(lo.canvas_oy + 895.0f) < 0.5f, "the pan clamps so the strip end stays visible");
+    g_app->last_learn_banner = L"Testbanner";
+    LayoutUI(W, H);
+    check(st.view.pan_y == -5000.0f, "invariant 8: the explicit view state survives the banner switch");
+    check(std::fabs(lo.canvas_oy + 869.0f) < 0.5f, "D8 the clamp window shifts with the banner pad");
+    check(lo.canvas_oy + 1000.0f * lo.canvas_scale >= lo.canvas_rect.Y + 1.0f,
+          "invariant 6: at least one strip row stays visible with the banner");
+    g_app->last_learn_banner.clear();
+    LayoutUI(W, H);
+    check(std::fabs(lo.canvas_oy + 895.0f) < 0.5f, "D8 without the banner the placement is the same again");
+
+    // --- D4 / D10: the strip pushed to both ends stays reachable; the clamp
+    // keeps rows visible at each end.
+    check(render(L"privateshot_capture_editor_pan_bottom.png"), "the pan-bottom picture rendered");
+    check(gray_at(512, 100) == 220, "D4 the last strip rows (gray 220) read at the canvas top");
+    check(gray_at(512, 90) == 127, "the rows above the end band keep the middle gray");
+    StudioPanBy(nullptr, 0.0f, 20000.0f);
+    LayoutUI(W, H);
+    check(lo.canvas_oy < lo.canvas_rect.Y + lo.canvas_rect.Height,
+          "D10 the clamp keeps at least one strip row visible");
+    check(render(L"privateshot_capture_editor_pan_top.png"), "the pan-top picture rendered");
+    check(gray_at(512, 758) == 30, "D4 the first strip rows (gray 30) read at the canvas bottom");
+    check(gray_at(512, 770) == 127, "the rows below the start band keep the middle gray");
+
+    if (fails == 0) {
+        std::cout << "[PASS] editor view complete\n";
+        return 0;
+    }
+    std::cerr << "[FAIL] " << fails << " editor-view checks failed\n";
+    return 1;
+}
+
 // Screenshot proofs of the three ways an image enters the editor: a file, a
 // window, a scrolling area. Everything on the pictures is synthetic.
 int RunRenderCaptureProof(const std::wstring& out_dir) {
@@ -9177,6 +9458,18 @@ int wmain(int argc, wchar_t** argv) {
             std::fflush(nullptr);
             TerminateProcess(GetCurrentProcess(), static_cast<UINT>(scroll_rc));
             return scroll_rc;
+        }
+        if (wcscmp(argv[i], L"--test-editor-view") == 0) {
+            // The editor-view selftest: acceptance block D, driven through the
+            // real commands and read back from the layout and the pictures.
+            std::wstring view_dir = (i + 1 < argc && argv[i + 1][0] != L'-')
+                ? argv[i + 1] : std::wstring(L"build/editor_view_proofs");
+            int view_rc = RunEditorViewSelfTest(view_dir);
+            std::cout.flush();
+            std::cerr.flush();
+            std::fflush(nullptr);
+            TerminateProcess(GetCurrentProcess(), static_cast<UINT>(view_rc));
+            return view_rc;
         }
         if (wcscmp(argv[i], L"--test-file-guard") == 0) {
             ULONG_PTR gdip_tok = 0;

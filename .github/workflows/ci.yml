@@ -42,7 +42,7 @@ jobs:
         # in tests/scroll_capture_guarantees.py; on Windows the built exe reads them.
         run: |
           python -m pip install pytest
-          python -m pytest tests/test_scroll_capture.py -k built_here -v
+          python -m pytest tests/test_scroll_capture.py -k built_here tests/test_segment_reread.py -v
 
   windows-build-and-firewall-test:
     name: Windows C++17 Build, Tests, ClearType Gate & Outbound Block Gate
@@ -88,6 +88,12 @@ jobs:
           PRIVATESHOT_REQUIRE_INDEP_OCR: "1"
         run: python benchmarks/app_capture_leak_suite.py
 
+      - name: Segment reread fallback gate (the shipped engine with Windows OCR off)
+        # Block E: the second reading lives in the ONNX fallback branch, so the
+        # gate measures it there - S18 comes back (entfernt=2, 0 false alarms),
+        # the control stays clean, no other scene gains a region.
+        run: python benchmarks/segment_reread_fallback_gate.py --json build/segment_reread_fallback/bericht.json
+
       - name: Shared blind spot gate (reading side, native comparison, Pass II)
         env:
           # Same fail-closed rule as the leak gate above: the reading columns
@@ -103,6 +109,7 @@ jobs:
           path: |
             build/native_cleartype
             build/app_capture_leak
+            build/segment_reread_fallback
             build/shared_blindspot
             build/pytest-junit.xml
           if-no-files-found: ignore
@@ -127,6 +134,21 @@ jobs:
           if ($null -eq $p.ExitCode) { Write-Host "the renderer left no exit code"; exit 1 }
           if ($p.ExitCode -ne 0) { exit $p.ExitCode }
           $wanted = 'hero', 'file_opened', 'guard_edit', 'window_hover', 'scroll_session', 'scroll_result'
+          $missing = $wanted | Where-Object { -not (Test-Path -LiteralPath "build/proofs/privateshot_capture_$($_).png") }
+          if ($missing) { Write-Host "not rendered: $($missing -join ', ')"; exit 1 }
+
+      - name: Editor-view selftest (the pan, the anchor, the fit)
+        # Acceptance block D on the shipped window code: the pan/zoom commands
+        # are driven off-screen, their proof pictures land next to the capture
+        # proofs. Needs no interactive desktop, so the exit code is the verdict.
+        timeout-minutes: 5
+        shell: powershell
+        run: |
+          $exe = (Resolve-Path "build/PrivateShot.exe").Path
+          $p = Start-Process -FilePath $exe -ArgumentList "--test-editor-view", "build/proofs" -Wait -PassThru -NoNewWindow
+          if ($null -eq $p.ExitCode) { Write-Host "the selftest left no exit code"; exit 1 }
+          if ($p.ExitCode -ne 0) { exit $p.ExitCode }
+          $wanted = 'editor_strip_open', 'editor_zoom_anchor', 'editor_pan_bottom', 'editor_pan_top', 'editor_d6_scale100'
           $missing = $wanted | Where-Object { -not (Test-Path -LiteralPath "build/proofs/privateshot_capture_$($_).png") }
           if ($missing) { Write-Host "not rendered: $($missing -join ', ')"; exit 1 }
 

@@ -155,3 +155,111 @@ Die Tier-Regeln (T1–T3) bleiben unverändert.
 Block-D-Reife vor der Schärfung lag bei ~5/10 („umsetzbar, aber mit Gesten-Mehrdeutigkeit").
 Scope, Messschienen (Beweisbilder, Rücklesungen, Engine-Lauf) und Architektur der Blaupause
 stehen; jeder Befund ist ein Wand-/Abnahme-/DESIGN-Edit — kein Produktcode wurde geändert.
+
+## Stage 3 — Kern-Umsetzung (2026-12-10, `fleet/job-mxhiz1lr-2ced42`)
+
+Gebaut nach der Blaupause (Stage 1 + Stage-2-Veto), gemessen an Abnahme Block D (Editor-Ansicht)
+und Block E (zweite Lesung), auf dem isolierten Zweig `fleet/job-mxhiz1lr-2ced42` über `3952eb7`.
+
+### Was gebaut ist
+
+- **A — Editor-View-Modell:** der View-Zustand lebt als eigene Struktur `EditorView`
+  (`pan_x`, `pan_y`, `scale`, 0 = einpassen; Haken B-5) in `studio_ui.*`. Das Einpassen behält
+  Versatz (0, 0) (Invariante 1); ein Boden von 10 % (gesenkt von 25 %/20 %) mit Deckel 400 %;
+  ein Streifen, der am Boden nicht passt, beginnt oben mit der ersten Zeile (D9). Rad über der
+  Arbeitsfläche verschiebt senkrecht (44 px je Rasterung — dieselbe Konstante wie die
+  Ebenen-Seitenleiste), Ziehen mit der mittleren Taste frei auf beiden Achsen (die linke Taste
+  bleibt jede Bearbeitungs-Geste — Stage-2-Veto), Zoom-Knöpfe und `Strg`+Rad zoomen am Fokus
+  mit gehaltenem Ausschnitt (Invariante 3), der Maßstab-Knopf stellt das Einpassen wieder her
+  (D12), der Versatz wird geklemmt (Invariante 6), Ansicht schreibt keinen Verlaufs-Eintrag
+  (Invariante 7, mit positiver Kontrolle), eine ausdrückliche Ansicht übersteht den
+  Bannerwechsel (Invariante 8). Die Wächter-Reihe und das Banner werden **nach** dem Bild
+  gemalt (Invariante 5 im expliziten Modus beweisbar). Die Banner-Reserve steht als Konstante
+  `kBannerRowH` (Haken B-2). Selbsttest `--test-editor-view` (in `main_win32.cpp`, an der Naht
+  vor `--render-capture-proof`): fährt D1–D12 durch die echten Befehle
+  (`StudioPanBy`/`StudioZoomAt`/`SCMD_ZOOM_RESET`/`PushRegionHistory`) und liest Layout **und
+  gemalte Bilder** zurück — vier Beweisbilder (`editor_strip_open`, `editor_zoom_anchor`,
+  `editor_pan_bottom`, `editor_pan_top`) plus das 100-%-Vergleichsbild gegen die Quelle (D6);
+  pytest-Wrapper `tests/test_editor_view.py`; Windows-CI rendert die Bilder ins Artefakt
+  `capture-proofs` und ist rot, wenn ein Bild fehlt.
+- **B — native zweite Lesung:** `segment_reread.*` (Spiegel von `src/pipeline/segment_reread.py`)
+  liefert die Schritt-Funktionen (Boxen zwischen den gemessenen Balken, isolierte Crops 1×/2×,
+  Regel über die Lesungen) mit injiziertem Leser (Haken B-3), rein C++ ohne Windows-Header;
+  der Selbsttest baut mit `g++` auf dem Linux-Knoten (`tests/test_segment_reread.py`). Der
+  Engine-Fallback-Zweig (`privateshot_inference.cpp`) ruft den Schritt, wenn Bild und Balken
+  vorliegen: Leser ist das eigene `ExtractTokensFromBGRA` auf dem Crop — die zweite Lesung ist
+  also eine echte zweite OCR-Lesung, kein Texttrick. `tests/test_segment_reread.py` und das
+  **S18-Fallback-Gate** `benchmarks/segment_reread_fallback_gate.py` (Schalter
+  `PRIVATESHOT_DISABLE_WINDOWS_OCR=1` erzwingt den Fallback-Pfad; S18 muss 2 entfernt / 0 Rest /
+  0 Fehlalarme zeigen, die Kontrolle grün bleiben, keine andere Szene eine Region gewinnen —
+  `UNVOLLSTAENDIG` auf Fremdszenen ist als schwächere Fallback-Lesung toleriert) hängen als
+  eigene CI-Schritte an den ausgelieferten Build.
+
+### Entscheidungen der Umsetzung
+
+| # | Entscheidung | Grund |
+|---|---|---|
+| 1 | Die zweite Lesung hängt an `ClassifyTokens` (mit Bild-Argument) und ist damit auf **beiden** Frontends (Windows-OCR und ONNX-Fallback) live | Spiegel der Referenz; die sichere Richtung der Parität (Referenz nie mehr als Produkt) bleibt gewahrt |
+| 2 | Der Gate-Schalter heißt `PRIVATESHOT_DISABLE_WINDOWS_OCR` (Env-Var, vor jedem Engine-Lauf gesetzt) | Der Aufruf gehört in das Wellenprotokoll, nicht in die Spec (`DESIGN.md` §2); keine neue Konfigurationsfläche im Produkt |
+| 3 | `CleanWordAscii` in `segment_reread.cpp` normalisiert Seiten- und Leseteile vor dem Formtest | Dieselbe Reduktion, die das Engine-Wortreinigung auf dem Fallback-Ausgabe leistet; die Regel sieht auf beiden Wegen dieselbe Wortform |
+| 4 | Ohne Bild (Lernpfade, S1-Extraktion) verhält sich die Dateinamen-Pass wie zuvor | Die zweite Lesung braucht ein Bild; wo keins vorliegt, wird nichts behauptet |
+| 5 | Pan wird **absolut relativ zur Canvas-Herkunft** gespeichert, nicht basis-relativ | Die Anker-Formel braucht keine versteckte Basis; der Einpass-Austritt nimmt die effektive Platzierung als Startpan („der erste Rasterungsschritt verschiebt, statt zu teleportieren") |
+| 6 | Rad vorwärts (+120) verschiebt das Bild nach oben (`pan_y -= 44` je Rasterung) | Windows-Konvention „Rad vor = runter scrollen"; gleiche Richtung wie die Ebenen-Seitenleiste |
+| 7 | Zoom additiv ±0,20 je Schritt, `next == cur` bricht früh ab | Bestandsverhalten der Knöpfe; am Boden (D5) ändert ein weiterer Schritt heraus nichts |
+| 8 | `Strg`+Rad ohne geöffnetes Bild fällt auf den alten Weg (`ID_BTN_ZOOM_IN/OUT` → UI-Skalierung) zurück | Die dokumentierte UI-Skalierung-Geste (Hilfe §6) bleibt ohne Bild alive; mit Bild zoomt Rad die Ansicht am Zeiger — im Diff der Umsetzung gefunden und behoben |
+| 9 | D1 zweite Hälfte (Rad/Mittelmaus **über** Arbeitsfläche vs. Seitenleiste/Pille) ist Handler-Verzweigungsstruktur, ehrlich dokumentiert statt fake-getestet | Der Selbsttest fährt die Befehle und die Trefferbereichs-Trennung; die Nachrichtenzuordnung selbst läuft nur in einem echten Fenster |
+
+### Reflexion (4 Linsen, Ergebnis vor dem Schreiben)
+
+- **Experten-Linse:** der einfachste Weg war, den View-Zustand als eine kleine Struktur neben
+  die bestehende Platzierung zu legen und die Klemmung im Layout zu lassen — kein neuer
+  Zeichenpfad, keine Scrollbars (YAGNI, Blaupause §5).
+- **Blind-Spot-Scan:** gefunden und geschlossen — (a) Ctrl-Rad-Regression ohne Bild
+  (Entscheidung 8), (b) das Bild unter Wächter-Reihe/Banner im expliziten Modus
+  (Paint-Reihenfolge, Invariante 5), (c) Verlaufs- und Regionsfreiheit der Ansicht mit
+  positiver Kontrolle (D11), (d) die Klemmfenster-Verschiebung beim Bannerwechsel (D8).
+  Akzeptiert als Handler-Struktur: die Rad-Routing-Zweige (Entscheidung 9).
+- **3D-Blick:** nah — Layout-Zahlen aus `ComputeStudioLayout` hergeleitet statt behauptet;
+  mittel — `EditorView` als Naht für künftige Miniaturkarte/Laufleisten (Haken B-5);
+  fern — RAM-only bleibt gewahrt: keine Bitmap-Kopie beim Verschieben (Invariante 4,
+  D6 vergleicht gezeichnete Fläche gegen Quelle statt eine Kopie anzulegen).
+- **Advocatus Diaboli:** „Der Boden 10 % senkt das alte Zoom-Minimum" — geprüft: das alte
+  25 %/20 % stand über dem Einpass-Boden und war für 12 000-Zeilen-Streifen unerreichbar
+  weit oben; der Boden ist die Blaupausen-Vorgabe. „Der Selbsttest liegt im falschen Modul" —
+  geprüft: er braucht dieselbe TU wie `g_app`/`ProofApp`/`RenderMainToPng`/die statischen
+  Befehle; ein separater Modul würde diese Naht künstlich verbauen.
+
+### Red before green (auf Scratch-Kopien gemessen, rote Checks gezählt)
+
+Jeder Tragfix wurde auf einer eigenen Scratch-Kopie zurückgenommen und der Selbsttest dagegen
+gefahren — ein Check, der nie rot war, beweist wenig:
+
+| Probe | Rücknahme | Roter Check |
+|---|---|---|
+| B1 | die 2×-Lesung entfernt (nur die eigene Größe bleibt) | 10 — „reader hook called the wrong number of times" |
+| B2 | die Bestätigungsregel entfernt (Seitenlesung steht nie) | 16 — ein Fehlalarm-Prägebild: `Bewerbunq_Anna-Lena_Fuchs` ab 741 statt 827 |
+| B3 | die Zwei-Teile-Regel zu einem Einzelteil gelockert | 17 — „one name-shaped part became a name" |
+| B4 | `CleanWordAscii` zur Identität reduziert | 21 — „the quoted reading closed no destroyed name" |
+| B5 | `OhneEndung` zur Identität reduziert (Endung bleibt) | 15 — „the confirmed reading lost the name behind it" |
+
+Die Probe-Übung deckte zuerst eine **Testlücke** auf: kein bestehender Check differenzierte
+`CleanWordAscii` (alle Fälle gingen ohne die Bereinigung genauso aus). Der Selbsttest trägt
+deshalb jetzt die Checks 21/22 (in Erkennungs-Müll gehüllte Lesung `"Anja"` schließt den
+Namen nur über die bereinigte Lesung) — rot ohne die Bereinigung (Probe B4), grün mit ihr.
+Die Baseline mit allen Fixes ist grün; die Editor-Ansicht (Block D, Win32) wird nach dem
+gleichen Muster als Probe-Commit gegen den Windows-CI-Lauf gemessen (dort steht der Build).
+
+### Messung (Block E — wird nach dem Windows-CI-Lauf hier belegt)
+
+Das S18-Fallback-Gate läuft als eigener Schritt der Windows-CI gegen den ausgelieferten Build.
+Der belegte Lauf (Szenenergebnis, Fehlalarmzähler, Kontrolle) wird nach dem Lauf hier
+nachgetragen — keine Behauptung ohne Messung (Wellen-15-Regel).
+
+### Grenzen, ehrlich
+
+1. Die Rad-/Mittelmaus-Zuordnung ist Verzweigungsstruktur im Fenster-Handler (Entscheidung 9).
+2. Die zweite Lesung läuft nur dort, wo ein Bild vorliegt; Lernpfade ohne Bild bleiben unverändert.
+3. Der `hub_write` an den Knowledge-Hub entfällt planmäßig (Fleet-Auftrag) — dokumentiert hier
+   statt im Hub; kein Fehler.
+4. Die Windows-Seite der Selbsttests (Build, `--test-editor-view`, Beweisbilder, Fallback-Gate)
+   ist auf dem Linux-Knoten nicht lauffähig — ihr Maßstab ist der Windows-CI-Lauf dieses Zweigs.

@@ -34,12 +34,14 @@
 #include "label_value.h"
 #include "fragment_anchor.h"
 #include "name_in_filename.h"
+#include "segment_reread.h"
 #include "redaction_ops.h"
 #include "resource.h"
 
 #include <algorithm>
 #include <cctype>
 #include <climits>
+#include <cstdlib>
 #include <cmath>
 #include <cstring>
 #include <fstream>
@@ -3433,19 +3435,24 @@ bool InferenceEngine::InitializeFromEmbeddedResources(int intra_op_threads, bool
     return res_info_.manifest_valid;
 }
 
-std::vector<PS_Region> InferenceEngine::ClassifyTokens(const std::vector<PS_Token>& tokens) {
-    return ClassifyTokensInternal(tokens, nullptr);
+std::vector<PS_Region> InferenceEngine::ClassifyTokens(const std::vector<PS_Token>& tokens,
+                                                       const std::vector<uint8_t>* bgra,
+                                                       int img_w, int img_h) {
+    return ClassifyTokensInternal(tokens, nullptr, bgra, img_w, img_h);
 }
 
 std::vector<PS_S1CandidateSample> InferenceEngine::ExtractS1Candidates(const std::vector<PS_Token>& tokens) {
     std::vector<PS_S1CandidateSample> samples;
-    (void)ClassifyTokensInternal(tokens, &samples);
+    (void)ClassifyTokensInternal(tokens, &samples, nullptr, 0, 0);
     return samples;
 }
 
 std::vector<PS_Region> InferenceEngine::ClassifyTokensInternal(
     const std::vector<PS_Token>& raw_tokens,
-    std::vector<PS_S1CandidateSample>* out_s1_samples
+    std::vector<PS_S1CandidateSample>* out_s1_samples,
+    const std::vector<uint8_t>* bgra,
+    int img_w,
+    int img_h
 ) {
     std::vector<PS_Region> regions;
     std::lock_guard<std::mutex> state_lock(impl_->state_mu);
@@ -7871,7 +7878,52 @@ std::vector<PS_Region> InferenceEngine::ClassifyTokensInternal(
             // fails safe on - cover the whole word, but only when it actually carries a
             // name-shaped part, so a plain document file name stays readable.
             const size_t underscores = static_cast<size_t>(std::count(tok.text.begin(), tok.text.end(), '_'));
-            if (tok.sep_bars.size() <= underscores) continue;
+            if (tok.sep_bars.size() < underscores) continue;
+            if (tok.sep_bars.size() == underscores) {
+                // Picture and text agree on the separators, so every part sits in
+                // a box of its own - only the reading of a part is destroyed
+                // ('kJndenliste_/nja_Schroedeccw' where the picture shows
+                // 'Kundenliste_Anja_Schroeder'). A second reading of those boxes is
+                // the one thing that can tell a name from a document name here; a
+                // text rule on the destroyed parts could not. The step is
+                // segment_reread.cpp; the reference lives in
+                // src/pipeline/post_passes.py.
+                if (bgra == nullptr) continue;  // no picture on this call: nothing to re-read
+                const auto teile = SplitFileNameParts(tok.text);
+                std::vector<std::string> seitenteile;
+                seitenteile.reserve(teile.size());
+                for (const FileNamePart& part : teile) seitenteile.push_back(part.text);
+                const auto boxen = privateshot::reread::SegmentBoxes(tok.x, tok.w, tok.sep_bars);
+                const privateshot::reread::CropReader leser =
+                    [this, bgra, img_w, img_h](const std::vector<uint8_t>& crop, int cw, int ch) {
+                        std::string text;
+                        for (const PS_Token& t : ExtractTokensFromBGRA(crop, cw, ch)) text += t.text;
+                        return text;
+                    };
+                const auto lesungen = privateshot::reread::ReadSegmentCrops(
+                    *bgra, img_w, img_h, boxen, tok.y, tok.h, leser);
+                privateshot::reread::RereadName region;
+                if (!privateshot::reread::RereadFileNameName(seitenteile, lesungen, boxen,
+                                                             tok.y, tok.h, &IsNameShapeText, region)) {
+                    continue;
+                }
+                PS_Region r;
+                r.id = reg_id++;
+                r.x = region.x;
+                r.y = region.y;
+                r.w = std::max(1, region.w);
+                r.h = std::max(1, region.h);
+                r.text = region.text;
+                r.data_type = "FULL_NAME";
+                r.confidence = 0.90f;
+                r.action = "REDACT";
+                r.reason = "Personenname im Dateinamen (zweite Lesung der Segment-Boxen)";
+                r.token_ids = { static_cast<int>(i) };
+                r.sub_token = true;
+                regions.push_back(r);
+                continue;
+            }
+            if (tok.sep_bars.size() > underscores) {
             bool shaped = false;
             for (const FileNamePart& part : SplitFileNameParts(tok.text)) {
                 if (IsNameShapeText(part.text)) { shaped = true; break; }
@@ -9012,7 +9064,13 @@ std::vector<PS_Token> InferenceEngine::ExtractTokensFromBGRA(const std::vector<u
         return {};
     }
 
-    auto winrt_tokens = RunWindowsMediaOcr(bgra, w, h);
+    // The wave-17 measurement switch: force the ONNX fallback even where this
+    // Windows has a media OCR, so the detector axis measures the fallback branch
+    // (ACCEPTANCE_TESTS.md Block E) on the machine that ships the Windows path.
+    // Read per call - no ini, no registry, nothing written.
+    const char* ocr_aus = std::getenv("PRIVATESHOT_DISABLE_WINDOWS_OCR");
+    auto winrt_tokens = (ocr_aus && ocr_aus[0] && ocr_aus[0] != '0')
+                            ? std::vector<PS_Token>{} : RunWindowsMediaOcr(bgra, w, h);
     if (!winrt_tokens.empty()) {
         AppendUnreadableInkTokens(bgra, w, h, winrt_tokens);
         AnnotateSeparatorBars(bgra, w, h, winrt_tokens);
@@ -9393,7 +9451,7 @@ std::vector<PS_Token> InferenceEngine::ExtractTokensFromBGRA(const std::vector<u
 
 std::vector<PS_Region> InferenceEngine::AnalyzeBGRA(const std::vector<uint8_t>& bgra, int w, int h) {
     auto tokens = ExtractTokensFromBGRA(bgra, w, h);
-    return ClassifyTokens(tokens);
+    return ClassifyTokens(tokens, &bgra, w, h);
 }
 
 bool InferenceEngine::CommitUserLearningAndSave(

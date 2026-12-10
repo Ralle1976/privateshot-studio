@@ -381,6 +381,15 @@
             Zusammengesetzt wird pixelgenau: mindestens 25 % Überlappung, neue Zeilen oben oder unten, feste Kopf-/Fußzeilen nur einmal. Wiederholt sich ein Bereich in kurzen, gleichen Abständen (etwa eine Tabelle ohne laufende Nummer), kann der Streifen weniger dieser Zeilen zeigen als die Seite — lückenlos bleibt er trotzdem. Ist ein Bild nicht zuzuordnen, wird <strong>nichts</strong> gesetzt und die Leiste zeigt „Zu schnell gescrollt — etwas zurückscrollen“. Bei 12 000 Zeilen oder 64 Megapixeln endet die Aufnahme von selbst; das Ergebnis öffnet im Editor wie eine Datei.
           </p>
         </div>
+        <div class="card accent-emerald">
+          <span class="tag tag-green">In der Arbeitsfläche</span>
+          <h3>Bild verschieben &amp; zoomen</h3>
+          <p>
+            Große Bilder — vor allem lange Scroll-Streifen — bleiben vollständig prüfbar: Das <strong>Mausrad über der Arbeitsfläche</strong> verschiebt senkrecht, <strong>Ziehen mit der mittleren Maustaste</strong> verschiebt frei auf beiden Achsen, und die <strong>Zoom-Knöpfe</strong> bzw. <span class="kbd">Strg</span>+Mausrad zoomen am Fokus (Bildmitte bzw. Zeiger), ohne den gesehenen Ausschnitt zu verlieren.
+            Das Einpassen endet am Boden von 10&nbsp;%; ein Streifen, der dort nicht hineinpasst, beginnt oben mit der ersten Zeile, und seine Enden bleiben an beiden Enden erreichbar — der Versatz wird geklemmt, damit mindestens eine Bildzeile sichtbar bleibt.
+            Der <strong>Maßstab-Knopf</strong> (Prozentanzeige zwischen „−“ und „+“) stellt das Einpassen samt Versatz&nbsp;(0,&nbsp;0) wieder her. Die <strong>linke Maustaste behält jede Bearbeitungs-Geste</strong> (Schwärzen, Auswählen, Stift, Zuschnitt); Verschieben und Zoomen kosten keinen Verlaufs-Schritt und legen keine Kopie des Bildes an.
+          </p>
+        </div>
       </div>
 
       <div class="callout">
@@ -815,8 +824,12 @@
             <td>Öffnet den Programm-Info-Dialog (<em>Program by Ralle1976</em>, aktiver Portabel-/Desktop-Modus, Live-ONNX-Version, Offline- &amp; Signatur-Status).</td>
           </tr>
           <tr>
-            <td><span class="kbd">Strg</span> + <span class="kbd">+</span> / <span class="kbd">-</span> oder <span class="kbd">Strg</span> + Mausrad</td>
-            <td>Stufenlose UI-Skalierung (90&nbsp;% bis 220&nbsp;%) für hochauflösende Laptops und 4K-Monitore.</td>
+            <td><strong>Mausrad</strong> über der Arbeitsfläche, <strong>mittlere Maustaste ziehen</strong>, <span class="kbd">Strg</span> + Mausrad über dem Bild</td>
+            <td>Editor-Ansicht: senkrecht verschieben (44 px je Rasterung), frei verschieben (beide Achsen), am Zeiger zoomen (Schritte ±20&nbsp;%, Boden 10&nbsp;%, Deckel 400&nbsp;%) — der gesehene Ausschnitt bleibt. Der Maßstab-Knopf stellt das Einpassen wieder her; die linke Taste behält jede Bearbeitungs-Geste.</td>
+          </tr>
+          <tr>
+            <td><span class="kbd">Strg</span> + <span class="kbd">+</span> / <span class="kbd">-</span> oder <span class="kbd">Strg</span> + Mausrad <em>ohne geöffnetes Bild</em></td>
+            <td>Stufenlose UI-Skalierung (90&nbsp;% bis 220&nbsp;%) für hochauflösende Laptops und 4K-Monitore. Über einem geöffneten Bild zoomt <span class="kbd">Strg</span>+Mausrad stattdessen die Bildansicht am Zeiger.</td>
           </tr>
         </tbody>
       </table>

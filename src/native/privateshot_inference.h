@@ -239,7 +239,12 @@ public:
     std::vector<PS_Region> AnalyzeBGRA(const std::vector<uint8_t>& bgra, int w, int h);
 
     // Evaluates tokens through Spatial Neighborhood Graph + ONNX Runtime CPUExecutionProvider
-    std::vector<PS_Region> ClassifyTokens(const std::vector<PS_Token>& tokens);
+    // With the picture passed, the file-name pass re-reads the boxes between the
+    // measured separator bars a second time (the fallback path's second reading,
+    // DESIGN.md §2); without it the pass behaves as before.
+    std::vector<PS_Region> ClassifyTokens(const std::vector<PS_Token>& tokens,
+                                          const std::vector<uint8_t>* bgra = nullptr,
+                                          int img_w = 0, int img_h = 0);
 
     // Extracts exact C++ 24D System-1 candidate features for reproducible offline training (zero train/serve skew)
     std::vector<PS_S1CandidateSample> ExtractS1Candidates(const std::vector<PS_Token>& tokens);
@@ -304,7 +309,8 @@ public:
 private:
     std::vector<PS_Region> ClassifyTokensInternal(
         const std::vector<PS_Token>& tokens,
-        std::vector<PS_S1CandidateSample>* out_s1_samples
+        std::vector<PS_S1CandidateSample>* out_s1_samples,
+        const std::vector<uint8_t>* bgra, int img_w, int img_h
     );
     struct Impl;
     Impl* impl_;

@@ -161,6 +161,21 @@ constexpr std::array<uint32_t, 8> kCuratedStudioSwatches = {
     0xFF0F172Au, // Deep Ink
 };
 
+// The single view state per open image (hook B-5: offset, scale and mode live
+// separately from drawing; a future minimap or scrollbars dock to this struct).
+// Scale 0 is the fit mode: pan (0, 0) IS the fit mode (invariant 1) - a pan or
+// zoom gesture is what leaves it. The layout clamps the scale to the 10% floor
+// (400% cap) and the pan so one image row/column stays visible (invariant 6);
+// in explicit mode both survive a banner change (invariant 8).
+struct EditorView {
+    float pan_x = 0.0f;
+    float pan_y = 0.0f;
+    float scale = 0.0f;  // 0 = einpassen; explicit floor 10%, cap 400%
+};
+
+inline constexpr float kEditorMinZoom = 0.10f;  // below it: pan, don't shrink further
+inline constexpr float kEditorMaxZoom = 4.0f;
+
 struct StudioState {
     StudioTool active_tool = StudioTool::Redact;
     std::vector<AnnotationItem> annotations;
@@ -199,7 +214,7 @@ struct StudioState {
     uint8_t fill_opacity = 255;
 
     // Viewport & sidebar
-    float zoom_override = 0.0f; // 0 = auto-fit
+    EditorView view;  // the single view state per open image (hook B-5)
     bool sidebar_collapsed = false;
     int layer_filter = 0; // 0=Alle, 1=Masken, 2=Vektor
     int layers_scroll = 0;

@@ -50,6 +50,8 @@ Unter [**Releases**](https://github.com/Ralle1976/privateshot-studio/releases/la
 - **Fenster aufnehmen:** Im Aufnahme-Overlay nimmt ein **Klick ohne Ziehen** genau das Fenster unter dem Zeiger (Doppelklick = Monitor, `Enter` = alle Monitore). Minimierte, versteckte, „cloaked“ und klick-durchlässige Fenster sind kein Ziel; Fensterregionen werden respektiert, PrivateShot selbst nie getroffen.
 - **Scrollbereich aufnehmen:** „Mehr“ → „Scrollbereich aufnehmen …“, Bereich ziehen, scrollen, mit **Fertig** übernehmen. Der Streifen wird pixelgenau gesetzt (mind. 25 % Überlappung, feste Kopf-/Fußzeilen einmal, bei nicht zuordenbaren Bildern nichts), endet bei 12 000 Zeilen / 64 MP und öffnet im Editor wie eine Datei — alles nur im RAM.
 
+**Editor-Ansicht (Wave 17):** Mausrad über der Arbeitsfläche verschiebt senkrecht, Ziehen mit der **mittleren Maustaste** verschiebt frei; Zoom-Knöpfe bzw. `Strg`+Mausrad zoomen am Fokus (Zeiger bzw. Bildmitte), ohne den gesehenen Ausschnitt zu verlieren (Boden 10 %, Deckel 400 %). Der Maßstab-Knopf stellt das Einpassen wieder her; Streifen bis 12 000 Zeilen sind so an beiden Enden prüfbar (Versatz geklemmt, ≥ 1 Zeile sichtbar). Die **linke Taste bleibt jede Bearbeitungs-Geste**; Ansicht-Befehle erzeugen keinen Verlaufs-Eintrag und keine Bildkopie.
+
 ---
 
 ## Optionales LFM-3-Modell (`LiquidAI/d1-2B-ONNX`) — Nicht erforderlich!

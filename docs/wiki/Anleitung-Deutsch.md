@@ -34,6 +34,7 @@ Diese Seite richtet sich an deutschsprachige Anwenderinnen, IT-Administratoren u
    - `A` Pfeile (gerade, gebogen, Doppelpfeil, Callout), `R` Formen, `H` Textmarker, `T` Text, `N` Schritt-Nummern `①②③`
    - `I` **Pipette** mit Live-9×9-Lupe & exaktem `#HEX`/`RGB`-Wert + HSV-Farb-Picker
    - `G` **Farbeimer** (Flood-Fill mit Toleranz oder Farb-Box), `C` **Zuschneiden**
+   - **Ansicht verschieben & zoomen:** Mausrad über der Arbeitsfläche verschiebt senkrecht (44 px je Rasterung), Ziehen mit der **mittleren Maustaste** verschiebt frei auf beiden Achsen; die Zoom-Knöpfe bzw. `Strg`+Mausrad zoomen am Fokus (Zeiger bzw. Bildmitte), ohne den gesehenen Ausschnitt zu verlieren (Schritte ±20 %, Boden 10 %, Deckel 400 %). Der **Maßstab-Knopf** (Prozentanzeige) stellt das Einpassen samt Versatz (0, 0) wieder her; Streifen bis 12 000 Zeilen sind so an beiden Enden prüfbar. Die **linke Taste bleibt jede Bearbeitungs-Geste**; Ansicht-Befehle erzeugen keinen Verlaufs-Eintrag und keine Bildkopie.
 4. **Exportieren (`F10` Kopieren / `F11` Schnell-PNG / `Speichern`):**
    - Zuerst brennen alle Datenschutz-Masken unumkehrbar in die Pixel ein (`Burn`), erst danach kommen Annotationen (`Annotate`) und Zuschnitt (`Crop`) — anschließend wird der Roh-RAM mit `0x00` überschrieben.
    - **Offene Prüfkästen werden vor jedem Export erfragt.** Gelbe Kisten (`▲ REVIEW`) bleiben lesbar, bis sich jemand entscheidet — deshalb fragt **jeder** Exportweg (Kopieren, Schnell-PNG, Speichern, Datei-Wächter) vorher nach:
