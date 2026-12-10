@@ -115,13 +115,19 @@ jobs:
         # The command as docs/ACCEPTANCE_TESTS.md writes it. Its exit code alone
         # is not enough: without an interactive desktop the window and the
         # scroll proofs are skipped, and the renderer still ends on 0.
+        # Started the way the firewall test starts the binary: PrivateShot.exe
+        # is a window program, and a bare call in a script neither waits for
+        # it nor hands its exit code on. A step written that way was green
+        # while the renderer was still running.
         timeout-minutes: 5
-        shell: pwsh
+        shell: powershell
         run: |
-          .\build\PrivateShot.exe --render-capture-proof .\build\proofs
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $exe = (Resolve-Path "build/PrivateShot.exe").Path
+          $p = Start-Process -FilePath $exe -ArgumentList "--render-capture-proof", "build/proofs" -Wait -PassThru -NoNewWindow
+          if ($null -eq $p.ExitCode) { Write-Host "the renderer left no exit code"; exit 1 }
+          if ($p.ExitCode -ne 0) { exit $p.ExitCode }
           $wanted = 'hero', 'file_opened', 'window_hover', 'scroll_session', 'scroll_result'
-          $missing = $wanted | Where-Object { -not (Test-Path -LiteralPath "build/proofs/privateshot_capture_$_.png") }
+          $missing = $wanted | Where-Object { -not (Test-Path -LiteralPath "build/proofs/privateshot_capture_$($_).png") }
           if ($missing) { Write-Host "not rendered: $($missing -join ', ')"; exit 1 }
 
       - name: Keep the capture proofs as a three-day artifact
