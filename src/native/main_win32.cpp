@@ -4480,13 +4480,7 @@ void RunQuickNameDialog(HWND owner_hwnd) {
 static void StudioPanBy(HWND hwnd, float dx, float dy) {
     if (!g_app || g_app->raw_zeroed || g_app->raw_bgra.empty() || g_app->img_w <= 0 || g_app->img_h <= 0) return;
     v3::StudioState& st = g_app->studio;
-    if (st.view.scale <= 0.05f) {
-        // Leaving the fit mode: the pan starts from where the picture sits now,
-        // so the first wheel notch moves it instead of teleporting it.
-        st.view.scale = g_app->canvas_scale;
-        st.view.pan_x = g_app->canvas_ox - g_app->studio_layout.canvas_rect.X;
-        st.view.pan_y = g_app->canvas_oy - g_app->studio_layout.canvas_rect.Y;
-    }
+    // probe: the fit exit is gone - the pan accumulates from the origin
     st.view.pan_x += dx;
     st.view.pan_y += dy;
     InvalidateRect(hwnd, nullptr, FALSE);
@@ -4503,11 +4497,8 @@ static void StudioZoomAt(HWND hwnd, float delta, float fx, float fy) {
     const float cur = (st.view.scale > 0.05f) ? st.view.scale : g_app->canvas_scale;
     const float next = std::clamp(cur + delta, v3::kEditorMinZoom, v3::kEditorMaxZoom);
     if (next == cur) return;
-    const float px = (fx - g_app->canvas_ox) / g_app->canvas_scale;
-    const float py = (fy - g_app->canvas_oy) / g_app->canvas_scale;
+    // probe: the crop is not held - the pan stays while the scale changes
     st.view.scale = next;
-    st.view.pan_x = (fx - px * next) - g_app->studio_layout.canvas_rect.X;
-    st.view.pan_y = (fy - py * next) - g_app->studio_layout.canvas_rect.Y;
     InvalidateRect(hwnd, nullptr, FALSE);
 }
 
