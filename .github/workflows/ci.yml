@@ -126,12 +126,7 @@ jobs:
           $p = Start-Process -FilePath $exe -ArgumentList "--render-capture-proof", "build/proofs" -Wait -PassThru -NoNewWindow
           if ($null -eq $p.ExitCode) { Write-Host "the renderer left no exit code"; exit 1 }
           if ($p.ExitCode -ne 0) { exit $p.ExitCode }
-          # PROBE, out again with the next commit: this gate has to be able to go red.
-          New-Item -ItemType File -Force build/not-a-directory.txt | Out-Null
-          $q = Start-Process -FilePath $exe -ArgumentList "--render-capture-proof", "build/not-a-directory.txt" -Wait -PassThru -NoNewWindow
-          Write-Host "PROBE exit code of a renderer that cannot save: $($q.ExitCode)"
-          if ($q.ExitCode -ne 1) { Write-Host "PROBE failed: wanted exit code 1"; exit 1 }
-          $wanted = 'hero', 'file_opened', 'window_hover', 'scroll_session', 'scroll_result', 'never_rendered'
+          $wanted = 'hero', 'file_opened', 'window_hover', 'scroll_session', 'scroll_result'
           $missing = $wanted | Where-Object { -not (Test-Path -LiteralPath "build/proofs/privateshot_capture_$($_).png") }
           if ($missing) { Write-Host "not rendered: $($missing -join ', ')"; exit 1 }
 
