@@ -29,6 +29,7 @@ ENGINE_MODULES = (
     ("privateshot_inference.cpp", "psi.obj"),
     ("name_list.cpp", "name_list.obj"),
     ("name_in_filename.cpp", "name_in_filename.obj"),
+    ("segment_reread.cpp", "segment_reread.obj"),
     ("key_rescue.cpp", "key_rescue.obj"),
     ("credential_label.cpp", "credential_label.obj"),
     ("card_glue.cpp", "card_glue.obj"),
