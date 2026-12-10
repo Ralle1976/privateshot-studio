@@ -90,8 +90,11 @@ struct ScrollCapture::State {
             frame.clear();
         }
         const bool hint_before = owner->session().hint_due();
+        const int rows_before = owner->session().rows();
         owner->session().Poll(frame, (GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0, GetTickCount());
-        if (hint_before != owner->session().hint_due()) owner->Refresh();
+        // The hint came or went, or the strip grew: the pill says how tall the
+        // strip is, and a pill drawn once left it at the first frame's count.
+        if (hint_before != owner->session().hint_due() || rows_before != owner->session().rows()) owner->Refresh();
     }
 
     // A click on the pill background moves the pill, but never onto the area:
