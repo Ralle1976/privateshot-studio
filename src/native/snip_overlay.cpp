@@ -100,9 +100,13 @@ void AcceptMonitorAt(OverlayState& st, POINT screen_pt) {
     MONITORINFO mi{};
     mi.cbSize = sizeof(mi);
     RECT clipped{};
-    if (!GetMonitorInfoW(MonitorFromPoint(screen_pt, MONITOR_DEFAULTTONEAREST), &mi) ||
-        !ClipToVirtual(mi.rcMonitor, st, clipped)) {
+    if (!GetMonitorInfoW(MonitorFromPoint(screen_pt, MONITOR_DEFAULTTONEAREST), &mi)) {
         clipped = RECT{0, 0, st.vw, st.vh};
+    } else {
+        // The monitor is named in screen pixels; the pick is in pixels of the
+        // frozen screen, which starts at the desktop's origin.
+        OffsetRect(&mi.rcMonitor, -st.vx, -st.vy);
+        if (!ClipToVirtual(mi.rcMonitor, st, clipped)) clipped = RECT{0, 0, st.vw, st.vh};
     }
     st.sel = clipped;
     st.accepted = clipped.right > clipped.left && clipped.bottom > clipped.top;

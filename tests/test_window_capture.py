@@ -52,6 +52,9 @@ def test_native_selftest_reports_all_guarantees(window_capture_output: str) -> N
         "set window region with a hole",
         "hole in the window region lets the click fall through",
         "window region keeps the rest of the window hit-testable",
+        "set an empty window region",
+        "window with an empty region is not a target",
+        "empty window region lets the click fall through",
         "reset window region",
         "hit returns after the window region reset",
         "minimized window is skipped",
@@ -99,3 +102,10 @@ def test_the_editor_has_no_second_window_hit_test() -> None:
     assert "WindowFromPoint" not in main
     assert "ChildWindowFromPoint" not in main
     assert "winpick::FindWindowAt" not in main
+
+
+def test_an_empty_window_region_is_no_target() -> None:
+    """The hit-test models the click: a window with an empty region lets every click through."""
+    capture = _source("window_capture.cpp")
+    region = capture.split("bool PointInWindowRegion(", 1)[1].split("\n}\n", 1)[0]
+    assert "if (kind == NULLREGION) {" in region

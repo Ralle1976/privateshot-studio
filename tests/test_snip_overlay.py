@@ -57,6 +57,7 @@ def test_native_selftest_reports_all_guarantees(snip_overlay_output: str) -> Non
         "the click takes the highlighted window, cut to the virtual desktop",
         "double-click ends the wait and chooses",
         "double-click takes the whole monitor under the pointer",
+        "double-click takes the whole monitor wherever the desktop's origin lies",
         "pressing again cancels the waiting click",
         "Esc cancels a frame in progress",
         "Esc cancels a waiting click",
@@ -154,5 +155,11 @@ def test_every_pick_is_cut_to_the_virtual_desktop() -> None:
     # Enter and Space are the only picks that need no clipping: the whole virtual desktop.
     assert overlay.count("sel = RECT{") == 1, "a pick takes a rectangle that was never cut to the desktop"
     assert "ov->sel = RECT{0, 0, ov->vw, ov->vh};" in overlay
+    # A monitor is found in screen pixels. It is the frozen screen's pixels that
+    # are picked, and a desktop may start anywhere.
+    monitor = _body(overlay, "void AcceptMonitorAt(")
+    assert monitor.index("OffsetRect(&mi.rcMonitor, -st.vx, -st.vy);") < monitor.index(
+        "ClipToVirtual(mi.rcMonitor, st, clipped)"
+    )
     main = _source("main_win32.cpp")
     assert "AdoptScreenGrab(frozen, vw, picked.rect, vx, vy);" in _body(main, RUN_SIGNATURE)

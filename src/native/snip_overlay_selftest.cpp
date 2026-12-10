@@ -246,12 +246,18 @@ void CheckWindowProcedure(bool region_only, int& failures) {
         CheckMode(ov.st.done && ov.st.accepted && !ov.st.click_pending, "the end of the double-click time accepts the click");
         CheckMode(!IsRectEmpty(&want) && SameRect(ov.st.sel, want), "the click takes the highlighted window, cut to the virtual desktop");
     }
-    {
+    // The monitor is found in screen pixels and taken in pixels of the frozen
+    // screen. The two differ on every desktop that does not start at its
+    // primary monitor, so the origin is moved for the second double-click.
+    const POINT shifts[] = {POINT{0, 0}, POINT{300, 120}};
+    for (const POINT& shift : shifts) {
         HiddenOverlay ov(region_only);
         if (ov.hwnd == nullptr) {
             CheckMode(false, "overlay window can be created");
             return;
         }
+        ov.st.vx += shift.x;
+        ov.st.vy += shift.y;
         Click(ov.hwnd);
         SendMessageW(ov.hwnd, WM_LBUTTONDBLCLK, MK_LBUTTON, 0);
         POINT screen_pt{};
@@ -260,8 +266,14 @@ void CheckWindowProcedure(bool region_only, int& failures) {
         mi.cbSize = sizeof(mi);
         GetMonitorInfoW(MonitorFromPoint(screen_pt, MONITOR_DEFAULTTONEAREST), &mi);
         OffsetRect(&mi.rcMonitor, -ov.st.vx, -ov.st.vy);
-        CheckMode(ov.st.done && ov.st.accepted && !ov.st.click_pending, "double-click ends the wait and chooses");
-        CheckMode(SameRect(ov.st.sel, InsideVirtual(mi.rcMonitor, ov.st)), "double-click takes the whole monitor under the pointer");
+        const RECT want = InsideVirtual(mi.rcMonitor, ov.st);
+        if (shift.x == 0 && shift.y == 0) {
+            CheckMode(ov.st.done && ov.st.accepted && !ov.st.click_pending, "double-click ends the wait and chooses");
+            CheckMode(SameRect(ov.st.sel, want), "double-click takes the whole monitor under the pointer");
+        } else {
+            CheckMode(ov.st.done && ov.st.accepted && SameRect(ov.st.sel, want),
+                      "double-click takes the whole monitor wherever the desktop's origin lies");
+        }
     }
     {
         HiddenOverlay ov(region_only);

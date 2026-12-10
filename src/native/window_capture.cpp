@@ -54,9 +54,13 @@ bool PointInWindowRegion(HWND hwnd, const RECT& rc, POINT pt) {
     if (region == nullptr) {
         return true;
     }
+    // No region at all (ERROR): the rectangle is the hit area. An empty one
+    // (NULLREGION) shows nothing of the window, so nothing of it is hit.
     bool inside = true;
     const int kind = GetWindowRgn(hwnd, region);
-    if (kind != ERROR && kind != NULLREGION) {
+    if (kind == NULLREGION) {
+        inside = false;
+    } else if (kind != ERROR) {
         inside = PtInRegion(region, pt.x - rc.left, pt.y - rc.top) != FALSE;
     }
     DeleteObject(region);

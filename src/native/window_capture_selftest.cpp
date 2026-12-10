@@ -99,6 +99,18 @@ int RunChecks(InvisiblePopup& popup_a, InvisiblePopup& popup_b, InvisiblePopup& 
     PumpMessages(3);
     CheckHit(overlap, hwnd_a, "hole in the window region lets the click fall through", failures);
     CheckHit(inside_b_only, hwnd_b, "window region keeps the rest of the window hit-testable", failures);
+
+    // An empty region shows nothing of the window: nothing of it is a target.
+    HRGN empty = CreateRectRgn(0, 0, 0, 0);
+    const bool empty_set = empty != nullptr && SetWindowRgn(hwnd_b, empty, TRUE) != 0;
+    // After a successful SetWindowRgn the system owns the region.
+    if (!empty_set && empty != nullptr) DeleteObject(empty);
+    Check(empty_set, "set an empty window region", failures);
+    PumpMessages(3);
+    WindowTarget through;
+    Check(!(FindWindowAt(inside_b_only, 0, through) && through.hwnd == hwnd_b),
+          "window with an empty region is not a target", failures);
+    CheckHit(overlap, hwnd_a, "empty window region lets the click fall through", failures);
     Check(SetWindowRgn(hwnd_b, nullptr, TRUE) != 0, "reset window region", failures);
     PumpMessages(3);
     CheckHit(overlap, hwnd_b, "hit returns after the window region reset", failures);
