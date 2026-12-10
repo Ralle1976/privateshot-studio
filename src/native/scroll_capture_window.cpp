@@ -324,6 +324,13 @@ HWND ScrollCapture::pill_window() const {
     return state_->pill_wnd;
 }
 
+PillLayout ScrollCapture::pill_layout() const {
+    if (state_->pill_wnd) {
+        if (const State::Pill* win = State::PillOf(state_->pill_wnd)) return win->layout;
+    }
+    return MeasurePill(state_->dpi);
+}
+
 HWND ScrollCapture::ring_window() const {
     return state_->ring_wnd;
 }

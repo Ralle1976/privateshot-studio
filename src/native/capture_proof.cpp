@@ -1,5 +1,6 @@
 #include "capture_proof.h"
 
+#include "capture_proof_parts.h"
 #include "image_file_io.h"
 #include "selftest_desktop.h"
 #include "snip_overlay.h"
@@ -14,26 +15,6 @@
 
 namespace privateshot {
 namespace proof {
-namespace {
-
-// The proof does what a user does: looks once the capture is on its way, then
-// presses Done.
-constexpr UINT_PTR kShotTimer = 1;
-constexpr UINT_PTR kDoneTimer = 2;
-constexpr UINT kShotAtMs = 1500;
-constexpr UINT kDoneAtMs = 3400;
-constexpr int kSampleWidth = 960;
-constexpr int kSampleHeight = 600;
-constexpr UINT kPaperArgb = 0xFFF8FAFCu;
-constexpr UINT kInkArgb = 0xFF0F172Au;
-constexpr UINT kSoftArgb = 0xFFCBD5E1u;
-constexpr UINT kLineArgb = 0xFF94A3B8u;
-
-// The overlay darkens to 42 percent of every channel.
-UINT Dimmed(UINT argb) {
-    const auto part = [argb](int shift) { return ((argb >> shift) & 0xFFu) * 42u / 100u; };
-    return 0xFF000000u | (part(16) << 16) | (part(8) << 8) | part(0);
-}
 
 bool IsColour(const uint8_t* bgra, UINT argb) {
     const auto channel = [argb](int shift) { return static_cast<int>((argb >> shift) & 0xFFu); };
@@ -46,8 +27,6 @@ const uint8_t* Pixel(const std::vector<uint8_t>& bgra, int w, int x, int y) {
     return bgra.data() + (static_cast<size_t>(y) * w + x) * 4;
 }
 
-// True when the places of the desk where nothing of the scene lies show the
-// colour they should. Another window over the scene would be in the picture.
 bool DeskIsIntact(const std::vector<uint8_t>& bgra, int w, int h, UINT argb) {
     const POINT spots[] = {{4, 4}, {w - 5, 4}, {4, h / 2}, {w - 5, h / 2}, {4, h - 5}, {w / 2, h - 5}, {w - 5, h - 5}};
     return std::all_of(std::begin(spots), std::end(spots), [&](const POINT& p) { return IsColour(Pixel(bgra, w, p.x, p.y), argb); });
@@ -61,63 +40,24 @@ bool CaptureScreen(InferenceEngine& engine, const RECT& area, std::vector<uint8_
     return taken;
 }
 
-// The screen has no alpha. The picture gets an opaque one.
 bool SavePng(std::vector<uint8_t>& bgra, int w, int h, const std::wstring& path) {
     for (size_t i = 3; i < bgra.size(); i += 4) bgra[i] = 255;
     return v2::SaveBgraToPng(bgra, w, h, path);
 }
 
-// True when both margins of every row of the strip show a row background: a
-// window that came over the document during the capture would be in its rows.
-// `out_bad_row` names the first row that does not (an empty strip names -1).
-bool ListOnly(const scrollcap::ScrollCaptureResult& result, int* out_bad_row = nullptr) {
-    if (out_bad_row) *out_bad_row = -1;
-    const int w = result.width;
-    const uint8_t* first = result.bgra.data();
-    for (int y = 0; y < result.height; ++y) {
-        const uint8_t* left = first + static_cast<size_t>(y) * w * 4;
-        const uint8_t* right = left + (w - 2) * 4;
-        bool ok = false;
-        for (UINT argb : kRowArgb) ok = ok || (IsColour(left, argb) && IsColour(right, argb));
-        if (!ok) {
-            if (out_bad_row) *out_bad_row = y;
-            return false;
-        }
-    }
-    return true;
-}
+namespace {
 
-struct ScrollShot {
-    InferenceEngine* engine = nullptr;
-    RECT backdrop{};
-    HWND pill = nullptr;
-    std::vector<uint8_t> picture;
-    int w = 0, h = 0;
-    bool picture_taken = false;
-};
+constexpr int kSampleWidth = 960;
+constexpr int kSampleHeight = 600;
+constexpr UINT kPaperArgb = 0xFFF8FAFCu;
+constexpr UINT kInkArgb = 0xFF0F172Au;
+constexpr UINT kSoftArgb = 0xFFCBD5E1u;
+constexpr UINT kLineArgb = 0xFF94A3B8u;
 
-ScrollShot* g_shot = nullptr;
-
-// Two steps on one chain, not two timers with fixed ids: the timer id a
-// callback is handed is the system's, and branching on it was the reason the
-// picture step never ran. The first call takes the picture, schedules the
-// second; the second presses Done the way a click reaches the pill.
-VOID CALLBACK ProofTimer(HWND, UINT, UINT_PTR id, DWORD) {
-    KillTimer(nullptr, id);
-    ScrollShot* shot = g_shot;
-    if (shot == nullptr) return;
-    if (!shot->picture_taken) {
-        shot->picture_taken = true;
-        const bool ok = CaptureScreen(*shot->engine, shot->backdrop, shot->picture, shot->w, shot->h);
-        if (!ok) std::cerr << "[proof] scroll session shot failed: " << shot->w << "x" << shot->h << "\n";
-        SetTimer(nullptr, kDoneTimer, kDoneAtMs - kShotAtMs, ProofTimer);
-        return;
-    }
-    // Done, the way a click on the button reaches the pill.
-    const HWND done = FindWindowExW(shot->pill, nullptr, L"BUTTON", L"Fertig");
-    if (done != nullptr) {
-        SendMessageW(shot->pill, WM_COMMAND, MAKEWPARAM(GetDlgCtrlID(done), BN_CLICKED), reinterpret_cast<LPARAM>(done));
-    }
+// The overlay darkens to 42 percent of every channel.
+UINT Dimmed(UINT argb) {
+    const auto part = [argb](int shift) { return ((argb >> shift) & 0xFFu) * 42u / 100u; };
+    return 0xFF000000u | (part(16) << 16) | (part(8) << 8) | part(0);
 }
 
 } // namespace
@@ -230,44 +170,6 @@ bool RenderWindowHoverProof(InferenceEngine& engine, const RECT& backdrop, const
     InferenceEngine::SecureZeroAndVerify(st.dim);
     InferenceEngine::SecureZeroAndVerify(shot);
     return ok;
-}
-
-scrollcap::ScrollCaptureResult RunScrollProofCapture(InferenceEngine& engine, const RECT& backdrop, const RECT& scrolling,
-                                                     const std::wstring& session_png) {
-    scrollcap::ScrollCaptureResult result;
-    scrollcap::ScrollCapture capture(scrolling);
-    const RECT captured = capture.capture_area();
-    if (!capture.session().accepted() || EqualRect(&captured, &scrolling) == FALSE) return result;
-
-    ScrollShot shot;
-    shot.engine = &engine;
-    shot.backdrop = backdrop;
-    shot.pill = capture.pill_window();
-    g_shot = &shot;
-    SetTimer(nullptr, kShotTimer, kShotAtMs, ProofTimer);
-    SetTimer(nullptr, kDoneTimer, kDoneAtMs, ProofTimer);
-    capture.Run(engine);
-    KillTimer(nullptr, kShotTimer);
-    KillTimer(nullptr, kDoneTimer);
-    g_shot = nullptr;
-
-    result = scrollcap::TakeSessionResult(capture.capture_area(), capture.session());
-    const bool size_ok = shot.w == backdrop.right - backdrop.left && shot.h == backdrop.bottom - backdrop.top;
-    const bool desk_ok = size_ok && DeskIsIntact(shot.picture, shot.w, shot.h, kDeskArgb);
-    const bool saved = size_ok && SavePng(shot.picture, shot.w, shot.h, session_png);
-    int bad_row = -1;
-    const bool list_only = ListOnly(result, &bad_row);
-    InferenceEngine::SecureZeroAndVerify(shot.picture);
-    if (!size_ok || !desk_ok || !saved || result.end != scrollcap::CaptureEnd::Taken || !list_only) {
-        std::cerr << "[FAIL] scroll proof: picture " << shot.w << "x" << shot.h << " (wanted "
-                  << (backdrop.right - backdrop.left) << "x" << (backdrop.bottom - backdrop.top) << ")"
-                  << ", desk " << (desk_ok ? "intact" : "covered") << ", save " << (saved ? "ok" : "failed")
-                  << ", strip " << result.width << "x" << result.height << " end=" << static_cast<int>(result.end)
-                  << ", list-only " << (list_only ? "yes" : "no") << " (first bad row " << bad_row << ")\n";
-        InferenceEngine::SecureZeroAndVerify(result.bgra);
-        return scrollcap::ScrollCaptureResult{};
-    }
-    return result;
 }
 
 } // namespace proof

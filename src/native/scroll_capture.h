@@ -135,6 +135,8 @@ public:
     // The part of the area that is captured, in screen pixels.
     RECT capture_area() const;
     RECT pill_rect() const;
+    // The pill's size and the places of its parts, in the pill.
+    PillLayout pill_layout() const;
     HWND pill_window() const;
     HWND ring_window() const;
 
