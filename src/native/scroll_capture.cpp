@@ -40,8 +40,9 @@ void ScrollSession::Poll(const std::vector<uint8_t>& frame, bool end_pressed, DW
             lost_since_ = now_ms;
         }
     } else if (match.step != FrameStep::Unchanged) {
-        // Only a frame that joins the strip again clears the hint. A frame
-        // with nothing moving in it says nothing either way.
+        // Only a frame that lies on the strip again clears the hint, at its
+        // end or further up. A frame with too little moving in it says
+        // nothing either way.
         lost_ = false;
     }
     // The hint is a matter of time since the frames stopped joining, whether

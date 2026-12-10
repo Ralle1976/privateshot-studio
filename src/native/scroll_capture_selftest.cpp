@@ -130,8 +130,11 @@ int SessionChecks() {
     Check(!lost.hint_due(), "no hint before 900 ms are over", failures);
     lost.Poll(Static(3), false, 1000);
     Check(lost.hint_due(), "hint after 900 ms without a join", failures);
-    lost.Poll(Page(kWidth, 0), false, 1100);
+    lost.Poll(Static(3), false, 1100);
     Check(lost.hint_due(), "a frame with nothing moving keeps the hint", failures);
+    // What the hint asks for: back at the end of the strip, it goes.
+    lost.Poll(Page(kWidth, 0), false, 1150);
+    Check(!lost.hint_due(), "the page back at the end of the strip clears the hint", failures);
     lost.Poll(Page(kWidth, 100), false, 1200);
     Check(!lost.hint_due() && lost.rows() == 300, "a frame that joins clears the hint", failures);
     lost.Poll(std::vector<uint8_t>(), false, 1300);

@@ -1,9 +1,10 @@
 // Stitching of a scrolling area into one tall image, in RAM only.
 //
 // Every pixel row is hashed per column slice, and a frame is placed by the
-// shift at which most of its rows continue the end of the strip. A slice that
-// is flat, or unchanged since the frame before, carries no evidence: a
-// scrollbar thumb, a caret or a fixed side panel cannot move the seam.
+// shift at which most of its rows continue the end of the strip; where the
+// frame lies is read in scroll_stitch_read.cpp. A slice that is flat, or
+// unchanged since the frame before, carries no evidence: a scrollbar thumb, a
+// caret or a fixed side panel cannot move the seam.
 
 #include "scroll_stitch.h"
 
@@ -14,30 +15,6 @@
 
 namespace privateshot {
 namespace stitch {
-
-namespace {
-
-// Slices of a row that must carry evidence before the row counts at all.
-constexpr int kMinRowSlices = 2;
-// Rows that must agree before a shift is taken for real, and by what factor
-// they must outnumber the rows that disagree.
-constexpr int kMinMatchedRows = 6;
-constexpr int kMatchRatio = 3;
-// Places of the strip a single probe row is checked against at the most.
-constexpr int kMaxProbes = 8;
-
-bool HasInk(const RowSig& sig) {
-    for (int c = 0; c < kSlices; ++c) {
-        if (!sig.uniform[c]) return true;
-    }
-    return false;
-}
-
-bool Accepted(int matched, int mismatched) {
-    return matched >= kMinMatchedRows && matched >= kMatchRatio * mismatched;
-}
-
-} // namespace
 
 int MaxShift(int height) {
     return height - std::max(1, height * kMinOverlapPercent / 100);
@@ -73,6 +50,7 @@ FrameMatch ScrollStitcher::TakeFrame(const std::vector<uint8_t>& frame) {
     SignRows(frame.data(), width_, height_, frame_sigs_.data());
     if (rows_ == 0) {
         Append(frame, 0, height_);
+        doubt_from_ = rows_;
         prev_sigs_ = frame_sigs_;
         return FrameMatch{FrameStep::Unchanged, 0};
     }
@@ -99,93 +77,59 @@ FrameMatch ScrollStitcher::TakeFrame(const std::vector<uint8_t>& frame) {
     }
     // What stays put is read before the frame is placed: the strip's first
     // frame still holds the fixed footer, and those rows must not speak
-    // against the true step.
-    MeasureBars(frame_sigs_.data(), static_.data(), height_, &header_, &footer_);
-
-    // Forward: the top of the frame continues the end of the strip.
-    const int oldest = std::max(0, rows_ - height_);
-    int matched = 0, mismatched = 0;
-    int best_shift = 0, best_matched = 0, best_against = 0;
-    for (int shift = 1; shift <= MaxShift(height_); ++shift) {
-        ScoreShift(frame_sigs_.data(), oldest + shift, matched, mismatched);
-        if (!Accepted(matched, mismatched)) continue;
-        // Fewest rows against it wins, then most for it. A table with tall
-        // cells agrees on its ruled empty rows at every multiple of the row
-        // pitch; only the true step leaves no row speaking against it.
-        if (best_shift > 0 && (mismatched > best_against ||
-                               (mismatched == best_against && matched <= best_matched))) {
-            continue;
-        }
-        best_shift = shift;
-        best_matched = matched;
-        best_against = mismatched;
-        // No later shift can beat this one: it compares fewer rows, and so far
-        // not one is against it.
-        if (mismatched == 0) break;
-    }
-    if (best_shift > 0) {
-        DropFooterRows();
-        // Everything below the strip's last row is new. While the strip is
-        // shorter than a frame, that is not where it would be in a full one.
-        int start = std::max(rows_ - oldest - best_shift, header_);
-        int end = height_ - footer_;
-        // When the strip is nearly full, the rows next to it are the ones kept.
-        if (end - start > row_limit_ - rows_) end = start + (row_limit_ - rows_);
-        if (start < end) Append(frame, start, end);
-        return FrameMatch{FrameStep::Advanced, best_shift};
+    // against the true step. In a pair as quiet as a hover, all that stands
+    // still passes for a bar up to what changed on the page, so these bars
+    // count for the step taken in their pair, and the ones read at the step
+    // before hold elsewhere. A pair that reads less of a bar than the step
+    // before did not see it: the bar changed in it (a spinner, a status line),
+    // or it went. Until the first step there is only this pair's reading: the
+    // strip still holds the first frame's bars, and those agree with every
+    // frame, wherever the page stands.
+    int header = 0, footer = 0;
+    MeasureBars(frame_sigs_.data(), static_.data(), height_, &header, &footer);
+    if (!stepped_) {
+        header_ = header;
+        footer_ = footer;
     }
 
-    // Still where the strip ends and only something on the page changed (a
-    // hover, a video): the rows that carry ink are the strip's last rows.
-    int same = 0;
-    for (int y = 0; oldest + y < rows_ && y < height_; ++y) {
-        if (frame_sigs_[y].key == sigs_[static_cast<size_t>(oldest) + y].key && HasInk(frame_sigs_[y])) ++same;
+    // Where the frame's first row lies while the page stands where the strip
+    // ends: the strip's last row is then the frame row it was cut at.
+    const int rest = static_cast<int>(rows_) - 1 - pos_.back();
+    // The frame is placed with what this pair reads and what is remembered
+    // read over. A frame that fits nowhere that way is placed with this pair's
+    // bars alone: what is remembered may be too tall for the rows that are
+    // left to speak, and nothing is gained by losing the step over it.
+    const int known_header = std::max(header, header_);
+    const int known_footer = std::max(footer, footer_);
+    FrameMatch match = ReadFrame(rest, known_header, known_footer);
+    if (match.step == FrameStep::Lost && (known_header != header || known_footer != footer)) {
+        match = ReadFrame(rest, header, footer);
     }
-    if (same >= kMinMatchedRows) return FrameMatch{FrameStep::Unchanged, 0};
-
-    // Behind: the frame shows content from further up the strip. A probe row
-    // is looked up in the strip, and the place it names is verified.
-    if (oldest > 0) {
-        const size_t count = live_rows_.size();
-        const int probes[3] = {live_rows_.front(), live_rows_[count / 2], live_rows_.back()};
-        for (int py : probes) {
-            int checked = 0;
-            for (int q = oldest - 1 + py; q >= py && checked < kMaxProbes; --q) {
-                if (sigs_[q].key != frame_sigs_[py].key) continue;
-                ++checked;
-                const int back = oldest - (q - py);
-                ScoreShift(frame_sigs_.data(), oldest - back, matched, mismatched);
-                if (Accepted(matched, mismatched)) return FrameMatch{FrameStep::Behind, back};
-            }
-        }
-    }
-    return FrameMatch{FrameStep::Lost, 0};
-}
-
-void ScrollStitcher::ScoreShift(const RowSig* frame, int window_base, int& matched, int& mismatched) const {
-    matched = 0;
-    mismatched = 0;
-    for (int y = 0; y < height_; ++y) {
-        // A fixed bar carries no scroll evidence, whichever side it is on.
-        if (y < header_ || y >= height_ - footer_) continue;
-        const int strip_row = window_base + y;
-        if (strip_row >= rows_) continue;
-        // A row the strip keeps from a fixed bar (the first frame's footer) is
-        // no content, whichever frame row it is laid against.
-        const int from = pos_[static_cast<size_t>(strip_row)];
-        if (from < header_ || from >= height_ - footer_) continue;
-        const RowSig& a = frame[y];
-        const RowSig& b = sigs_[static_cast<size_t>(strip_row)];
-        int agree = 0, differ = 0;
-        for (int c = 0; c < kSlices; ++c) {
-            if (a.uniform[c] || static_[static_cast<size_t>(y) * kSlices + c]) continue;
-            if (a.hash[c] == b.hash[c]) ++agree;
-            else ++differ;
-        }
-        if (agree + differ < kMinRowSlices) continue;
-        if (agree > differ) ++matched;
-        else ++mismatched;
-    }
+    if (match.step != FrameStep::Advanced) return match;
+    // The frame lies with its first row `rest + shift` rows down the strip.
+    const int base = rest + match.shift;
+    // A bar this pair does not see is not given up on the pair's word alone.
+    // Its rows show the bar gone, and the pair's reading counts from here on.
+    // They do not, and what is remembered stands: the rows the step before took
+    // from its zone are the bar's, and go with the ones it claims at the end of
+    // the strip.
+    const BarsGone gone = stepped_ ? ShowsBarsGone(base, header, footer) : BarsGone{};
+    if (gone.top || header >= header_) header_ = header;
+    if (gone.bottom || footer >= footer_) footer_ = footer;
+    stepped_ = true;
+    DropFooterRows();
+    // Everything below the strip's last row is new, cut with the bars this pair
+    // reads. While the strip is shorter than a frame, that is not where it
+    // would be in a full one.
+    int start = std::max(rows_ - base, header);
+    int end = height_ - footer;
+    // When the strip is nearly full, the rows next to it are the ones kept.
+    if (end - start > row_limit_ - rows_) end = start + (row_limit_ - rows_);
+    // The rows the frame shows where a bar is remembered, and this pair does
+    // not read, are kept apart: in doubt until a step shows the bar gone.
+    doubt_from_ = static_cast<size_t>(rows_ + std::max(0, std::min(end, height_ - footer_) - start));
+    if (start < end) Append(frame, start, end);
+    return match;
 }
 
 void ScrollStitcher::Append(const std::vector<uint8_t>& frame, int start, int end) {
@@ -215,6 +159,8 @@ void ScrollStitcher::DropFooterRows() {
 }
 
 std::vector<uint8_t> ScrollStitcher::DetachStrip() {
+    // Rows in doubt are not handed over: they may be the bar's.
+    if (doubt_from_ < static_cast<size_t>(rows_)) DropFooterRows();
     std::vector<uint8_t> out = std::move(strip_);
     Clear();
     return out;
@@ -230,6 +176,8 @@ void ScrollStitcher::Clear() {
     rows_ = 0;
     header_ = 0;
     footer_ = 0;
+    stepped_ = false;
+    doubt_from_ = 0;
 }
 
 } // namespace stitch
