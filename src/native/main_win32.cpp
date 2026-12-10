@@ -8844,6 +8844,30 @@ int RunRenderCaptureProof(const std::wstring& out_dir) {
         all_ok = false;
     }
 
+    // The File-Guard edit. The entry from a finding fills these fields and sets
+    // its banner the same way; it needs a scanned folder, so it is not gone
+    // here. The banner and both buttons are read back from the picture.
+    if (opened) {
+        g_app->guard_edit_uid = 1;
+        g_app->guard_edit_page = 0;
+        g_app->img_from_screen = false;
+        g_app->last_learn_banner =
+            L"Datei-W\u00E4chter: \u201EBeispiel-Bericht.png\u201C (Seite 1) \u2014 Rahmen pr\u00FCfen/anpassen & oben \u201EOriginaldatei geschw\u00E4rzt ersetzen\u201C klicken.";
+        g_app->last_banner_is_success = false;
+        const v3::StudioTheme theme = v3::MakeStudioTheme(g_app->dark_mode, g_app->cvd_mode, g_app->show_patterns);
+        const v3::StudioLayout& lo = g_app->studio_layout;
+        std::vector<uint8_t> pixels;
+        const bool guard_ok = RenderMainToPng(out_dir, L"privateshot_capture_guard_edit.png", 1280, 800, &pixels) &&
+                              privateshot::proof::BannerReadBack("guard-edit", pixels, 1280, 800, lo.canvas_banner_rect) &&
+                              privateshot::proof::ButtonReadBack("guard-edit", "replace", pixels, 1280, 800, lo.guard_replace_rect, theme.safe_col) &&
+                              privateshot::proof::ButtonReadBack("guard-edit", "back", pixels, 1280, 800, lo.guard_back_rect, theme.surface_bg);
+        if (!guard_ok) std::cerr << "[FAIL] capture proofs: the guard-edit picture failed\n";
+        all_ok = guard_ok && all_ok;
+        InferenceEngine::SecureZeroAndVerify(pixels);
+        g_app->guard_edit_uid = 0;
+        g_app->guard_edit_page = 0;
+    }
+
     if (privateshot::proof::HasDesktop()) {
         privateshot::proof::Scene hover;
         if (hover.Start(L"hover")) {

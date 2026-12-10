@@ -76,6 +76,34 @@ bool BannerReadBack(const char* picture, const std::vector<uint8_t>& bgra, int w
     return false;
 }
 
+bool ButtonIsWhole(const std::vector<uint8_t>& bgra, int w, int h, const Gdiplus::RectF& button, UINT argb, POINT* out_other) {
+    if (out_other) *out_other = POINT{-1, -1};
+    // The label of a 28 px button ends above its last six rows. Twelve pixels
+    // from each end are clear of the round corners.
+    const int x0 = static_cast<int>(button.X) + 12;
+    const int x1 = static_cast<int>(button.X + button.Width) - 12;
+    const int top = static_cast<int>(button.Y);
+    if (x0 < 0 || x1 >= w || top < 0 || top + 25 >= h) return false;
+    for (int y = top + 22; y <= top + 25; ++y) {
+        for (int x = x0; x <= x1; ++x) {
+            if (IsColour(Pixel(bgra, w, x, y), argb)) continue;
+            if (out_other) *out_other = POINT{x, y};
+            return false;
+        }
+    }
+    return true;
+}
+
+bool ButtonReadBack(const char* picture, const char* button, const std::vector<uint8_t>& bgra, int w, int h, const Gdiplus::RectF& rect, UINT argb) {
+    POINT other{-1, -1};
+    const bool read = bgra.size() == static_cast<size_t>(w) * h * 4;
+    if (read && ButtonIsWhole(bgra, w, h, rect, argb, &other)) return true;
+    std::cerr << "[FAIL] capture proofs: the " << picture << " picture " << (read ? "lies over the " : "was read without the ") << button
+              << " button (button at " << rect.X << ", " << rect.Y << ", " << rect.Width << " x " << rect.Height
+              << "; first pixel of another colour at " << other.x << ", " << other.y << ")\n";
+    return false;
+}
+
 namespace {
 
 constexpr int kSampleWidth = 960;

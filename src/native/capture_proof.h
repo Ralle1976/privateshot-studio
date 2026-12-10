@@ -36,5 +36,10 @@ scrollcap::ScrollCaptureResult RunScrollProofCapture(InferenceEngine& engine, co
 // it. False names the first pixel of another colour.
 bool BannerReadBack(const char* picture, const std::vector<uint8_t>& bgra, int w, int h, const Gdiplus::RectF& banner);
 
+// Reads a button of the canvas back from an editor picture: the rows under its
+// label have to be its own colour, so nothing lies over it. False names the
+// first pixel of another colour.
+bool ButtonReadBack(const char* picture, const char* button, const std::vector<uint8_t>& bgra, int w, int h, const Gdiplus::RectF& rect, UINT argb);
+
 } // namespace proof
 } // namespace privateshot
