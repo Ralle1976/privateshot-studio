@@ -274,7 +274,7 @@ def build_all(root: Path) -> dict:
     # v2/v3 Pro & Studio workflow modules: redaction/annotation/geometry/export logic
     # plus the Win32 clipboard/PNG hand-off and offline self-tests.
     v2_objs = []
-    for stem in ("redaction_ops", "export_policy_selftest", "ink_growth_selftest", "annotation_ops", "studio_ui", "ui_text", "dialogs_ui", "monitor_geometry", "quick_export", "v2_ui", "v2_selftest"):
+    for stem in ("redaction_ops", "export_policy_selftest", "ink_growth_selftest", "annotation_ops", "studio_ui", "ui_text", "dialogs_ui", "monitor_geometry", "quick_export", "v2_ui", "v2_selftest", "image_file_io", "image_file_io_selftest", "image_orientation", "window_capture", "window_capture_selftest", "ui_shapes", "snip_overlay", "snip_overlay_target", "snip_overlay_paint", "snip_overlay_selftest", "scroll_stitch", "scroll_stitch_rows", "scroll_stitch_selftest", "scroll_capture", "scroll_capture_pill", "scroll_capture_window", "scroll_capture_selftest", "capture_scene", "capture_proof"):
         obj = build_dir / f"{stem}.obj"
         run_tool(
             [
@@ -378,6 +378,10 @@ def build_all(root: Path) -> dict:
     run_tool([str(exe_path), "--test-v3-annotations"], env, build_dir)
     run_tool([str(exe_path), "--test-export-policy"], env, build_dir)
     run_tool([str(exe_path), "--test-ink-growth"], env, build_dir)
+    run_tool([str(exe_path), "--test-image-file-io"], env, build_dir)
+    run_tool([str(exe_path), "--test-window-capture"], env, build_dir)
+    run_tool([str(exe_path), "--test-snip-overlay"], env, build_dir)
+    run_tool([str(exe_path), "--test-scroll-capture"], env, build_dir)
 
     for src_f, dst_f in [
         (exe_path, root / "PrivateShot.exe"),

@@ -1,0 +1,330 @@
+// Self-test of the image decoder, run by `PrivateShot.exe --test-image-file-io`.
+// Writes a few synthetic images next to the current directory and removes them
+// again on every exit path; nothing here touches a user file.
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+
+#include <windows.h>
+#include <unknwn.h>
+#include <objidl.h>
+#include <ole2.h>
+#include <gdiplus.h>
+
+#include "image_file_io.h"
+#include "image_orientation.h"
+#include "v2_ui.h"
+
+#include <cstdint>
+#include <fstream>
+#include <iostream>
+#include <string>
+#include <vector>
+
+namespace privateshot {
+namespace imgio {
+namespace {
+
+// Deletes every scratch file it was given, whatever happens after.
+struct ScratchFiles {
+    std::vector<std::wstring> paths;
+    ~ScratchFiles() {
+        for (const auto& p : paths) DeleteFileW(p.c_str());
+    }
+    std::wstring add(const wchar_t* name) {
+        paths.emplace_back(name);
+        return name;
+    }
+};
+
+bool EncoderClsid(const wchar_t* mime, CLSID* out) {
+    UINT count = 0, bytes = 0;
+    if (Gdiplus::GetImageEncodersSize(&count, &bytes) != Gdiplus::Ok || bytes == 0) return false;
+    std::vector<BYTE> buf(bytes);
+    auto* encoders = reinterpret_cast<Gdiplus::ImageCodecInfo*>(buf.data());
+    if (Gdiplus::GetImageEncoders(count, bytes, encoders) != Gdiplus::Ok) return false;
+    for (UINT i = 0; i < count; ++i) {
+        if (wcscmp(encoders[i].MimeType, mime) == 0) {
+            *out = encoders[i].Clsid;
+            return true;
+        }
+    }
+    return false;
+}
+
+// Writes an opaque BGRA buffer with a GDI+ encoder. `orientation` > 0 stores the
+// EXIF orientation tag next to unturned pixels, the way a camera does.
+bool SaveWithEncoder(
+    const std::vector<uint8_t>& bgra,
+    int w,
+    int h,
+    const std::wstring& path,
+    const wchar_t* mime,
+    int orientation = 0
+) {
+    CLSID clsid{};
+    if (!EncoderClsid(mime, &clsid)) return false;
+    Gdiplus::Bitmap bmp(w, h, w * 4, PixelFormat32bppARGB, const_cast<BYTE*>(bgra.data()));
+    if (bmp.GetLastStatus() != Gdiplus::Ok) return false;
+    BYTE tag_value[2] = {static_cast<BYTE>(orientation & 0xFF), 0};
+    if (orientation > 0) {
+        Gdiplus::PropertyItem item{};
+        item.id = PropertyTagOrientation;
+        item.type = PropertyTagTypeShort;
+        item.length = 2;
+        item.value = tag_value;
+        if (bmp.SetPropertyItem(&item) != Gdiplus::Ok) return false;
+    }
+    return bmp.Save(path.c_str(), &clsid, nullptr) == Gdiplus::Ok;
+}
+
+// Four solid quadrants: red top-left, green top-right, blue bottom-left, white
+// bottom-right. Lossy encoders keep the block centres, so colour survives.
+std::vector<uint8_t> QuadrantImage(int w, int h) {
+    std::vector<uint8_t> img(static_cast<size_t>(w) * h * 4);
+    const uint8_t kRed[4] = {0, 0, 255, 255};
+    const uint8_t kGreen[4] = {0, 255, 0, 255};
+    const uint8_t kBlue[4] = {255, 0, 0, 255};
+    const uint8_t kWhite[4] = {255, 255, 255, 255};
+    for (int y = 0; y < h; ++y) {
+        for (int x = 0; x < w; ++x) {
+            const uint8_t* c = (y < h / 2) ? ((x < w / 2) ? kRed : kGreen) : ((x < w / 2) ? kBlue : kWhite);
+            uint8_t* p = img.data() + (static_cast<size_t>(y) * w + x) * 4;
+            for (int i = 0; i < 4; ++i) p[i] = c[i];
+        }
+    }
+    return img;
+}
+
+// Colour of a quadrant centre in the decoded image, by name: 0 red, 1 green,
+// 2 blue, 3 white. Tolerant to lossy compression.
+bool IsQuadrantColour(const std::vector<uint8_t>& img, int w, int h, int quad_x, int quad_y, int colour) {
+    if (img.size() != static_cast<size_t>(w) * h * 4) return false;
+    const int px = (w * quad_x) / 2 + w / 4;
+    const int py = (h * quad_y) / 2 + h / 4;
+    const uint8_t* p = img.data() + (static_cast<size_t>(py) * w + px) * 4;
+    const int b = p[0], g = p[1], r = p[2], a = p[3];
+    if (a != 255) return false;
+    switch (colour) {
+        case 0: return r > 200 && g < 70 && b < 70;
+        case 1: return g > 170 && r < 70 && b < 70;
+        case 2: return b > 200 && r < 70 && g < 70;
+        default: return r > 220 && g > 220 && b > 220;
+    }
+}
+
+// Independent reference for the turn: walks the target image and asks where
+// each of its pixels comes from in the source.
+std::vector<uint8_t> ReferenceTurn(const std::vector<uint8_t>& src, int sw, int sh, int orientation) {
+    const bool swap_sides = orientation >= 5;
+    const int dw = swap_sides ? sh : sw;
+    const int dh = swap_sides ? sw : sh;
+    std::vector<uint8_t> dst(static_cast<size_t>(dw) * dh * 4);
+    for (int dy = 0; dy < dh; ++dy) {
+        for (int dx = 0; dx < dw; ++dx) {
+            int sx = dx, sy = dy;
+            switch (orientation) {
+                case 2: sx = sw - 1 - dx; sy = dy; break;
+                case 3: sx = sw - 1 - dx; sy = sh - 1 - dy; break;
+                case 4: sx = dx; sy = sh - 1 - dy; break;
+                case 5: sx = dy; sy = dx; break;
+                case 6: sx = dy; sy = sh - 1 - dx; break;
+                case 7: sx = sw - 1 - dy; sy = sh - 1 - dx; break;
+                case 8: sx = sw - 1 - dy; sy = dx; break;
+                default: break;
+            }
+            const uint8_t* s = src.data() + (static_cast<size_t>(sy) * sw + sx) * 4;
+            uint8_t* d = dst.data() + (static_cast<size_t>(dy) * dw + dx) * 4;
+            for (int i = 0; i < 4; ++i) d[i] = s[i];
+        }
+    }
+    return dst;
+}
+
+} // namespace
+
+int RunImageFileIoSelfTest() {
+    int fails = 0;
+    auto check = [&fails](bool ok, const char* what) {
+        std::cout << (ok ? "[OK]   " : "[FAIL] ") << what << "\n";
+        if (!ok) ++fails;
+    };
+
+    check(IsSupportedImageExtension(L"x\\shot.PNG") && IsSupportedImageExtension(L"a.jpeg") &&
+          IsSupportedImageExtension(L"b.webp") && IsSupportedImageExtension(L".tiff"),
+          "supported extensions accepted (case-insensitive, path or bare extension)");
+    check(!IsSupportedImageExtension(L"x\\notes.txt") && !IsSupportedImageExtension(L"noext") &&
+          !IsSupportedImageExtension(L"dir.png\\file.exe"),
+          "unsupported extensions rejected");
+    check(IsImageSizeAccepted(1, 1) && IsImageSizeAccepted(kMaxImageDim, 1) &&
+          !IsImageSizeAccepted(0, 10) && !IsImageSizeAccepted(-4, 4) &&
+          !IsImageSizeAccepted(kMaxImageDim + 1, 1) && !IsImageSizeAccepted(8000, 8001),
+          "image size guard");
+    check(IsImageFileSizeAccepted(1) && IsImageFileSizeAccepted(kMaxImageFileBytes) &&
+          !IsImageFileSizeAccepted(0) && !IsImageFileSizeAccepted(kMaxImageFileBytes + 1),
+          "file size guard");
+
+    ScratchFiles scratch;
+    std::vector<uint8_t> out;
+    int ow = 0, oh = 0;
+    std::wstring err;
+
+    // Round trip: opaque BGRA -> PNG on disk -> decoded BGRA must be identical.
+    const int w = 64, h = 48;
+    std::vector<uint8_t> src(static_cast<size_t>(w) * h * 4);
+    for (int y = 0; y < h; ++y) {
+        for (int x = 0; x < w; ++x) {
+            uint8_t* p = src.data() + (static_cast<size_t>(y) * w + x) * 4;
+            p[0] = static_cast<uint8_t>(x * 3);        // B
+            p[1] = static_cast<uint8_t>(y * 5);        // G
+            p[2] = static_cast<uint8_t>((x + y) * 2);  // R
+            p[3] = 255;
+        }
+    }
+    const std::wstring tmp = scratch.add(L"privateshot_image_io_selftest.png");
+    check(v2::SaveBgraToPng(src, w, h, tmp), "test image written as PNG");
+    const bool decoded = DecodeImageFileToBGRA(tmp, out, ow, oh, &err);
+    check(decoded && ow == w && oh == h, "PNG file decoded with the right size");
+    check(decoded && out == src, "PNG round trip is pixel exact");
+    check(decoded && out.size() == static_cast<size_t>(w) * h * 4, "stride is width * 4, no padding");
+
+    // Alpha: a fully transparent pixel must come back white, and every alpha byte is 255.
+    std::vector<uint8_t> alpha(static_cast<size_t>(4) * 4 * 4, 0);
+    for (size_t i = 3; i < alpha.size(); i += 4) alpha[i] = 255;
+    alpha[3] = 0;    // pixel 0 fully transparent
+    alpha[7] = 128;  // pixel 1 half transparent black
+    const std::wstring tmp_alpha = scratch.add(L"privateshot_image_io_selftest_alpha.png");
+    check(v2::SaveBgraToPng(alpha, 4, 4, tmp_alpha), "alpha test image written");
+    const bool adec_ok = DecodeImageFileToBGRA(tmp_alpha, out, ow, oh, nullptr);
+    bool alpha_white = adec_ok && out.size() == 64;
+    if (alpha_white) {
+        for (int c = 0; c < 3; ++c) {
+            if (out[c] != 255) alpha_white = false;
+        }
+        // half transparent black over white: (0 * 128 + 255 * 127 + 127) / 255 == 127
+        if (out[4] < 125 || out[4] > 130) alpha_white = false;
+        for (size_t i = 3; i < out.size(); i += 4) {
+            if (out[i] != 255) alpha_white = false;
+        }
+    }
+    check(alpha_white, "transparent pixels composited over white, alpha forced to 255");
+
+    // Every format the dialog offers decodes through the one decoder path.
+    const int qw = 64, qh = 48;
+    const std::vector<uint8_t> quad = QuadrantImage(qw, qh);
+    const std::wstring f_bmp = scratch.add(L"privateshot_image_io_selftest_q.bmp");
+    const std::wstring f_jpg = scratch.add(L"privateshot_image_io_selftest_q.jpg");
+    const std::wstring f_gif = scratch.add(L"privateshot_image_io_selftest_q.gif");
+    const std::wstring f_tif = scratch.add(L"privateshot_image_io_selftest_q.tif");
+    check(SaveWithEncoder(quad, qw, qh, f_bmp, L"image/bmp") &&
+              DecodeImageFileToBGRA(f_bmp, out, ow, oh) && ow == qw && oh == qh && out == quad,
+          "BMP decodes pixel exact");
+    check(SaveWithEncoder(quad, qw, qh, f_tif, L"image/tiff") &&
+              DecodeImageFileToBGRA(f_tif, out, ow, oh) && ow == qw && oh == qh && out == quad,
+          "TIFF decodes pixel exact");
+    bool jpeg_ok = SaveWithEncoder(quad, qw, qh, f_jpg, L"image/jpeg") &&
+                   DecodeImageFileToBGRA(f_jpg, out, ow, oh) && ow == qw && oh == qh;
+    for (int qy = 0; jpeg_ok && qy < 2; ++qy) {
+        for (int qx = 0; jpeg_ok && qx < 2; ++qx) {
+            jpeg_ok = IsQuadrantColour(out, ow, oh, qx, qy, qy * 2 + qx);
+        }
+    }
+    check(jpeg_ok, "JPEG decodes with the right size and colours");
+    bool gif_ok = SaveWithEncoder(quad, qw, qh, f_gif, L"image/gif") &&
+                  DecodeImageFileToBGRA(f_gif, out, ow, oh) && ow == qw && oh == qh;
+    for (int qy = 0; gif_ok && qy < 2; ++qy) {
+        for (int qx = 0; gif_ok && qx < 2; ++qx) {
+            gif_ok = IsQuadrantColour(out, ow, oh, qx, qy, qy * 2 + qx);
+        }
+    }
+    check(gif_ok, "GIF decodes with the right size and colours");
+
+    // The turn itself, for all eight values, against an independent reference.
+    const int pw = 3, ph = 2;
+    std::vector<uint8_t> pat(static_cast<size_t>(pw) * ph * 4);
+    for (size_t i = 0; i < pat.size(); ++i) pat[i] = static_cast<uint8_t>(i * 7 + 3);
+    bool orient_ok = true;
+    for (int o = 1; o <= 8; ++o) {
+        std::vector<uint8_t> turned = pat;
+        int tw = pw, th = ph;
+        OrientBgra(turned, tw, th, o);
+        const std::vector<uint8_t> want = ReferenceTurn(pat, pw, ph, o);
+        const int want_w = (o >= 5) ? ph : pw;
+        const int want_h = (o >= 5) ? pw : ph;
+        if (turned != want || tw != want_w || th != want_h) orient_ok = false;
+    }
+    check(orient_ok, "EXIF orientation 1-8 turns the pixels correctly");
+
+    // A file that carries the tag: the stored pixels are unturned, the decoder
+    // returns the turned image. TIFF is lossless, so the result is exact.
+    const std::wstring f_o6 = scratch.add(L"privateshot_image_io_selftest_o6.tif");
+    bool o6_ok = SaveWithEncoder(quad, qw, qh, f_o6, L"image/tiff", 6) &&
+                 DecodeImageFileToBGRA(f_o6, out, ow, oh) && ow == qh && oh == qw;
+    if (o6_ok) {
+        // Stored top-left is red; turned 90 degrees clockwise it is top-right.
+        o6_ok = out == ReferenceTurn(quad, qw, qh, 6);
+    }
+    check(o6_ok, "TIFF with orientation tag 6 comes back turned (sides swapped, pixels exact)");
+
+    const std::wstring f_o6j = scratch.add(L"privateshot_image_io_selftest_o6.jpg");
+    bool o6j_ok = SaveWithEncoder(quad, qw, qh, f_o6j, L"image/jpeg", 6) &&
+                  DecodeImageFileToBGRA(f_o6j, out, ow, oh) && ow == qh && oh == qw;
+    // Rotated clockwise: top-left blue, top-right red, bottom-left white, bottom-right green.
+    if (o6j_ok) {
+        o6j_ok = IsQuadrantColour(out, ow, oh, 0, 0, 2) && IsQuadrantColour(out, ow, oh, 1, 0, 0) &&
+                 IsQuadrantColour(out, ow, oh, 0, 1, 3) && IsQuadrantColour(out, ow, oh, 1, 1, 1);
+    }
+    check(o6j_ok, "JPEG with orientation tag 6 comes back turned");
+
+    const std::wstring f_o1 = scratch.add(L"privateshot_image_io_selftest_o1.tif");
+    check(SaveWithEncoder(quad, qw, qh, f_o1, L"image/tiff", 1) &&
+              DecodeImageFileToBGRA(f_o1, out, ow, oh) && ow == qw && oh == qh && out == quad,
+          "orientation tag 1 (upright) leaves the image as stored");
+
+    // Rejection paths must leave nothing behind.
+    std::vector<uint8_t> junk = {0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07};
+    check(!DecodeImageBytesToBGRA(junk.data(), junk.size(), L".png", out, ow, oh) &&
+          out.empty() && ow == 0 && oh == 0,
+          "garbage bytes rejected, output empty");
+    check(!DecodeImageBytesToBGRA(nullptr, 0, L".png", out, ow, oh), "null input rejected");
+    err.clear();
+    check(!DecodeImageFileToBGRA(L"does_not_exist.png", out, ow, oh, &err) && !err.empty(),
+          "missing file rejected with a reason");
+    err.clear();
+    check(!DecodeImageFileToBGRA(tmp + L".exe", out, ow, oh, &err) &&
+              err.find(L"nicht unterst\u00FCtzt") != std::wstring::npos,
+          "unsupported file extension rejected before reading");
+    const std::wstring f_empty = scratch.add(L"privateshot_image_io_selftest_empty.png");
+    {
+        std::ofstream empty_file(f_empty, std::ios::binary);
+    }
+    err.clear();
+    check(!DecodeImageFileToBGRA(f_empty, out, ow, oh, &err) && out.empty() && !err.empty(),
+          "empty file rejected with a reason");
+    err.clear();
+    check(!DecodeImageFileToBGRA(f_bmp, out, ow, oh, &err) || err.empty(),
+          "successful decode reports no error text");
+
+    // The dialog filter: every offered type and "all files".
+    std::wstring segments;
+    for (const wchar_t* seg = OpenImageFileFilter(); *seg; seg += wcslen(seg) + 1) {
+        segments += seg;
+        segments += L'\n';
+    }
+    bool filter_ok = !segments.empty();
+    for (const wchar_t* ext : {L"*.png", L"*.jpg", L"*.jpeg", L"*.bmp", L"*.gif", L"*.tif", L"*.tiff", L"*.webp", L"*.*"}) {
+        if (segments.find(ext) == std::wstring::npos) filter_ok = false;
+    }
+    if (segments.find(L"Alle Dateien") == std::wstring::npos) filter_ok = false;
+    check(filter_ok, "open dialog filter names every supported type and \"Alle Dateien\"");
+
+    std::cout << (fails == 0 ? "image_file_io self-test: all checks passed\n"
+                             : "image_file_io self-test: FAILURES\n");
+    return fails == 0 ? 0 : 1;
+}
+
+} // namespace imgio
+} // namespace privateshot

@@ -13,6 +13,12 @@
 
 #include "ip_detect.h"
 #include "privateshot_inference.h"
+#include "image_file_io.h"
+#include "window_capture.h"
+#include "snip_overlay.h"
+#include "scroll_stitch.h"
+#include "scroll_capture.h"
+#include "capture_proof.h"
 #include "file_guard_ui.h"
 #include "diag_pipe.h"
 #include "key_rescue.h"
@@ -93,6 +99,7 @@ enum ControlIds {
     ID_BTN_QUICK_SAVE = 1046,
     ID_BTN_AUTOMASK = 1047,
     ID_BTN_CAPTURE_ACTIVE = 1048,
+    ID_BTN_OPEN_FILE = 1050,
 };
 
 constexpr UINT WM_DIAG_SNAPSHOT = WM_APP + 46;
@@ -265,6 +272,7 @@ void RenderEdgeSlider(EdgeSliderWindow* sw);
 void OpenHelpHtml(HWND owner_hwnd);
 void RunLfmDeepScanInRAM(HWND hwnd);
 void MaybeAutoTriggerLfmFallback(HWND hwnd);
+void ShowAppToast(const std::wstring& text, bool success, int duration_ms);
 // Preference (privateshot_ui.cfg): start the deep scan by itself when the fast scan leaves open questions
 static bool g_auto_deepscan = true;
 // Preference (privateshot_ui.cfg, last field): active protection layers (PS_Category bit mask)
@@ -1088,7 +1096,7 @@ void LayoutUI(int cw, int ch) {
         ID_BTN_CAPTURE,
         Gdiplus::RectF(start_x, start_y, card_w, card_h),
         L"Bereich ausw\u00E4hlen",
-        L"Rahmen ziehen oder Doppelklick auf einen Monitor.",
+        L"Rahmen ziehen oder Fenster anklicken.",
         cap_sub,
         t.primary_bg
     });
@@ -1112,10 +1120,21 @@ void LayoutUI(int cw, int ch) {
         L"Multi-Monitor",
         t.btn_icon
     });
-    const float demo_w = std::min(260.0f, canvas_w - 40.0f);
+    // Second row: the two ways to get an image that is not a fresh screen capture.
+    const float row2_w = std::min(260.0f, (canvas_w - 40.0f - 14.0f) * 0.5f);
+    const float row2_x = cx0 + (canvas_w - (row2_w * 2.0f + 14.0f)) * 0.5f;
+    const float row2_y = start_y + card_h + 44.0f;
+    g_app->hero_cards.push_back({
+        ID_BTN_OPEN_FILE,
+        Gdiplus::RectF(row2_x, row2_y, row2_w, 34.0f),
+        L"Bilddatei öffnen …",
+        L"",
+        L"",
+        t.primary_bg
+    });
     g_app->hero_cards.push_back({
         ID_BTN_DEMO,
-        Gdiplus::RectF(cx0 + (canvas_w - demo_w) * 0.5f, start_y + card_h + 44.0f, demo_w, 34.0f),
+        Gdiplus::RectF(row2_x + row2_w + 14.0f, row2_y, row2_w, 34.0f),
         L"Demo-Beispiel zum Testen laden",
         L"",
         L"",
@@ -1123,17 +1142,42 @@ void LayoutUI(int cw, int ch) {
     });
 }
 
-void LoadBuiltInDemo() {
-    if (!g_app) return;
+// Post-load sequence shared by every way an image enters the editor (screen
+// capture, built-in demo, opened file): session hygiene, document reset, and the
+// fast scan that puts the first result on screen. The caller owns the pixels in
+// g_app->raw_bgra / img_w / img_h and returns the fast-scan time in ms.
+double AdoptImageIntoEditor(bool from_screen, int screen_x, int screen_y) {
     g_guard_ui.SetGuardTabActive(false);
     g_app->guard_edit_uid = 0;
     g_app->guard_edit_page = 0;
     g_guard_ui.ClearActiveEditorSession();
+    g_app->raw_zeroed = false;
+    g_app->sidebar_scroll = 0;
+    g_app->img_screen_x = screen_x;
+    g_app->img_screen_y = screen_y;
+    g_app->img_from_screen = from_screen;
+    ResetStudioDocumentState();
+    g_app->last_lfm_ms = 0.0; InvalidateLfmJob();
+    g_app->last_lfm_hits = 0;
+    g_app->last_lfm_cands = 0;
+    g_app->last_lfm_max_prob = 0.0f;
+    auto t0 = std::chrono::steady_clock::now();
+    g_app->last_tokens = g_app->engine.ExtractTokensFromBGRA(g_app->raw_bgra, g_app->img_w, g_app->img_h);
+    g_app->regions = g_app->engine.ClassifyTokens(g_app->last_tokens);
+    g_app->initial_regions = g_app->regions; ApplyActivePolicy();
+    g_app->has_uncommitted_learning = false;
+    auto t1 = std::chrono::steady_clock::now();
+    return std::chrono::duration<double, std::milli>(t1 - t0).count();
+}
+
+void LoadBuiltInDemo() {
+    if (!g_app) return;
     bool auto_learned = false;
     if (HasPendingUserLearningEdits()) {
         auto_learned = CommitActiveScreenLearning(g_app->hwnd, false);
     }
     const int w = 920, h = 500;
+    InferenceEngine::SecureZeroAndVerify(g_app->raw_bgra);
     g_app->raw_bgra.assign(static_cast<size_t>(w) * h * 4, 248);
     for (size_t i = 3; i < g_app->raw_bgra.size(); i += 4) g_app->raw_bgra[i] = 255;
 
@@ -1152,26 +1196,11 @@ void LoadBuiltInDemo() {
 
     g_app->img_w = w;
     g_app->img_h = h;
-    g_app->raw_zeroed = false;
-    g_app->sidebar_scroll = 0;
-    g_app->img_from_screen = false;
-    ResetStudioDocumentState();
-    g_app->last_lfm_ms = 0.0; InvalidateLfmJob();
-    g_app->last_lfm_hits = 0;
-    g_app->last_lfm_cands = 0;
-    g_app->last_lfm_max_prob = 0.0f;
-
-    auto t0 = std::chrono::steady_clock::now();
-    g_app->last_tokens = g_app->engine.ExtractTokensFromBGRA(g_app->raw_bgra, g_app->img_w, g_app->img_h);
-    g_app->regions = g_app->engine.ClassifyTokens(g_app->last_tokens);
-    g_app->initial_regions = g_app->regions; ApplyActivePolicy();
-    g_app->has_uncommitted_learning = false;
+    g_app->last_ms = AdoptImageIntoEditor(false, 0, 0);
     if (!auto_learned) {
         g_app->last_learn_banner.clear();
         g_app->last_banner_is_success = false;
     }
-    auto t1 = std::chrono::steady_clock::now();
-    g_app->last_ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
     InvalidateRect(g_app->hwnd, nullptr, FALSE);
 }
 
@@ -1945,308 +1974,8 @@ bool RunNonActivatingCountdown(int delay_ms) {
 }
 
 // =========================================================================
-// Fullscreen Multi-Monitor Snipping Overlay
+// Screen Capture: Region Overlay, Then the Editor
 // =========================================================================
-
-struct SnipState {
-    int vx = 0, vy = 0, vw = 0, vh = 0;
-    std::vector<uint8_t> full_bgra;
-    std::vector<uint8_t> dim_bgra;
-
-    bool dragging = false;
-    POINT p_start{};
-    POINT p_end{};
-    bool done = false;
-    bool accepted = false;
-    int sel_x = 0, sel_y = 0, sel_w = 0, sel_h = 0;
-    std::vector<HWND> windows;
-};
-
-// One overlay window per physical monitor. A single window spanning the virtual
-// desktop would be DPI-scaled on every monitor whose scaling differs from the
-// monitor it was created on, which misplaces the screenshot and the mouse
-// coordinates. Per-monitor windows stay 1:1 on mixed-DPI setups.
-struct SnipOverlayWindow {
-    SnipState* shared = nullptr;
-    RECT mon_rect{};
-    bool primary = false;
-    HDC back_dc = nullptr;
-    HBITMAP back_bmp = nullptr;
-    HGDIOBJ old_bmp = nullptr;
-    int mon_w = 0;
-    int mon_h = 0;
-};
-
-void ApplyWindowPerMonitorDpi(HWND hwnd) {
-    using Fn = BOOL(WINAPI*)(HWND, DPI_AWARENESS_CONTEXT);
-    static HMODULE hUser = GetModuleHandleW(L"user32.dll");
-    static auto p = hUser ? reinterpret_cast<Fn>(GetProcAddress(hUser, "SetWindowDpiAwarenessContext")) : nullptr;
-    if (p) p(hwnd, reinterpret_cast<DPI_AWARENESS_CONTEXT>(-4));
-}
-
-POINT SnipCursorVirtual(const SnipState* ov) {
-    POINT pt{};
-    GetCursorPos(&pt);
-    // GetCursorPos returns physical screen pixels under per-monitor V2; the
-    // virtual desktop origin can be negative, so clamp after subtracting it.
-    const long long x = std::max<long long>(0, std::min<long long>(ov->vw, static_cast<long long>(pt.x) - ov->vx));
-    const long long y = std::max<long long>(0, std::min<long long>(ov->vh, static_cast<long long>(pt.y) - ov->vy));
-    return POINT{static_cast<LONG>(x), static_cast<LONG>(y)};
-}
-
-void InvalidateSnipOverlays(SnipState* ov) {
-    if (!ov) return;
-    for (HWND h : ov->windows) {
-        if (IsWindow(h)) InvalidateRect(h, nullptr, FALSE);
-    }
-}
-
-void DestroySnipOverlays(SnipState* ov) {
-    if (!ov) return;
-    std::vector<HWND> windows = ov->windows;
-    ov->windows.clear();
-    for (HWND h : windows) {
-        if (IsWindow(h)) DestroyWindow(h);
-    }
-}
-
-void PaintSnipOverlay(SnipOverlayWindow* w) {
-    if (!w || !w->back_dc || !w->shared) return;
-    SnipState* ov = w->shared;
-    const int off_x = static_cast<int>(w->mon_rect.left) - ov->vx;
-    const int off_y = static_cast<int>(w->mon_rect.top) - ov->vy;
-
-    Gdiplus::Graphics gr(w->back_dc);
-    gr.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
-    gr.SetTextRenderingHint(Gdiplus::TextRenderingHintClearTypeGridFit);
-    gr.Clear(Gdiplus::Color(255, 0, 0, 0));
-
-    if (!ov->dim_bgra.empty() && ov->vw > 0 && ov->vh > 0) {
-        Gdiplus::Bitmap dim(ov->vw, ov->vh, ov->vw * 4, PixelFormat32bppARGB, ov->dim_bgra.data());
-        gr.DrawImage(
-            &dim,
-            Gdiplus::Rect(0, 0, w->mon_w, w->mon_h),
-            off_x, off_y, w->mon_w, w->mon_h,
-            Gdiplus::UnitPixel
-        );
-    }
-
-    if (ov->dragging) {
-        const v2::Rect sel = v2::NormalizeRect(
-            static_cast<int>(ov->p_start.x), static_cast<int>(ov->p_start.y),
-            static_cast<int>(ov->p_end.x), static_cast<int>(ov->p_end.y)
-        );
-        if (sel.w > 0 && sel.h > 0) {
-            const int ix1 = std::max(sel.x - off_x, 0);
-            const int iy1 = std::max(sel.y - off_y, 0);
-            const int ix2 = std::min(sel.x + sel.w - off_x, w->mon_w);
-            const int iy2 = std::min(sel.y + sel.h - off_y, w->mon_h);
-            if (ix2 > ix1 && iy2 > iy1 && !ov->full_bgra.empty()) {
-                Gdiplus::Bitmap full(ov->vw, ov->vh, ov->vw * 4, PixelFormat32bppARGB, ov->full_bgra.data());
-                gr.DrawImage(
-                    &full,
-                    Gdiplus::Rect(ix1, iy1, ix2 - ix1, iy2 - iy1),
-                    ix1 + off_x, iy1 + off_y, ix2 - ix1, iy2 - iy1,
-                    Gdiplus::UnitPixel
-                );
-            }
-
-            const float lx = static_cast<float>(sel.x - off_x);
-            const float ly = static_cast<float>(sel.y - off_y);
-            const float lw = static_cast<float>(sel.w);
-            const float lh = static_cast<float>(sel.h);
-            Gdiplus::Pen borderPen(Gdiplus::Color(255, 248, 250, 252), 2.0f);
-            gr.DrawRectangle(&borderPen, lx, ly, lw, lh);
-            Gdiplus::Pen innerPen(Gdiplus::Color(220, 30, 58, 95), 1.0f);
-            if (lw > 2 && lh > 2) gr.DrawRectangle(&innerPen, lx + 1, ly + 1, lw - 2, lh - 2);
-
-            wchar_t szbuf[64];
-            swprintf_s(szbuf, L"%d \u00D7 %d px", sel.w, sel.h);
-            const float pill_w = 128.0f;
-            float pill_x = lx;
-            if (pill_x + pill_w > static_cast<float>(w->mon_w)) pill_x = static_cast<float>(w->mon_w) - pill_w - 4.0f;
-            if (pill_x < 4.0f) pill_x = 4.0f;
-            float pill_y = (ly >= 36.0f) ? (ly - 32.0f) : (ly + 8.0f);
-            if (pill_y < 4.0f) pill_y = 4.0f;
-            FillRoundRect(gr, pill_x, pill_y, pill_w, 26.0f, 6.0f, Gdiplus::Color(240, 28, 30, 34));
-            DrawRoundRect(gr, pill_x, pill_y, pill_w, 26.0f, 6.0f, Gdiplus::Color(255, 148, 163, 184), 1.0f);
-            Gdiplus::FontFamily ff(L"Segoe UI");
-            Gdiplus::Font f(&ff, 13.0f, Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
-            Gdiplus::SolidBrush tb(Gdiplus::Color(255, 248, 250, 252));
-            Gdiplus::StringFormat sf;
-            sf.SetAlignment(Gdiplus::StringAlignmentCenter);
-            sf.SetLineAlignment(Gdiplus::StringAlignmentCenter);
-            gr.DrawString(szbuf, -1, &f, Gdiplus::RectF(pill_x, pill_y, pill_w, 26.0f), &sf, &tb);
-        }
-    }
-
-    if (w->primary) {
-        const float banner_w = std::min(static_cast<float>(w->mon_w - 40), 820.0f);
-        const float banner_x = (static_cast<float>(w->mon_w) - banner_w) * 0.5f;
-        const float banner_y = 18.0f;
-        FillRoundRect(gr, banner_x, banner_y, banner_w, 44.0f, 8.0f, Gdiplus::Color(242, 28, 30, 34));
-        DrawRoundRect(gr, banner_x, banner_y, banner_w, 44.0f, 8.0f, Gdiplus::Color(255, 100, 116, 139), 1.2f);
-        Gdiplus::FontFamily ff(L"Segoe UI");
-        Gdiplus::Font bf(&ff, 14.5f, Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
-        Gdiplus::SolidBrush btxt(Gdiplus::Color(255, 241, 245, 249));
-        Gdiplus::StringFormat sf;
-        sf.SetAlignment(Gdiplus::StringAlignmentCenter);
-        sf.SetLineAlignment(Gdiplus::StringAlignmentCenter);
-        gr.DrawString(
-            L"Maus ziehen = Bereich w\u00E4hlen   \u2022   Doppelklick = Diesen Monitor   \u2022   [Enter] = Alles   \u2022   [ESC] = Abbruch",
-            -1, &bf, Gdiplus::RectF(banner_x, banner_y, banner_w, 44.0f), &sf, &btxt
-        );
-    }
-}
-
-LRESULT CALLBACK SnipWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
-    auto* w = reinterpret_cast<SnipOverlayWindow*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
-    switch (msg) {
-    case WM_CREATE: {
-        auto* cs = reinterpret_cast<CREATESTRUCTW*>(lParam);
-        w = reinterpret_cast<SnipOverlayWindow*>(cs->lpCreateParams);
-        SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(w));
-        ApplyWindowPerMonitorDpi(hwnd);
-        HDC hdc = GetDC(hwnd);
-        w->mon_w = static_cast<int>(w->mon_rect.right - w->mon_rect.left);
-        w->mon_h = static_cast<int>(w->mon_rect.bottom - w->mon_rect.top);
-        w->back_dc = CreateCompatibleDC(hdc);
-        w->back_bmp = CreateCompatibleBitmap(hdc, w->mon_w, w->mon_h);
-        w->old_bmp = SelectObject(w->back_dc, w->back_bmp);
-        ReleaseDC(hwnd, hdc);
-        if (w->shared) w->shared->windows.push_back(hwnd);
-        return 0;
-    }
-    case WM_ERASEBKGND:
-        return 1;
-    case WM_PAINT: {
-        PAINTSTRUCT ps;
-        HDC hdc = BeginPaint(hwnd, &ps);
-        if (w && w->back_dc) {
-            PaintSnipOverlay(w);
-            BitBlt(hdc, 0, 0, w->mon_w, w->mon_h, w->back_dc, 0, 0, SRCCOPY);
-        }
-        EndPaint(hwnd, &ps);
-        return 0;
-    }
-    case WM_LBUTTONDOWN: {
-        if (w && w->shared) {
-            SnipState* ov = w->shared;
-            ov->dragging = true;
-            ov->p_start = SnipCursorVirtual(ov);
-            ov->p_end = ov->p_start;
-            SetCapture(hwnd);
-            InvalidateSnipOverlays(ov);
-        }
-        return 0;
-    }
-    case WM_MOUSEMOVE: {
-        if (w && w->shared && w->shared->dragging) {
-            w->shared->p_end = SnipCursorVirtual(w->shared);
-            InvalidateSnipOverlays(w->shared);
-        }
-        return 0;
-    }
-    case WM_LBUTTONUP: {
-        if (w && w->shared && w->shared->dragging) {
-            SnipState* ov = w->shared;
-            ReleaseCapture();
-            ov->dragging = false;
-            ov->p_end = SnipCursorVirtual(ov);
-            const v2::Rect sel = v2::NormalizeRect(
-                static_cast<int>(ov->p_start.x), static_cast<int>(ov->p_start.y),
-                static_cast<int>(ov->p_end.x), static_cast<int>(ov->p_end.y)
-            );
-            v2::Rect clipped;
-            if (sel.w >= 15 && sel.h >= 15 && v2::ClipRectToImage(sel, ov->vw, ov->vh, clipped)) {
-                ov->sel_x = clipped.x;
-                ov->sel_y = clipped.y;
-                ov->sel_w = clipped.w;
-                ov->sel_h = clipped.h;
-                ov->accepted = true;
-                ov->done = true;
-            } else {
-                InvalidateSnipOverlays(ov);
-            }
-        }
-        return 0;
-    }
-    case WM_LBUTTONDBLCLK: {
-        if (w && w->shared) {
-            SnipState* ov = w->shared;
-            if (ov->dragging) {
-                ReleaseCapture();
-                ov->dragging = false;
-            }
-            POINT pt{};
-            GetCursorPos(&pt);
-            HMONITOR hm = MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST);
-            MONITORINFO mi{};
-            mi.cbSize = sizeof(mi);
-            if (GetMonitorInfoW(hm, &mi)) {
-                const v2::Rect monitor_sel{
-                    static_cast<int>(mi.rcMonitor.left) - ov->vx,
-                    static_cast<int>(mi.rcMonitor.top) - ov->vy,
-                    static_cast<int>(mi.rcMonitor.right - mi.rcMonitor.left),
-                    static_cast<int>(mi.rcMonitor.bottom - mi.rcMonitor.top)
-                };
-                v2::Rect clipped;
-                if (v2::ClipRectToImage(monitor_sel, ov->vw, ov->vh, clipped)) {
-                    ov->sel_x = clipped.x;
-                    ov->sel_y = clipped.y;
-                    ov->sel_w = clipped.w;
-                    ov->sel_h = clipped.h;
-                }
-            } else {
-                ov->sel_x = 0; ov->sel_y = 0; ov->sel_w = ov->vw; ov->sel_h = ov->vh;
-            }
-            ov->accepted = (ov->sel_w > 0 && ov->sel_h > 0);
-            ov->done = true;
-        }
-        return 0;
-    }
-    case WM_RBUTTONDOWN: {
-        if (w && w->shared) {
-            if (w->shared->dragging) ReleaseCapture();
-            w->shared->accepted = false;
-            w->shared->done = true;
-        }
-        return 0;
-    }
-    case WM_KEYDOWN: {
-        if (w && w->shared) {
-            SnipState* ov = w->shared;
-            if (wParam == VK_ESCAPE) {
-                if (ov->dragging) ReleaseCapture();
-                ov->accepted = false;
-                ov->done = true;
-            } else if (wParam == VK_RETURN || wParam == VK_SPACE) {
-                if (ov->dragging) ReleaseCapture();
-                ov->sel_x = 0; ov->sel_y = 0; ov->sel_w = ov->vw; ov->sel_h = ov->vh;
-                ov->accepted = true;
-                ov->done = true;
-            }
-        }
-        return 0;
-    }
-    case WM_DESTROY: {
-        if (w) {
-            if (w->back_dc) {
-                SelectObject(w->back_dc, w->old_bmp);
-                DeleteObject(w->back_bmp);
-                DeleteDC(w->back_dc);
-                w->back_dc = nullptr;
-                w->back_bmp = nullptr;
-            }
-            if (w->shared) w->shared->done = true;
-            SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
-            delete w;
-        }
-        return 0;
-    }
-    }
-    return DefWindowProcW(hwnd, msg, wParam, lParam);
-}
 
 void EnablePerMonitorDpiAwareness() {
     using FnSetDpiCtx = BOOL(WINAPI*)(DPI_AWARENESS_CONTEXT);
@@ -2256,176 +1985,161 @@ void EnablePerMonitorDpiAwareness() {
     else SetProcessDPIAware();
 }
 
-void RunInteractiveSnipOverlay(HWND owner_hwnd, int delay_ms) {
-    if (!g_app || g_app->snipping_active) return;
-    g_app->snipping_active = true;
+// Brings the main window back after the screen was taken without it.
+void RestoreOwnerWindow(HWND owner_hwnd) {
+    ShowEdgeSliders(true);
+    ShowWindow(owner_hwnd, SW_SHOW);
+    if (IsIconic(owner_hwnd)) ShowWindow(owner_hwnd, SW_RESTORE);
+    SetForegroundWindow(owner_hwnd);
+}
 
+// Learning edits on the current image are applied before another image replaces it.
+void CommitPendingLearning(HWND owner_hwnd) {
+    bool auto_learned = false;
+    if (HasPendingUserLearningEdits()) {
+        auto_learned = CommitActiveScreenLearning(owner_hwnd, false);
+    }
+    if (!auto_learned) g_app->last_learn_banner.clear();
+}
+
+// Copies a part of a frozen screen into the editor as the image to work on.
+// `area` and `stride_px` are in pixels of the frozen screen, which starts at the
+// virtual-desktop position origin_x, origin_y.
+void AdoptScreenGrab(const std::vector<uint8_t>& frozen, int stride_px, const RECT& area, int origin_x, int origin_y) {
+    const size_t grab_w = static_cast<size_t>(area.right - area.left);
+    const size_t grab_h = static_cast<size_t>(area.bottom - area.top);
+    InferenceEngine::SecureZeroAndVerify(g_app->raw_bgra);
+    g_app->raw_bgra.resize(grab_w * grab_h * 4);
+    const size_t src_stride = static_cast<size_t>(stride_px) * 4;
+    const size_t dst_stride = grab_w * 4;
+    for (size_t r = 0; r < grab_h; ++r) {
+        const uint8_t* src_row = frozen.data() + (static_cast<size_t>(area.top) + r) * src_stride + static_cast<size_t>(area.left) * 4;
+        uint8_t* dst_row = g_app->raw_bgra.data() + r * dst_stride;
+        std::memcpy(dst_row, src_row, dst_stride);
+    }
+    g_app->img_w = static_cast<int>(grab_w);
+    g_app->img_h = static_cast<int>(grab_h);
+    g_app->img_screen_x = origin_x + area.left;
+    g_app->img_screen_y = origin_y + area.top;
+}
+
+// Ends a capture: main window back, then the fast scan on the new image and the
+// auto deep scan, as after every other way an image enters the editor.
+void FinishScreenCapture(HWND owner_hwnd, bool adopted) {
+    RestoreOwnerWindow(owner_hwnd);
+    if (adopted && !g_app->raw_zeroed && !g_app->raw_bgra.empty()) {
+        g_app->last_ms = AdoptImageIntoEditor(true, g_app->img_screen_x, g_app->img_screen_y);
+    }
+    g_app->snipping_active = false;
+    InvalidateRect(owner_hwnd, nullptr, FALSE);
+    if (adopted) MaybeAutoTriggerLfmFallback(owner_hwnd);
+}
+
+// Freezes the screen and lets the user pick an area with the overlay: drag a
+// frame, click a window, double-click a monitor, Enter for everything.
+// Without out_region the area goes to the editor. With it the area is returned
+// in screen pixels, the main window stays hidden and the caller ends with
+// FinishScreenCapture.
+bool RunInteractiveSnipOverlay(HWND owner_hwnd, int delay_ms, RECT* out_region = nullptr) {
+    if (!g_app || g_app->snipping_active) return false;
+    g_app->snipping_active = true;
     ShowEdgeSliders(false);
     ShowWindow(owner_hwnd, SW_HIDE);
     if (delay_ms >= 500) {
         if (!RunNonActivatingCountdown(delay_ms)) {
-            ShowEdgeSliders(true);
-            ShowWindow(owner_hwnd, SW_SHOW);
-            if (IsIconic(owner_hwnd)) ShowWindow(owner_hwnd, SW_RESTORE);
-            SetForegroundWindow(owner_hwnd);
+            RestoreOwnerWindow(owner_hwnd);
             g_app->snipping_active = false;
             InvalidateRect(owner_hwnd, nullptr, FALSE);
-            return;
+            return false;
         }
     } else {
         Sleep(std::max(180, delay_ms));
     }
 
     EnablePerMonitorDpiAwareness();
-    SnipState ov;
-    ov.vx = GetSystemMetrics(SM_XVIRTUALSCREEN);
-    ov.vy = GetSystemMetrics(SM_YVIRTUALSCREEN);
-    ov.vw = GetSystemMetrics(SM_CXVIRTUALSCREEN);
-    ov.vh = GetSystemMetrics(SM_CYVIRTUALSCREEN);
-
-    int fw = 0, fh = 0;
-    bool cap_ok = g_app->engine.CaptureRectToRAM(ov.vx, ov.vy, ov.vw, ov.vh, ov.full_bgra, fw, fh);
-    if (cap_ok && !ov.full_bgra.empty()) {
-        ov.dim_bgra.resize(ov.full_bgra.size());
-        for (size_t i = 0; i < ov.full_bgra.size(); i += 4) {
-            ov.dim_bgra[i + 0] = static_cast<uint8_t>((ov.full_bgra[i + 0] * 42) / 100);
-            ov.dim_bgra[i + 1] = static_cast<uint8_t>((ov.full_bgra[i + 1] * 42) / 100);
-            ov.dim_bgra[i + 2] = static_cast<uint8_t>((ov.full_bgra[i + 2] * 42) / 100);
-            ov.dim_bgra[i + 3] = 255;
-        }
-
-        static bool ov_reg = false;
-        if (!ov_reg) {
-            WNDCLASSW wc{};
-            wc.style = CS_DBLCLKS;
-            wc.lpfnWndProc = SnipWndProc;
-            wc.hInstance = GetModuleHandleW(nullptr);
-            wc.lpszClassName = L"PrivateShotSnipOverlay";
-            wc.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32515));
-            RegisterClassW(&wc);
-            ov_reg = true;
-        }
-
-        // One topmost overlay per monitor keeps negative origins and mixed DPI
-        // exact: each window covers exactly one physical monitor rectangle.
-        struct MonEntry {
-            RECT rc{};
-            bool primary = false;
-        };
-        std::vector<MonEntry> monitors;
-        EnumDisplayMonitors(
-            nullptr, nullptr,
-            [](HMONITOR hm, HDC, LPRECT, LPARAM lp) -> BOOL {
-                auto* vec = reinterpret_cast<std::vector<MonEntry>*>(lp);
-                MONITORINFO mi{};
-                mi.cbSize = sizeof(mi);
-                if (GetMonitorInfoW(hm, &mi)) {
-                    MonEntry e;
-                    e.rc = mi.rcMonitor;
-                    e.primary = (mi.dwFlags & MONITORINFOF_PRIMARY) != 0;
-                    vec->push_back(e);
-                }
-                return TRUE;
-            },
-            reinterpret_cast<LPARAM>(&monitors)
-        );
-        if (monitors.empty()) {
-            MonEntry e;
-            e.rc = { ov.vx, ov.vy, ov.vx + ov.vw, ov.vy + ov.vh };
-            e.primary = true;
-            monitors.push_back(e);
-        }
-
-        HWND primary_hwnd = nullptr;
-        for (const auto& m : monitors) {
-            auto* ctx = new SnipOverlayWindow();
-            ctx->shared = &ov;
-            ctx->mon_rect = m.rc;
-            ctx->primary = m.primary;
-            HWND h = CreateWindowExW(
-                WS_EX_TOPMOST | WS_EX_TOOLWINDOW,
-                L"PrivateShotSnipOverlay",
-                L"PrivateShot Region Selection",
-                WS_POPUP | WS_VISIBLE,
-                m.rc.left, m.rc.top,
-                m.rc.right - m.rc.left, m.rc.bottom - m.rc.top,
-                nullptr, nullptr, GetModuleHandleW(nullptr), ctx
-            );
-            if (!h) {
-                delete ctx;
-                continue;
-            }
-            if (m.primary || !primary_hwnd) primary_hwnd = h;
-        }
-        if (primary_hwnd) {
-            SetForegroundWindow(primary_hwnd);
-            SetFocus(primary_hwnd);
-            MSG msg{};
-            while (!ov.done && GetMessageW(&msg, nullptr, 0, 0) > 0) {
-                TranslateMessage(&msg);
-                DispatchMessageW(&msg);
-            }
-            DestroySnipOverlays(&ov);
+    const int vx = GetSystemMetrics(SM_XVIRTUALSCREEN);
+    const int vy = GetSystemMetrics(SM_YVIRTUALSCREEN);
+    const int vw = GetSystemMetrics(SM_CXVIRTUALSCREEN);
+    const int vh = GetSystemMetrics(SM_CYVIRTUALSCREEN);
+    std::vector<uint8_t> frozen;
+    int frozen_w = 0, frozen_h = 0;
+    snip::SelectionResult picked;
+    if (g_app->engine.CaptureRectToRAM(vx, vy, vw, vh, frozen, frozen_w, frozen_h) && !frozen.empty()) {
+        picked = snip::RunSelectionOverlay(frozen, vx, vy, vw, vh, out_region != nullptr);
+    }
+    bool adopted = false;
+    if (picked.accepted) {
+        if (out_region != nullptr) {
+            *out_region = picked.rect;
+            OffsetRect(out_region, vx, vy);
         } else {
-            DestroySnipOverlays(&ov);
-        }
-
-        if (ov.accepted && ov.sel_w > 0 && ov.sel_h > 0) {
-            g_guard_ui.SetGuardTabActive(false);
-            g_app->guard_edit_uid = 0;
-            g_app->guard_edit_page = 0;
-            g_guard_ui.ClearActiveEditorSession();
-            bool auto_learned = false;
-            if (HasPendingUserLearningEdits()) {
-                auto_learned = CommitActiveScreenLearning(owner_hwnd, false);
-            }
-            if (!auto_learned) g_app->last_learn_banner.clear();
-            InferenceEngine::SecureZeroAndVerify(g_app->raw_bgra);
-            g_app->raw_bgra.resize(static_cast<size_t>(ov.sel_w) * static_cast<size_t>(ov.sel_h) * 4);
-            const size_t src_stride = static_cast<size_t>(ov.vw) * 4;
-            const size_t dst_stride = static_cast<size_t>(ov.sel_w) * 4;
-            for (int r = 0; r < ov.sel_h; ++r) {
-                const uint8_t* src_row = ov.full_bgra.data() + static_cast<size_t>(ov.sel_y + r) * src_stride + static_cast<size_t>(ov.sel_x) * 4;
-                uint8_t* dst_row = g_app->raw_bgra.data() + static_cast<size_t>(r) * dst_stride;
-                std::memcpy(dst_row, src_row, dst_stride);
-            }
-            g_app->img_w = ov.sel_w;
-            g_app->img_h = ov.sel_h;
-            g_app->raw_zeroed = false;
-            g_app->sidebar_scroll = 0;
-            g_app->img_screen_x = ov.vx + ov.sel_x;
-            g_app->img_screen_y = ov.vy + ov.sel_y;
-            g_app->img_from_screen = true;
-            ResetStudioDocumentState();
+            CommitPendingLearning(owner_hwnd);
+            AdoptScreenGrab(frozen, vw, picked.rect, vx, vy);
+            adopted = true;
         }
     }
+    InferenceEngine::SecureZeroAndVerify(frozen);
 
-    InferenceEngine::SecureZeroAndVerify(ov.full_bgra);
-    InferenceEngine::SecureZeroAndVerify(ov.dim_bgra);
-
-    ShowEdgeSliders(true);
-    ShowWindow(owner_hwnd, SW_SHOW);
-    if (IsIconic(owner_hwnd)) ShowWindow(owner_hwnd, SW_RESTORE);
-    SetForegroundWindow(owner_hwnd);
-
-    if (ov.accepted && !g_app->raw_zeroed && !g_app->raw_bgra.empty()) {
-        g_app->last_lfm_ms = 0.0; InvalidateLfmJob();
-        g_app->last_lfm_hits = 0;
-        g_app->last_lfm_cands = 0;
-        g_app->last_lfm_max_prob = 0.0f;
-        auto t0 = std::chrono::steady_clock::now();
-        g_app->last_tokens = g_app->engine.ExtractTokensFromBGRA(g_app->raw_bgra, g_app->img_w, g_app->img_h);
-        g_app->regions = g_app->engine.ClassifyTokens(g_app->last_tokens);
-        g_app->initial_regions = g_app->regions; ApplyActivePolicy();
-        g_app->has_uncommitted_learning = false;
-        auto t1 = std::chrono::steady_clock::now();
-        g_app->last_ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
+    if (out_region != nullptr) {
+        // The caller goes on with the area while the main window stays hidden.
+        if (picked.accepted) return true;
+        RestoreOwnerWindow(owner_hwnd);
+        g_app->snipping_active = false;
+        InvalidateRect(owner_hwnd, nullptr, FALSE);
+        return false;
     }
+    FinishScreenCapture(owner_hwnd, adopted);
+    return adopted;
+}
+
+// Adopts the strip of a scroll capture. It is taller than the screen, so it
+// has no place on it and enters the editor the way a file does.
+void AdoptScrollStrip(scrollcap::ScrollCaptureResult& result) {
+    InferenceEngine::SecureZeroAndVerify(g_app->raw_bgra);
+    g_app->raw_bgra = std::move(result.bgra);
+    g_app->img_w = result.width;
+    g_app->img_h = result.height;
+    g_app->last_ms = AdoptImageIntoEditor(false, 0, 0);
+}
+
+// Ends a scroll capture: main window back, the strip in the editor or a line
+// saying why there is none.
+void FinishScrollCapture(HWND owner_hwnd, scrollcap::ScrollCaptureResult& result) {
+    const bool adopted = result.end == scrollcap::CaptureEnd::Taken && !result.bgra.empty();
+    if (adopted) CommitPendingLearning(owner_hwnd);
+    RestoreOwnerWindow(owner_hwnd);
+    if (adopted) {
+        AdoptScrollStrip(result);
+        const std::wstring size =
+            scrollcap::FormatRows(result.width) + L" \u00D7 " + scrollcap::FormatRows(result.height) + L" px";
+        // The banner keeps the size the pill showed and names the limit when
+        // the strip ran into it.
+        g_app->last_learn_banner = result.capped
+            ? L"Scrollbereich aufgenommen: " + size +
+                  L" \u2014 Obergrenze erreicht (12.000 Zeilen oder 64 Megapixel)."
+            : L"Scrollbereich aufgenommen: " + size + L" \u2014 Rahmen pr\u00FCfen/anpassen.";
+        g_app->last_banner_is_success = false;
+    } else if (result.end == scrollcap::CaptureEnd::TooSmall) {
+        ShowAppToast(L"Scrollbereich zu klein: mindestens " + std::to_wstring(stitch::kMinAreaPx) +
+                         L" px breit und hoch w\u00E4hlen",
+                     false, 3600);
+    } else if (result.end == scrollcap::CaptureEnd::NoMemory) {
+        ShowAppToast(L"Scrollbereich konnte nicht angelegt werden: zu wenig Speicher", false, 4200);
+    }
+    InferenceEngine::SecureZeroAndVerify(result.bgra);
     g_app->snipping_active = false;
     InvalidateRect(owner_hwnd, nullptr, FALSE);
-    if (ov.accepted) {
-        MaybeAutoTriggerLfmFallback(owner_hwnd);
-    }
+    if (adopted) MaybeAutoTriggerLfmFallback(owner_hwnd);
+}
+
+// Takes a scrolling area into one tall image: the overlay picks the area, the
+// session follows the scrolling, the strip goes to the editor.
+void StartScrollCapture(HWND owner_hwnd) {
+    if (!g_app) return;
+    RECT region{};
+    if (!RunInteractiveSnipOverlay(owner_hwnd, 200, &region)) return;
+    scrollcap::ScrollCaptureResult result = scrollcap::RunScrollCaptureSession(g_app->engine, region);
+    FinishScrollCapture(owner_hwnd, result);
 }
 
 // =========================================================================
@@ -2793,27 +2507,7 @@ bool CaptureScreenRectToEditor(HWND owner_hwnd, const RECT& rect, bool use_delay
     SetForegroundWindow(owner_hwnd);
 
     if (!ok) return false;
-    g_guard_ui.SetGuardTabActive(false);
-    g_app->guard_edit_uid = 0;
-    g_app->guard_edit_page = 0;
-    g_guard_ui.ClearActiveEditorSession();
-    g_app->raw_zeroed = false;
-    g_app->sidebar_scroll = 0;
-    g_app->img_screen_x = rect.left;
-    g_app->img_screen_y = rect.top;
-    g_app->img_from_screen = true;
-    ResetStudioDocumentState();
-    g_app->last_lfm_ms = 0.0; InvalidateLfmJob();
-    g_app->last_lfm_hits = 0;
-    g_app->last_lfm_cands = 0;
-    g_app->last_lfm_max_prob = 0.0f;
-    auto t0 = std::chrono::steady_clock::now();
-    g_app->last_tokens = g_app->engine.ExtractTokensFromBGRA(g_app->raw_bgra, g_app->img_w, g_app->img_h);
-    g_app->regions = g_app->engine.ClassifyTokens(g_app->last_tokens);
-    g_app->initial_regions = g_app->regions; ApplyActivePolicy();
-    g_app->has_uncommitted_learning = false;
-    auto t1 = std::chrono::steady_clock::now();
-    g_app->last_ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
+    g_app->last_ms = AdoptImageIntoEditor(true, rect.left, rect.top);
     return true;
 }
 
@@ -2936,6 +2630,61 @@ void RunActiveMonitorCapture(HWND owner_hwnd) {
     if (captured) {
         MaybeAutoTriggerLfmFallback(owner_hwnd);
     }
+}
+
+// Opens an image file from disk into the editor. The pixels are decoded into a
+// scratch buffer first: on any failure the editor keeps the image it had, and the
+// scratch buffer is zeroed before it goes out of scope.
+bool LoadImageFileIntoEditor(HWND hwnd, const std::wstring& path) {
+    if (!g_app) return false;
+    bool auto_learned = false;
+    if (HasPendingUserLearningEdits()) {
+        auto_learned = CommitActiveScreenLearning(hwnd, false);
+    }
+
+    std::vector<uint8_t> bgra;
+    int w = 0, h = 0;
+    std::wstring err;
+    if (!imgio::DecodeImageFileToBGRA(path, bgra, w, h, &err)) {
+        // The editor keeps its image, so it keeps its banner too: nothing was
+        // replaced that would have to be announced.
+        InferenceEngine::SecureZeroAndVerify(bgra);
+        MessageBoxW(hwnd, err.c_str(), L"PrivateShot \u2014 Bilddatei", MB_OK | MB_ICONERROR);
+        return false;
+    }
+
+    InferenceEngine::SecureZeroAndVerify(g_app->raw_bgra);
+    g_app->raw_bgra = std::move(bgra);
+    g_app->img_w = w;
+    g_app->img_h = h;
+    g_app->last_ms = AdoptImageIntoEditor(false, 0, 0);
+
+    // The banner names the file, never the path: an absolute local path has no
+    // business in a window that ends up in screenshots and bug reports.
+    const size_t slash = path.find_last_of(L"\\/");
+    const std::wstring name = (slash == std::wstring::npos) ? path : path.substr(slash + 1);
+    g_app->last_learn_banner = L"Datei ge\u00F6ffnet: \u201E" + name + L"\u201C \u2014 Rahmen pr\u00FCfen/anpassen.";
+    g_app->last_banner_is_success = false;
+    InvalidateRect(hwnd, nullptr, FALSE);
+    MaybeAutoTriggerLfmFallback(hwnd);
+    return true;
+}
+
+bool OpenImageFileIntoEditor(HWND hwnd) {
+    if (!g_app || g_app->snipping_active) return false;
+    wchar_t file_buf[1024] = {};
+    OPENFILENAMEW ofn{};
+    ofn.lStructSize = sizeof(ofn);
+    ofn.hwndOwner = hwnd;
+    ofn.lpstrFilter = imgio::OpenImageFileFilter();
+    ofn.lpstrFile = file_buf;
+    ofn.nMaxFile = 1024;
+    ofn.lpstrTitle = L"Bilddatei \u00F6ffnen";
+    // DONTADDTORECENT: opening an image must not leave a trace in the system's
+    // recent-files list, which other programs read and display.
+    ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR | OFN_DONTADDTORECENT;
+    if (!GetOpenFileNameW(&ofn)) return false;  // cancelled, nothing changes
+    return LoadImageFileIntoEditor(hwnd, file_buf);
 }
 
 void AdjustUiScale(HWND hwnd, float delta) {
@@ -3958,6 +3707,9 @@ void OpenMoreMenu(HWND hwnd) {
     if (!hMenu) return;
 
     bool has_img = !g_app->raw_zeroed && !g_app->raw_bgra.empty() && g_app->img_w > 0 && g_app->img_h > 0;
+    AppendMenuW(hMenu, MF_STRING, 3046, L"Bilddatei \u00F6ffnen...\tStrg+O");
+    AppendMenuW(hMenu, MF_STRING, 3047, L"Scrollbereich aufnehmen...");
+    AppendMenuW(hMenu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(hMenu, MF_STRING | (!g_app->dark_mode ? MF_CHECKED : 0), 3001, L"Oberfl\u00E4che: Business Hell (Standard)");
     AppendMenuW(hMenu, MF_STRING | (g_app->dark_mode ? MF_CHECKED : 0), 3002, L"Oberfl\u00E4che: Business Graphit (Neutral Dunkel)");
     AppendMenuW(hMenu, MF_SEPARATOR, 0, nullptr);
@@ -4020,7 +3772,9 @@ void OpenMoreMenu(HWND hwnd) {
     ));
     DestroyMenu(hMenu);
 
-    if (cmd == 3001) g_app->dark_mode = false;
+    if (cmd == 3046) { OpenImageFileIntoEditor(hwnd); return; }
+    if (cmd == 3047) { StartScrollCapture(hwnd); return; }
+    else if (cmd == 3001) g_app->dark_mode = false;
     else if (cmd == 3002) g_app->dark_mode = true;
     else if (cmd >= 3010 && cmd <= 3014) g_app->cvd_mode = cmd - 3010;
     else if (cmd == 3020) g_app->show_patterns = !g_app->show_patterns;
@@ -4764,6 +4518,10 @@ void TriggerAction(HWND hwnd, int id) {
         RunActiveMonitorCapture(hwnd);
         return;
     }
+    if (id == ID_BTN_OPEN_FILE) {
+        OpenImageFileIntoEditor(hwnd);
+        return;
+    }
     if (id == ID_BTN_GUARD_BACK) {
         g_guard_ui.SetGuardTabActive(true);
         InvalidateRect(hwnd, nullptr, FALSE);
@@ -5258,15 +5016,25 @@ void PaintMainWindow(HWND hwnd, HDC hdc, int cw, int ch) {
 
                 for (const auto& hc : g_app->hero_cards) {
                     const bool hov = (g_app->hover_hero_id == hc.id);
-                    if (hc.id == ID_BTN_DEMO) {
-                        FillRoundRect(gr, hc.rect.X, hc.rect.Y, hc.rect.Width, hc.rect.Height, 7.0f,
-                                      Gdiplus::Color(hov ? st_theme.surface_hover : st_theme.surface_bg));
-                        DrawRoundRect(gr, hc.rect.X, hc.rect.Y, hc.rect.Width, hc.rect.Height, 7.0f,
-                                      Gdiplus::Color(hov ? st_theme.accent_cyan : st_theme.surface_border), 1.0f);
+                    // Second-row actions are flat buttons (34 px): no icon tile and
+                    // no second text line. "Open file" is the filled primary one.
+                    if (hc.id == ID_BTN_DEMO || hc.id == ID_BTN_OPEN_FILE) {
+                        const bool primary = (hc.id == ID_BTN_OPEN_FILE);
+                        if (primary) {
+                            FillRoundRect(gr, hc.rect.X, hc.rect.Y, hc.rect.Width, hc.rect.Height, 7.0f,
+                                          Gdiplus::Color(hov ? st_theme.primary_hover : st_theme.primary_bg));
+                        } else {
+                            FillRoundRect(gr, hc.rect.X, hc.rect.Y, hc.rect.Width, hc.rect.Height, 7.0f,
+                                          Gdiplus::Color(hov ? st_theme.surface_hover : st_theme.surface_bg));
+                            DrawRoundRect(gr, hc.rect.X, hc.rect.Y, hc.rect.Width, hc.rect.Height, 7.0f,
+                                          Gdiplus::Color(hov ? st_theme.accent_cyan : st_theme.surface_border), 1.0f);
+                        }
+                        Gdiplus::SolidBrush primaryBr(Gdiplus::Color(255, 255, 255));
+                        Gdiplus::Font fFlat(&ff, 12.5f, primary ? Gdiplus::FontStyleBold : Gdiplus::FontStyleRegular, Gdiplus::UnitPixel);
                         Gdiplus::StringFormat sfMid;
                         sfMid.SetAlignment(Gdiplus::StringAlignmentCenter);
                         sfMid.SetLineAlignment(Gdiplus::StringAlignmentCenter);
-                        gr.DrawString(hc.title.c_str(), -1, &fCardD, hc.rect, &sfMid, &mutedBr);
+                        gr.DrawString(hc.title.c_str(), -1, &fFlat, hc.rect, &sfMid, primary ? &primaryBr : &mutedBr);
                         continue;
                     }
                     FillRoundRect(gr, hc.rect.X, hc.rect.Y, hc.rect.Width, hc.rect.Height, 10.0f,
@@ -6072,6 +5840,18 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
     case WM_SIZE:
         InvalidateRect(hwnd, nullptr, FALSE);
         return 0;
+    case WM_DROPFILES: {
+        // Only the first dropped file is opened. An unsupported drop (folder,
+        // text file) is reported by the loader like any other failed open.
+        HDROP drop = reinterpret_cast<HDROP>(wParam);
+        wchar_t dropped[1024] = {};
+        const UINT got = DragQueryFileW(drop, 0, dropped, 1024);
+        DragFinish(drop);
+        if (got > 0 && got < 1024) {
+            LoadImageFileIntoEditor(hwnd, dropped);
+        }
+        return 0;
+    }
     case WM_HOTKEY: {
         if (wParam == kHotkeyCaptureId) {
             RunInteractiveSnipOverlay(hwnd, 180);
@@ -6123,6 +5903,10 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         const bool alt_down = (GetKeyState(VK_MENU) & 0x8000) != 0;
 
         if (ctrl_down) {
+            if (wParam == 'O') {
+                TriggerAction(hwnd, ID_BTN_OPEN_FILE);
+                return 0;
+            }
             if (wParam == 'L') {
                 TriggerAction(hwnd, ID_BTN_LEARN_NOW);
                 return 0;
@@ -8641,28 +8425,81 @@ void BgTestStep(HWND hwnd) {
     DestroyWindow(hwnd);
 }
 
-int RunRenderStudioProof(const std::wstring& out_dir) {
+// What a proof render needs around the product code: GDI+, and a fresh app
+// state with its engine in place of the caller's. Both go when the proof ends.
+struct ProofApp {
     ULONG_PTR gdip_tok = 0;
-    Gdiplus::GdiplusStartupInput gdip_in;
-    if (Gdiplus::GdiplusStartup(&gdip_tok, &gdip_in, nullptr) != Gdiplus::Ok) {
+    AppState* prev_app = nullptr;
+    bool ready = false;
+
+    explicit ProofApp(const std::wstring& out_dir) {
+        Gdiplus::GdiplusStartupInput gdip_in;
+        ready = Gdiplus::GdiplusStartup(&gdip_tok, &gdip_in, nullptr) == Gdiplus::Ok;
+        if (!ready) return;
+        EnsureDirHierarchy(out_dir);
+        prev_app = g_app;
+        g_app = new AppState();
+        g_app->ui_scale = 1.0f;
+        g_app->cvd_mode = 0;
+        g_app->show_patterns = true;
+        g_app->show_safe = true;
+        g_app->delay_sec = 3;
+        g_app->hotkey_mods = MOD_CONTROL | MOD_SHIFT;
+        g_app->hotkey_vk = 'S';
+        g_app->hotkey_active = true;
+        g_app->hotkey_conflict = false;
+        g_app->engine.InitializeFromEmbeddedResources(4, false);
+    }
+
+    ~ProofApp() {
+        if (!ready) return;
+        InferenceEngine::SecureZeroAndVerify(g_app->raw_bgra);
+        InferenceEngine::SecureZeroAndVerify(g_app->studio.preview_bgra);
+        delete g_app;
+        g_app = prev_app;
+        Gdiplus::GdiplusShutdown(gdip_tok);
+    }
+};
+
+// The main window as it is now, as a PNG. No window exists for it.
+bool RenderMainToPng(const std::wstring& out_dir, const wchar_t* fname, int w, int h) {
+    BITMAPINFO bmi{};
+    bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+    bmi.bmiHeader.biWidth = w;
+    bmi.bmiHeader.biHeight = -h; // top-down
+    bmi.bmiHeader.biPlanes = 1;
+    bmi.bmiHeader.biBitCount = 32;
+    bmi.bmiHeader.biCompression = BI_RGB;
+    void* bits = nullptr;
+    HDC scr = GetDC(nullptr);
+    HDC mem = CreateCompatibleDC(scr);
+    HBITMAP dib = CreateDIBSection(scr, &bmi, DIB_RGB_COLORS, &bits, nullptr, 0);
+    if (scr) ReleaseDC(nullptr, scr);
+    if (!mem || !dib || !bits) {
+        if (dib) DeleteObject(dib);
+        if (mem) DeleteDC(mem);
+        return false;
+    }
+    HGDIOBJ old = SelectObject(mem, dib);
+    PaintMainWindow(nullptr, mem, w, h);
+    GdiFlush();
+    std::vector<uint8_t> out_bgra(static_cast<size_t>(w) * static_cast<size_t>(h) * 4u);
+    std::memcpy(out_bgra.data(), bits, out_bgra.size());
+    for (size_t i = 3; i < out_bgra.size(); i += 4) out_bgra[i] = 255;
+    SelectObject(mem, old);
+    DeleteObject(dib);
+    DeleteDC(mem);
+    const std::wstring full = out_dir + L"\\" + fname;
+    return v2::SaveBgraToPng(out_bgra, w, h, full);
+}
+
+int RunRenderStudioProof(const std::wstring& out_dir) {
+    ProofApp app(out_dir);
+    if (!app.ready) {
         std::cerr << "[FAIL] GdiplusStartup failed in --render-studio-proof\n";
         return 1;
     }
 
-    EnsureDirHierarchy(out_dir);
-
-    AppState* prev_app = g_app;
-    g_app = new AppState();
-    g_app->ui_scale = 1.0f;
-    g_app->cvd_mode = 0;
-    g_app->show_patterns = true;
-    g_app->show_safe = true;
-    g_app->delay_sec = 3;
-    g_app->hotkey_mods = MOD_CONTROL | MOD_SHIFT;
-    g_app->hotkey_vk = 'S';
-    g_app->hotkey_active = true;
-    g_app->hotkey_conflict = false;
-    g_app->engine.InitializeFromEmbeddedResources(4, false);
 
     // 1. Build a realistic synthetic Enterprise CRM/ERP screenshot (1280x760 BGRA) in RAM
     const int doc_w = 1280;
@@ -8883,34 +8720,7 @@ int RunRenderStudioProof(const std::wstring& out_dir) {
     PushRegionHistory();
 
     auto render_main_png = [&](const std::wstring& fname, int w, int h) -> bool {
-        BITMAPINFO bmi{};
-        bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
-        bmi.bmiHeader.biWidth = w;
-        bmi.bmiHeader.biHeight = -h; // top-down
-        bmi.bmiHeader.biPlanes = 1;
-        bmi.bmiHeader.biBitCount = 32;
-        bmi.bmiHeader.biCompression = BI_RGB;
-        void* bits = nullptr;
-        HDC scr = GetDC(nullptr);
-        HDC mem = CreateCompatibleDC(scr);
-        HBITMAP dib = CreateDIBSection(scr, &bmi, DIB_RGB_COLORS, &bits, nullptr, 0);
-        if (scr) ReleaseDC(nullptr, scr);
-        if (!mem || !dib || !bits) {
-            if (dib) DeleteObject(dib);
-            if (mem) DeleteDC(mem);
-            return false;
-        }
-        HGDIOBJ old = SelectObject(mem, dib);
-        PaintMainWindow(nullptr, mem, w, h);
-        GdiFlush();
-        std::vector<uint8_t> out_bgra(static_cast<size_t>(w) * static_cast<size_t>(h) * 4u);
-        std::memcpy(out_bgra.data(), bits, out_bgra.size());
-        for (size_t i = 3; i < out_bgra.size(); i += 4) out_bgra[i] = 255;
-        SelectObject(mem, old);
-        DeleteObject(dib);
-        DeleteDC(mem);
-        const std::wstring full = out_dir + L"\\" + fname;
-        return v2::SaveBgraToPng(out_bgra, w, h, full);
+        return RenderMainToPng(out_dir, fname.c_str(), w, h);
     };
 
     auto render_kh_png = [&](const std::wstring& fname, int w, int h) -> bool {
@@ -8993,17 +8803,82 @@ int RunRenderStudioProof(const std::wstring& out_dir) {
     g_app->dark_mode = true;
     if (!render_kh_png(L"privateshot_v3_knowledge_hub.png", 920, 700)) all_ok = false;
 
-    InferenceEngine::SecureZeroAndVerify(g_app->raw_bgra);
-    InferenceEngine::SecureZeroAndVerify(st.preview_bgra);
-    delete g_app;
-    g_app = prev_app;
-    Gdiplus::GdiplusShutdown(gdip_tok);
-
     if (all_ok) {
         std::cout << "[PASS] Rendered 4 Studio visual proof PNGs cleanly.\n";
         return 0;
     }
     std::cerr << "[FAIL] Failed to render one or more Studio proof PNGs.\n";
+    return 1;
+}
+
+// Screenshot proofs of the three ways an image enters the editor: a file, a
+// window, a scrolling area. Everything on the pictures is synthetic.
+int RunRenderCaptureProof(const std::wstring& out_dir) {
+    EnablePerMonitorDpiAwareness();
+    ProofApp app(out_dir);
+    if (!app.ready) {
+        std::cerr << "[FAIL] GdiplusStartup failed in --render-capture-proof\n";
+        return 1;
+    }
+    // No scan in the background: it would work on the state this function frees.
+    g_auto_deepscan = false;
+    g_app->dark_mode = true;
+
+    bool all_ok = RenderMainToPng(out_dir, L"privateshot_capture_hero.png", 1280, 800);
+    if (!all_ok) std::cerr << "[FAIL] capture proofs: the hero picture failed\n";
+    const std::wstring sample = out_dir + L"\\privateshot_proof_sample.png";
+    // The loader the menu and the command line take.
+    const bool opened = privateshot::proof::WriteSampleImage(sample) && LoadImageFileIntoEditor(nullptr, sample);
+    DeleteFileW(sample.c_str());
+    if (opened) {
+        const bool file_ok = RenderMainToPng(out_dir, L"privateshot_capture_file_opened.png", 1280, 800);
+        if (!file_ok) std::cerr << "[FAIL] capture proofs: the file-opened picture failed\n";
+        all_ok = file_ok && all_ok;
+    } else {
+        std::cerr << "[FAIL] capture proofs: the sample file did not open\n";
+        all_ok = false;
+    }
+
+    if (privateshot::proof::HasDesktop()) {
+        privateshot::proof::Scene hover;
+        if (hover.Start(L"hover")) {
+            const privateshot::proof::SceneRects& r = hover.rects();
+            all_ok = privateshot::proof::RenderWindowHoverProof(g_app->engine, r.backdrop, r.document,
+                                                               out_dir + L"\\privateshot_capture_window_hover.png") &&
+                     all_ok;
+        } else {
+            std::cerr << "[FAIL] capture proofs: the scene did not come up\n";
+            all_ok = false;
+        }
+        privateshot::proof::Scene scroll;
+        if (scroll.Start(L"scroll")) {
+            const privateshot::proof::SceneRects& r = scroll.rects();
+            scrollcap::ScrollCaptureResult result = privateshot::proof::RunScrollProofCapture(
+                g_app->engine, r.backdrop, r.scrolling, out_dir + L"\\privateshot_capture_scroll_session.png");
+            const bool long_enough = result.height > r.scrolling.bottom - r.scrolling.top + 400;
+            if (result.end == scrollcap::CaptureEnd::Taken && long_enough) {
+                FinishScrollCapture(nullptr, result);
+                const bool result_ok = RenderMainToPng(out_dir, L"privateshot_capture_scroll_result.png", 1280, 800);
+                if (!result_ok) std::cerr << "[FAIL] capture proofs: the scroll result picture failed\n";
+                all_ok = result_ok && all_ok;
+            } else {
+                std::cerr << "[FAIL] capture proofs: the scroll capture took no strip\n";
+                all_ok = false;
+            }
+            InferenceEngine::SecureZeroAndVerify(result.bgra);
+        } else {
+            std::cerr << "[FAIL] capture proofs: the scene did not come up\n";
+            all_ok = false;
+        }
+    } else {
+        std::cout << "[SKIP] window and scroll proofs: no interactive desktop in this session\n";
+    }
+
+    if (all_ok) {
+        std::cout << "[PASS] Rendered the capture proofs cleanly.\n";
+        return 0;
+    }
+    std::cerr << "[FAIL] Failed to render one or more capture proofs.\n";
     return 1;
 }
 
@@ -9013,7 +8888,18 @@ int wmain(int argc, wchar_t** argv) {
     bool cli_enable_diag_pipe = false;
     bool cli_enable_ip_address = false;
     bool cli_open_guard_tab = false;
+    std::wstring cli_open_image;
     for (int i = 1; i < argc; ++i) {
+        if (wcscmp(argv[i], L"--open-image") == 0 && i + 1 < argc) {
+            cli_open_image = argv[++i];
+            continue;
+        }
+        // A bare image path ("PrivateShot.exe shot.png", e.g. "Open with" in
+        // Explorer) opens that file; anything else is left to the options below.
+        if (argv[i][0] != L'-' && cli_open_image.empty() &&
+            privateshot::imgio::IsSupportedImageExtension(argv[i])) {
+            cli_open_image = argv[i];
+        }
         if (wcscmp(argv[i], L"--enable-diag-pipe") == 0) {
             cli_enable_diag_pipe = true;
             continue;
@@ -9162,6 +9048,24 @@ int wmain(int argc, wchar_t** argv) {
             TerminateProcess(GetCurrentProcess(), static_cast<UINT>(proof_rc));
             return proof_rc;
         }
+        if (wcscmp(argv[i], L"--render-capture-proof") == 0 && i + 1 < argc) {
+            int capture_rc = RunRenderCaptureProof(argv[i + 1]);
+            std::cout.flush();
+            std::cerr.flush();
+            std::fflush(nullptr);
+            TerminateProcess(GetCurrentProcess(), static_cast<UINT>(capture_rc));
+            return capture_rc;
+        }
+        // The synthetic scene of the capture proofs, shown by a second PrivateShot.
+        if (wcscmp(argv[i], L"--proof-scene") == 0 && i + 1 < argc) {
+            EnablePerMonitorDpiAwareness();
+            int scene_rc = privateshot::proof::RunSceneProcess(argv[i + 1]);
+            std::cout.flush();
+            std::cerr.flush();
+            std::fflush(nullptr);
+            TerminateProcess(GetCurrentProcess(), static_cast<UINT>(scene_rc));
+            return scene_rc;
+        }
         if (wcscmp(argv[i], L"--test-v3-annotations") == 0) {
             ULONG_PTR gdip_tok = 0;
             Gdiplus::GdiplusStartupInput gdip_in;
@@ -9191,6 +9095,54 @@ int wmain(int argc, wchar_t** argv) {
             std::fflush(nullptr);
             TerminateProcess(GetCurrentProcess(), static_cast<UINT>(ink_rc));
             return ink_rc;
+        }
+        if (wcscmp(argv[i], L"--test-image-file-io") == 0) {
+            ULONG_PTR gdip_tok = 0;
+            Gdiplus::GdiplusStartupInput gdip_in;
+            bool gdip_ok = (Gdiplus::GdiplusStartup(&gdip_tok, &gdip_in, nullptr) == Gdiplus::Ok);
+            int io_rc = privateshot::imgio::RunImageFileIoSelfTest();
+            if (gdip_ok && gdip_tok) {
+                Gdiplus::GdiplusShutdown(gdip_tok);
+            }
+            std::cout.flush();
+            std::cerr.flush();
+            std::fflush(nullptr);
+            TerminateProcess(GetCurrentProcess(), static_cast<UINT>(io_rc));
+            return io_rc;
+        }
+        if (wcscmp(argv[i], L"--test-window-capture") == 0) {
+            int winpick_rc = privateshot::winpick::RunWindowCaptureSelfTest();
+            std::cout.flush();
+            std::cerr.flush();
+            std::fflush(nullptr);
+            TerminateProcess(GetCurrentProcess(), static_cast<UINT>(winpick_rc));
+            return winpick_rc;
+        }
+        if (wcscmp(argv[i], L"--test-snip-overlay") == 0) {
+            ULONG_PTR gdip_tok = 0;
+            Gdiplus::GdiplusStartupInput gdip_in;
+            bool gdip_ok = (Gdiplus::GdiplusStartup(&gdip_tok, &gdip_in, nullptr) == Gdiplus::Ok);
+            int snip_rc = privateshot::snip::RunSnipOverlaySelfTest();
+            if (gdip_ok && gdip_tok) {
+                Gdiplus::GdiplusShutdown(gdip_tok);
+            }
+            std::cout.flush();
+            std::cerr.flush();
+            std::fflush(nullptr);
+            TerminateProcess(GetCurrentProcess(), static_cast<UINT>(snip_rc));
+            return snip_rc;
+        }
+        if (wcscmp(argv[i], L"--test-scroll-capture") == 0) {
+            // The stitcher first: the session builds on it. The capture
+            // starts GDI+ for its own part.
+            int scroll_rc = privateshot::stitch::RunScrollStitchSelfTest();
+            const int capture_rc = privateshot::scrollcap::RunScrollCaptureSelfTest();
+            if (capture_rc != 0) scroll_rc = capture_rc;
+            std::cout.flush();
+            std::cerr.flush();
+            std::fflush(nullptr);
+            TerminateProcess(GetCurrentProcess(), static_cast<UINT>(scroll_rc));
+            return scroll_rc;
         }
         if (wcscmp(argv[i], L"--test-file-guard") == 0) {
             ULONG_PTR gdip_tok = 0;
@@ -9242,9 +9194,13 @@ int wmain(int argc, wchar_t** argv) {
         wa.left + (wa_w - win_w) / 2, wa.top + (wa_h - win_h) / 2, win_w, win_h,
         nullptr, nullptr, wc.hInstance, nullptr
     );
+    DragAcceptFiles(g_app->hwnd, TRUE);
     // Run switch for the opt-in IP layer - deliberately not written back to the config file.
     if (cli_enable_ip_address) g_cat_mask |= PS_CAT_IP;
     ApplyActivePolicy();
+    if (!cli_open_image.empty()) {
+        LoadImageFileIntoEditor(g_app->hwnd, cli_open_image);
+    }
     if (cli_open_guard_tab) {
         g_guard_ui.SetGuardTabActive(true);
         InvalidateRect(g_app->hwnd, nullptr, FALSE);

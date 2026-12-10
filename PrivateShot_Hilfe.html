@@ -354,6 +354,39 @@
         </div>
       </div>
 
+      <div class="grid-3">
+        <div class="card accent-blue">
+          <span class="tag tag-blue">Strg + O</span>
+          <h3>Bilddatei öffnen</h3>
+          <p>
+            Vier Wege, ein Bild in den Editor zu holen: die flache Schaltfläche <strong>„Bilddatei öffnen …“</strong> auf der Startseite, <strong>„Mehr“ → „Bilddatei öffnen … Strg+O“</strong>, eine Bilddatei per <strong>Drag &amp; Drop</strong> auf das Hauptfenster ziehen oder sie als Startargument übergeben (<code>PrivateShot.exe "bild.png"</code> bzw. <code>--open-image bild.png</code>).
+            Unterstützt werden <strong>PNG, JPEG, BMP, GIF, TIFF und WebP</strong> (je erstes Bild); eine EXIF-Ausrichtung wird angewandt (ein Handy-Foto steht aufrecht), transparente Pixel werden über Weiß gelegt.
+            Grenzen: höchstens <strong>12 000 px pro Seite</strong>, <strong>64 Megapixel</strong>, <strong>96 MB</strong> pro Datei — Größeres wird mit einer Meldung abgelehnt, der Editor behält sein bisheriges Bild.
+          </p>
+        </div>
+        <div class="card accent-indigo">
+          <span class="tag tag-blue">Klick im Auswahl-Overlay</span>
+          <h3>Fenster aufnehmen</h3>
+          <p>
+            Im eingefrorenen Bild nimmt ein <strong>Klick ohne Ziehen</strong> genau das Fenster unter dem Zeiger — ganz ohne Rahmenziehen. Das Ziel wird beim Überfahren sofort unverdunkelt gezeigt und markiert; übernommen wird exakt das, was der Rahmen zeigt.
+            Es gewinnt das oberste sichtbare Fenster: minimierte, versteckte, auf einem anderen virtuellen Desktop liegende und klick-durchlässige Fenster sind kein Ziel, Fensterregionen werden respektiert, und PrivateShot selbst wird nie getroffen.
+            Zeigt der Zeiger auf den Desktop-Hintergrund, wird der ganze Monitor genommen. <strong>Ziehen</strong> bleibt der freie Bereich, <strong>Doppelklick</strong> der Monitor, <span class="kbd">Enter</span>/<span class="kbd">Leertaste</span> alle Monitore.
+          </p>
+        </div>
+        <div class="card accent-emerald">
+          <span class="tag tag-green">„Mehr“ → „Scrollbereich aufnehmen …“</span>
+          <h3>Scrollbereich aufnehmen</h3>
+          <p>
+            Bereich wie gewohnt aufziehen (ohne Bildlaufleisten, ohne feststehende Kopf-/Fußzeilen, wenn möglich), dann im markierten Bereich normal scrollen. Ein 3-Pixel-Rahmen und eine Status-Leiste mit <strong>„Scrollen … erfasst: N px“</strong>, <strong>Fertig</strong> und <strong>Abbrechen</strong> begleiten die Aufnahme; ein neuer <span class="kbd">Esc</span>-Druck beendet sie ebenfalls.
+            Zusammengesetzt wird pixelgenau: mindestens 25 % Überlappung, neue Zeilen oben oder unten, feste Kopf-/Fußzeilen nur einmal. Ist ein Bild nicht zuzuordnen, wird <strong>nichts</strong> gesetzt und die Leiste zeigt „Zu schnell gescrollt — etwas zurückscrollen“. Bei 12 000 Zeilen oder 64 Megapixeln endet die Aufnahme von selbst; das Ergebnis öffnet im Editor wie eine Datei.
+          </p>
+        </div>
+      </div>
+
+      <div class="callout">
+        <strong>Alle drei Wege enden in derselben Kette:</strong> Schnellscan → Vorschlagsboxen → aktive Schutz-Ebene → Export-Gate. Nichts davon schreibt eine Datei; Einzelbilder und Streifen werden nach der Übernahme bzw. beim Abbruch mit <code>0x00</code> genullt. Geöffnete Dateien erscheinen weder in der Windows-Liste „Zuletzt verwendet“ noch in einem Programm-eigenen Verlauf, und der Pfad steht in keinem Banner.
+      </div>
+
       <div class="callout">
         <strong>Schwebender Multi-Monitor Edge-Slider („Nur Slider / Kompakt“):</strong>
         Am oberen Bildschirmrand jedes Monitors sitzt ein dezenter, nicht-aktivierender 12-Pixel-Griff.
@@ -712,6 +745,18 @@
           <tr>
             <td><span class="kbd">Strg</span> + <span class="kbd">Shift</span> + <span class="kbd">S</span> <em>(frei konfigurierbar über <span class="kbd">F8</span>)</em></td>
             <td>Globaler System-Hotkey aus jeder Anwendung heraus: Startet sofort die Bereichs- bzw. Monitoraufnahme im RAM. Über <strong>„Tasten &amp; KI“ (<span class="kbd">F8</span>)</strong> frei umbelegbar (z.&nbsp;B. <code>Strg+Alt+S</code>, <code>Strg+Shift+X</code>, <code>Alt+Druck</code>, <code>F10</code>, freie Tasteneingabe oder komplett abschaltbar inkl. automatischer Konflikterkennung).</td>
+          </tr>
+          <tr>
+            <td><span class="kbd">Strg</span> + <span class="kbd">O</span>, Startseiten-Schaltfläche <strong>„Bilddatei öffnen …“</strong>, <strong>Drag &amp; Drop</strong> oder Startargument</td>
+            <td>Öffnet eine Bilddatei (PNG, JPEG, BMP, GIF, TIFF, WebP) im Editor — inklusive EXIF-Ausrichtung und Weiß-Unterlegung transparenter Pixel. Der Dateiname erscheint im Banner, der Pfad nirgends; geöffnet wird nur im RAM, ohne „Zuletzt verwendet“-Spur. Grenzen: 12 000 px / 64 MP / 96 MB.</td>
+          </tr>
+          <tr>
+            <td><strong>Klick ohne Ziehen</strong> im Auswahl-Overlay</td>
+            <td>Nimmt genau das Fenster unter dem Zeiger auf (oberstes sichtbares Fenster, nicht minimiert/versteckt/cloaked/klick-durchlässig, Fensterregion beachtet, PrivateShot selbst nie). Über dem Desktop wird der ganze Monitor genommen.</td>
+          </tr>
+          <tr>
+            <td><strong>„Mehr“ → „Scrollbereich aufnehmen …“</strong>, dann <strong>Fertig</strong> / <strong>Abbrechen</strong></td>
+            <td>Setzt einen scrollenden Bereich zu einem hohen Bild zusammen (mind. 25 % Überlappung, feste Kopf-/Fußzeilen einmal, bei nicht zuordenbaren Bildern nichts). Ein neuer <span class="kbd">Esc</span>-Druck beendet die Aufnahme ebenfalls; Grenze 12 000 Zeilen / 64 MP.</td>
           </tr>
           <tr>
             <td><span class="kbd">F9</span> oder Reiter <strong>„Datei-Wächter“</strong> oben in der Leiste</td>

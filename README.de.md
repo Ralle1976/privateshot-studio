@@ -43,7 +43,12 @@ Unter [**Releases**](https://github.com/Ralle1976/privateshot-studio/releases/la
 | `G` | **Farbeimer (Fill)** | Flächenfüllung (Flood-Fill mit Toleranz `0..64`) oder deckende Farb-Box mit Pipettenfarbe |
 | `C` | **Zuschneiden (Crop)** | Non-destruktiver Bildausschnitt direkt vor dem Export |
 
-**Weitere wichtige Tasten:** `Strg+Shift+S` (Aufnahme), `Strg+Z` / `Strg+Y` (50 Schritte Undo/Redo), `F4` (6 Schutz-Ebenen + opt-in IP-Ebene für IPv4/IPv6-Literale), `F5` (Muster lernen), `F6` (Dark/Light & 5 Farbenblindheits-Profile), `F8` (Tasten, KI & Zero-PII Wissens-Hub), `F9` (Datei-Wächter für Bilder, PDFs, `.msg`, `.eml`), `F10` (Kopieren), `F11` (Schnell-PNG).
+**Weitere wichtige Tasten:** `Strg+Shift+S` (Aufnahme), `Strg+O` (Bilddatei öffnen), `Strg+Z` / `Strg+Y` (50 Schritte Undo/Redo), `F4` (6 Schutz-Ebenen + opt-in IP-Ebene für IPv4/IPv6-Literale), `F5` (Muster lernen), `F6` (Dark/Light & 5 Farbenblindheits-Profile), `F8` (Tasten, KI & Zero-PII Wissens-Hub), `F9` (Datei-Wächter für Bilder, PDFs, `.msg`, `.eml`), `F10` (Kopieren), `F11` (Schnell-PNG).
+
+**Drei weitere Wege ins Bild (Wave 16):**
+- **Bilddatei öffnen** über die Startseiten-Schaltfläche, „Mehr“ → „Bilddatei öffnen …“ (`Strg+O`), Drag & Drop oder als Startargument (`PrivateShot.exe bild.png`). PNG, JPEG, BMP, GIF, TIFF, WebP; EXIF-Ausrichtung wird angewandt, Transparenz über Weiß gelegt; Grenzen 12 000 px / 64 MP / 96 MB. Das Banner nennt nur den Dateinamen, nie den Pfad; geöffnet wird ausschließlich im RAM.
+- **Fenster aufnehmen:** Im Aufnahme-Overlay nimmt ein **Klick ohne Ziehen** genau das Fenster unter dem Zeiger (Doppelklick = Monitor, `Enter` = alle Monitore). Minimierte, versteckte, „cloaked“ und klick-durchlässige Fenster sind kein Ziel; Fensterregionen werden respektiert, PrivateShot selbst nie getroffen.
+- **Scrollbereich aufnehmen:** „Mehr“ → „Scrollbereich aufnehmen …“, Bereich ziehen, scrollen, mit **Fertig** übernehmen. Der Streifen wird pixelgenau gesetzt (mind. 25 % Überlappung, feste Kopf-/Fußzeilen einmal, bei nicht zuordenbaren Bildern nichts), endet bei 12 000 Zeilen / 64 MP und öffnet im Editor wie eine Datei — alles nur im RAM.
 
 ---
 

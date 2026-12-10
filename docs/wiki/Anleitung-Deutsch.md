@@ -22,6 +22,9 @@ Diese Seite richtet sich an deutschsprachige Anwenderinnen, IT-Administratoren u
 ## 2. Typischer Arbeitsablauf in 30 Sekunden
 
 1. **Aufnehmen (`Strg+Shift+S`):** Bereich, aktiven Monitor oder Timer-Aufnahme starten — das Rohbild liegt ausschließlich im Arbeitsspeicher (RAM).
+   - **Fenster statt Rahmen:** Im Auswahl-Overlay nimmt ein **Klick ohne Ziehen** genau das Fenster unter dem Zeiger (Doppelklick = Monitor, `Enter`/`Leertaste` = alle Monitore). Das Ziel wird beim Überfahren unverdunkelt gezeigt.
+   - **Scrollbereich:** „Mehr“ → „Scrollbereich aufnehmen …“, Bereich ziehen, scrollen, mit **Fertig** übernehmen. Der Streifen wird pixelgenau gesetzt (mind. 25 % Überlappung, feste Kopf-/Fußzeilen einmal, bei nicht zuordenbaren Bildern nichts) und endet bei 12 000 Zeilen / 64 MP.
+1b. **Oder eine Bilddatei öffnen:** Startseiten-Schaltfläche **„Bilddatei öffnen …“**, „Mehr“ → „Bilddatei öffnen …“ (`Strg+O`), Drag & Drop auf das Hauptfenster oder Startargument (`PrivateShot.exe bild.png`). PNG, JPEG, BMP, GIF, TIFF, WebP; EXIF-Ausrichtung wird angewandt, Transparenz über Weiß gelegt; Grenzen 12 000 px / 64 MP / 96 MB. Das Banner nennt nur den Dateinamen, der Pfad erscheint nirgends; alles bleibt im RAM.
 2. **Automatische DSGVO-Prüfung prüfen:**
    - **Rot (`■ REDACT`):** Sicher erkannte Personendaten (Namen, E-Mails, Telefonnummern, IBANs, Adressen, Steuer-IDs, Secrets) — werden beim Export unumkehrbar geschwärzt.
    - **Gelb (`▲ REVIEW`):** Zweifelsfälle — vor dem Export kurz prüfen und per Klick bestätigen oder freigeben.

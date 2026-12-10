@@ -39,6 +39,7 @@
 
 #include "file_guard.h"
 #include "export_policy.h"
+#include "image_file_io.h"
 #include "redaction_ops.h"
 
 #include <algorithm>
@@ -720,136 +721,8 @@ bool GetEncoderClsid(const wchar_t* mime, CLSID* out_clsid) {
     return false;
 }
 
-void CompositeOverWhiteInPlace(std::vector<uint8_t>& bgra) {
-    const size_t n_px = bgra.size() / 4;
-    for (size_t i = 0; i < n_px; ++i) {
-        uint8_t* p = bgra.data() + i * 4;
-        uint32_t a = p[3];
-        if (a < 255u) {
-            uint32_t inv = 255u - a;
-            p[0] = static_cast<uint8_t>((p[0] * a + 255u * inv + 127u) / 255u);
-            p[1] = static_cast<uint8_t>((p[1] * a + 255u * inv + 127u) / 255u);
-            p[2] = static_cast<uint8_t>((p[2] * a + 255u * inv + 127u) / 255u);
-            p[3] = 255u;
-        }
-    }
-}
-
-bool DecodeImageViaWic(
-    const uint8_t* data,
-    size_t len,
-    std::vector<uint8_t>& out_bgra,
-    int& out_w,
-    int& out_h
-) {
-    if (!data || len == 0 || len > 0x7FFFFFFFu) return false;
-    ScopedComInit com;
-
-    IWICImagingFactory* pFactory = nullptr;
-    HRESULT hr = CoCreateInstance(
-        CLSID_WICImagingFactory,
-        nullptr,
-        CLSCTX_INPROC_SERVER,
-        IID_PPV_ARGS(&pFactory)
-    );
-    if (FAILED(hr) || !pFactory) return false;
-
-    IWICStream* pStream = nullptr;
-    IWICBitmapDecoder* pDecoder = nullptr;
-    IWICBitmapFrameDecode* pFrame = nullptr;
-    IWICFormatConverter* pConv = nullptr;
-    bool ok = false;
-
-    if (SUCCEEDED(pFactory->CreateStream(&pStream)) && pStream &&
-        SUCCEEDED(pStream->InitializeFromMemory(const_cast<BYTE*>(data), static_cast<DWORD>(len))) &&
-        SUCCEEDED(pFactory->CreateDecoderFromStream(pStream, nullptr, WICDecodeMetadataCacheOnDemand, &pDecoder)) && pDecoder &&
-        SUCCEEDED(pDecoder->GetFrame(0, &pFrame)) && pFrame) {
-        UINT uw = 0, uh = 0;
-        if (SUCCEEDED(pFrame->GetSize(&uw, &uh)) && uw > 0 && uh > 0 &&
-            uw <= 12000u && uh <= 12000u &&
-            static_cast<uint64_t>(uw) * static_cast<uint64_t>(uh) <= 64000000ULL) {
-            if (SUCCEEDED(pFactory->CreateFormatConverter(&pConv)) && pConv &&
-                SUCCEEDED(pConv->Initialize(
-                    pFrame,
-                    GUID_WICPixelFormat32bppBGRA,
-                    WICBitmapDitherTypeNone,
-                    nullptr,
-                    0.0,
-                    WICBitmapPaletteTypeCustom))) {
-                const UINT stride = uw * 4u;
-                const size_t total = static_cast<size_t>(stride) * static_cast<size_t>(uh);
-                out_bgra.resize(total);
-                if (SUCCEEDED(pConv->CopyPixels(nullptr, stride, static_cast<UINT>(total), out_bgra.data()))) {
-                    CompositeOverWhiteInPlace(out_bgra);
-                    out_w = static_cast<int>(uw);
-                    out_h = static_cast<int>(uh);
-                    ok = true;
-                } else {
-                    InferenceEngine::SecureZeroAndVerify(out_bgra);
-                    out_bgra.clear();
-                }
-            }
-        }
-    }
-
-    if (pConv) pConv->Release();
-    if (pFrame) pFrame->Release();
-    if (pDecoder) pDecoder->Release();
-    if (pStream) pStream->Release();
-    pFactory->Release();
-    return ok;
-}
-
-bool DecodeImageBytesToBGRA(
-    const uint8_t* data,
-    size_t len,
-    const std::wstring& ext_hint,
-    std::vector<uint8_t>& out_bgra,
-    int& out_w,
-    int& out_h
-) {
-    out_bgra.clear();
-    out_w = 0;
-    out_h = 0;
-    if (!data || len == 0 || len > 0x7FFFFFFFu) return false;
-    EnsureGdiplusStarted();
-
-    if (ext_hint != L".webp") {
-        IStream* stm = SHCreateMemStream(data, static_cast<UINT>(len));
-        if (stm) {
-            {
-                std::unique_ptr<Gdiplus::Bitmap> bmp(Gdiplus::Bitmap::FromStream(stm, FALSE));
-                if (bmp && bmp->GetLastStatus() == Gdiplus::Ok) {
-                    int w = static_cast<int>(bmp->GetWidth());
-                    int h = static_cast<int>(bmp->GetHeight());
-                    if (w > 0 && h > 0 && w <= 12000 && h <= 12000 &&
-                        static_cast<uint64_t>(w) * static_cast<uint64_t>(h) <= 64000000ULL) {
-                        Gdiplus::Rect rc(0, 0, w, h);
-                        Gdiplus::BitmapData bd{};
-                        if (bmp->LockBits(&rc, Gdiplus::ImageLockModeRead, PixelFormat32bppARGB, &bd) == Gdiplus::Ok) {
-                            out_bgra.resize(static_cast<size_t>(w) * static_cast<size_t>(h) * 4u);
-                            for (int y = 0; y < h; ++y) {
-                                const uint8_t* srow = reinterpret_cast<const uint8_t*>(bd.Scan0) +
-                                                      static_cast<ptrdiff_t>(y) * bd.Stride;
-                                uint8_t* drow = out_bgra.data() + static_cast<size_t>(y) * static_cast<size_t>(w) * 4u;
-                                std::memcpy(drow, srow, static_cast<size_t>(w) * 4u);
-                            }
-                            bmp->UnlockBits(&bd);
-                            CompositeOverWhiteInPlace(out_bgra);
-                            out_w = w;
-                            out_h = h;
-                            stm->Release();
-                            return true;
-                        }
-                    }
-                }
-            }
-            stm->Release();
-        }
-    }
-
-    return DecodeImageViaWic(data, len, out_bgra, out_w, out_h);
-}
+// Image decoding lives in image_file_io.* (shared with the editor's file open).
+using privateshot::imgio::DecodeImageBytesToBGRA;
 
 void PaintBlackRedactionsInPlace(
     std::vector<uint8_t>& bgra,

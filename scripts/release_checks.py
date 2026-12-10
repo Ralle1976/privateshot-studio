@@ -42,6 +42,10 @@ NATIVE_GATES: list[tuple[str, list[str]]] = [
     ("knowledge pack", ["--test-knowledge-pack"]),
     ("file guard", ["--test-file-guard"]),
     ("diag pipe", ["--test-diag-pipe"]),
+    ("image file io", ["--test-image-file-io"]),
+    ("window capture", ["--test-window-capture"]),
+    ("snip overlay", ["--test-snip-overlay"]),
+    ("scroll capture", ["--test-scroll-capture"]),
 ]
 
 FORBIDDEN_NETWORK_DLLS = {"ws2_32.dll", "wininet.dll", "winhttp.dll", "mswsock.dll"}

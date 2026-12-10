@@ -1,0 +1,68 @@
+// Image decoding for the editor and the File Guard: one decoder for the whole app.
+//
+// The File Guard decodes images from bytes it already holds (PDF pages, mail
+// attachments); the editor decodes a file the user picked. Both go through the
+// same GDI+/WIC path, so an image the guard can read is an image the editor can
+// open. Output is the app's canonical format: tightly packed top-down BGRA,
+// stride = width * 4, alpha = 255 (transparent pixels are composited over white).
+#ifndef PRIVATESHOT_IMAGE_FILE_IO_H
+#define PRIVATESHOT_IMAGE_FILE_IO_H
+
+#include <cstddef>
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace privateshot {
+namespace imgio {
+
+// Largest image any decoder accepts. Above this the editor would spend its
+// whole budget on one file, so the request is refused instead.
+constexpr int kMaxImageDim = 12000;
+constexpr uint64_t kMaxImagePixels = 64000000ULL;
+// Largest file read into RAM before decoding.
+constexpr uint64_t kMaxImageFileBytes = 96ULL * 1024ULL * 1024ULL;
+
+// True for an extension the decoders handle (`.png`, `.jpg`, ...). Accepts a
+// full path or a bare extension; the comparison is case-insensitive.
+bool IsSupportedImageExtension(const std::wstring& path_or_ext);
+
+// The two guards behind the constants above, exposed so they can be tested
+// without producing a 96 MB file.
+bool IsImageSizeAccepted(int w, int h);
+bool IsImageFileSizeAccepted(uint64_t bytes);
+
+// NUL-terminated filter for GetOpenFileNameW ("PNG\0*.png\0...\0\0").
+const wchar_t* OpenImageFileFilter();
+
+// Decodes image bytes that are already in memory. `ext_hint` selects the
+// front-end (`.webp` skips GDI+ and goes straight to WIC). On failure the
+// output buffer is empty and zeroed.
+bool DecodeImageBytesToBGRA(
+    const uint8_t* data,
+    size_t len,
+    const std::wstring& ext_hint,
+    std::vector<uint8_t>& out_bgra,
+    int& out_w,
+    int& out_h
+);
+
+// Reads and decodes an image file. `out_err` (optional) receives a
+// user-facing reason that never contains the path.
+bool DecodeImageFileToBGRA(
+    const std::wstring& path,
+    std::vector<uint8_t>& out_bgra,
+    int& out_w,
+    int& out_h,
+    std::wstring* out_err = nullptr
+);
+
+// Native self-test (lives in image_file_io_selftest.cpp): every format, pixel
+// exactness, alpha, EXIF orientation and every rejection path. Returns 0 when
+// all checks pass.
+int RunImageFileIoSelfTest();
+
+} // namespace imgio
+} // namespace privateshot
+
+#endif // PRIVATESHOT_IMAGE_FILE_IO_H

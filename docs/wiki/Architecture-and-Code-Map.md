@@ -17,6 +17,12 @@ This page maps the repository so new contributors can locate modules quickly wit
 | `privateshot_inference.h/.cpp` | `Windows.Media.Ocr`, embedded DistilBERT NER INT8, 40-feature layout MLP, 24D Bounded EMA-RMSProp System-1 adapter, Zero-PII Knowledge Pack parser/validator, optional external `d1-2B-ONNX` runner | `--inspect-resources`, `--test-knowledge-pack`, `bench_eval.exe` |
 | `file_guard_engine.cpp`, `file_guard_ui.cpp` | Local folder watcher & RAM scanner for images, PDFs (flattened output, max 50 pages), `.msg`, and `.eml` | `--test-file-guard` |
 | `diag_pipe.h/.cpp` | Opt-in (`diag_pipe=0` default) local Named Pipe with `PIPE_REJECT_REMOTE_CLIENTS`, user-only SDDL DACL, DPAPI 256-bit token | `--test-diag-pipe` |
+| `image_file_io.h/.cpp`, `image_orientation.h/.cpp` | One image decoder for the editor and the file guard (PNG/JPEG/BMP/GIF/TIFF/WebP, 12 000 px / 64 MP / 96 MB limits, alpha composited over white, EXIF orientation 1–8 applied, `SecureZeroAndVerify` on the encoded bytes) | `--test-image-file-io` |
+| `window_capture.h/.cpp` | Window hit-test for the capture overlay: z-order, visible/not minimized, cloaked check via `DwmGetWindowAttribute`, window regions, click-through and own-process exclusion, DWM extended frame bounds clipped to the virtual desktop | `--test-window-capture` |
+| `snip_overlay*.h/.cpp`, `ui_shapes.h/.cpp` | Region overlay windows (one per monitor), dimmed frozen screen, drag/click/double-click/Enter gestures, hover highlight, instruction bar; pure hit-test and paint helpers kept separate from the window proc | `--test-snip-overlay` |
+| `scroll_stitch*.h/.cpp` | Row-signature stitcher: 25 % overlap, fixed header/footer detection, evidence-only slices (scrollbar/caret), nothing instead of rubbish, 12 000 rows / 64 MP caps | `--test-scroll-capture` |
+| `scroll_capture*.h/.cpp` | Scroll session: pill with Done/Cancel, click-through frame, 75 ms frame polling, Esc handling, `ScrollCaptureResult` hand-off | `--test-scroll-capture` |
+| `capture_proof.*`, `capture_scene.*` | Reproducible screenshot proofs on a second-process synthetic scene (hero, file opened, window hover, scroll session, stitched result); reads its own picture back | `--render-capture-proof` |
 | `main_win32.cpp` | Win32 message loop, capture overlays, dialogs (`About`, `ShortcutsAiDialog` / Knowledge Hub), CLI dispatch | Full integration |
 | `installer_main.cpp` | User-space SHA-256-signed installer/uninstaller (no admin required) | `tests/test_privateshot_suite.py` |
 
