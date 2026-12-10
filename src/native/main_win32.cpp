@@ -4503,8 +4503,11 @@ static void StudioZoomAt(HWND hwnd, float delta, float fx, float fy) {
     const float cur = (st.view.scale > 0.05f) ? st.view.scale : g_app->canvas_scale;
     const float next = std::clamp(cur + delta, v3::kEditorMinZoom, v3::kEditorMaxZoom);
     if (next == cur) return;
-    // probe: the crop is not held - the pan stays while the scale changes
+    const float px = (fx - g_app->canvas_ox) / g_app->canvas_scale;
+    const float py = (fy - g_app->canvas_oy) / g_app->canvas_scale;
     st.view.scale = next;
+    st.view.pan_x = (fx - px * next) - g_app->studio_layout.canvas_rect.X;
+    st.view.pan_y = (fy - py * next) - g_app->studio_layout.canvas_rect.Y;
     InvalidateRect(hwnd, nullptr, FALSE);
 }
 

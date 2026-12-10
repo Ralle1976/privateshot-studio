@@ -241,19 +241,42 @@ gefahren — ein Check, der nie rot war, beweist wenig:
 | B3 | die Zwei-Teile-Regel zu einem Einzelteil gelockert | 17 — „one name-shaped part became a name" |
 | B4 | `CleanWordAscii` zur Identität reduziert | 21 — „the quoted reading closed no destroyed name" |
 | B5 | `OhneEndung` zur Identität reduziert (Endung bleibt) | 15 — „the confirmed reading lost the name behind it" |
+| A1 | Einpass-Austritt und Zoom-Anker beide entfernt (Probe-Commit `1bb3d4f`, Lauf 48567498809) | 15 — die Fit-/Verschiebe-Kette (D1/D2), alle vier D3-Halte-Checks, der D5-Boden, die Klemmung, invariant 8, beide D8-Banner-Checks, beide D4-Enden |
+| A2 | nur den Zoom-Anker entfernt (Probe-Commit `1e1f4b9`, Lauf 48570302580) | 4 — genau die vier D3-Halte-Checks (Zeile, Spalte, zweiter Schritt, Beweisbild); alles andere bleibt grün |
 
 Die Probe-Übung deckte zuerst eine **Testlücke** auf: kein bestehender Check differenzierte
 `CleanWordAscii` (alle Fälle gingen ohne die Bereinigung genauso aus). Der Selbsttest trägt
 deshalb jetzt die Checks 21/22 (in Erkennungs-Müll gehüllte Lesung `"Anja"` schließt den
-Namen nur über die bereinigte Lesung) — rot ohne die Bereinigung (Probe B4), grün mit ihr.
-Die Baseline mit allen Fixes ist grün; die Editor-Ansicht (Block D, Win32) wird nach dem
-gleichen Muster als Probe-Commit gegen den Windows-CI-Lauf gemessen (dort steht der Build).
+Namen nur über die bereinigte Lesung) — rot ohne die Bereinigung (Probe B1–B5), grün mit ihr.
+Block D (Win32-only) wurde als **Probe-Commit gegen den Windows-CI-Lauf** gemessen: Probe A1
+nahm Einpass-Austritt und Zoom-Anker zusammen zurück — 15 rote Checks; Probe A2 nur den
+Zoom-Anker — 4 rote Checks, genau die D3-Halte-Checks (der Mittelband-Pixelcheck blieb grün,
+wie vorhergesagt). Nach der Rücknahme ist der Baum wieder der Baseline-Stand, dessen Lauf
+48564522082 grün ist.
 
-### Messung (Block E — wird nach dem Windows-CI-Lauf hier belegt)
+### Messung (Block E — belegt: Windows-CI-Lauf 48564522082 auf `5457f78`)
 
-Das S18-Fallback-Gate läuft als eigener Schritt der Windows-CI gegen den ausgelieferten Build.
-Der belegte Lauf (Szenenergebnis, Fehlalarmzähler, Kontrolle) wird nach dem Lauf hier
-nachgetragen — keine Behauptung ohne Messung (Wellen-15-Regel).
+Beide Windows-CI-Schritte liefen auf dem Baseline-Commit `5457f78`:
+
+- **S18-Fallback-Gate** (eigener CI-Schritt, Schalter `PRIVATESHOT_DISABLE_WINDOWS_OCR=1`):
+  `[GRUEN] S18 ... entfernt=3 unlesbar=7 leck=0 fehlalarme=0 (fallback axis)` — jede der drei
+  Entfernungen `rest=0`; 0 Fehlalarme. Kontrolle: `[GRUEN] C6 ... 0 Regionen, 54 tokens` —
+  keine andere Szene gewinnt eine Region. Drei `[HINWEIS]`-Reste (`S16` „***", `S20`
+  „27.07.1991", `S21` „Sommer24", „geheim123") sind die dokumentierte **Fallback-Recall-Lücke**
+  (Wellen-16-Stand), nicht von der zweiten Lesung berührt — sie meldet sich nur dort, wo
+  sep_bars einen Kandidaten stellen.
+- **Editor-Ansicht (Block D):** `[PASS] editor view complete` — alle Abnahme-Checks D1–D12
+  grün. Die fünf Beweisbilder (Artefakt `capture-proofs`) wurden **angesehen**: Einpass 10 %
+  top-anchored und zentriert, Zoom am Fokus hält den Ausschnitt (50 %), beide Streifen-Enden
+  am geklemmten Versatz, das 100-%-Vergleichsbild liest ab Canvas-Ursprung.
+- **`entfernt=2` ist am Runner unerreichbar — ehrlich vermessen:** E2s Zahl stammt vom
+  Wellen-15-Messknoten, dessen Leser die S18-Dateinamen-Zeilen liest. Der CI-Runner liest
+  diese Zeilen **generell nicht** (mit und ohne Schalter; das reguläre Leak-Gate desselben
+  Laufs listet sie unter „OHNE GATE-ANSPRUCH"), am Runner meldet sich die zweite Lesung
+  deshalb nur dort, wo sep_bars einen Kandidaten mit Box liefern (S18: 3 Entfernungen). Das
+  Gate fordert deshalb die **Sicherheits-Achse** (0 Leck, 0 Fehlalarm, `rest=0` je Entfernung)
+  und **berichtet** die entfernte Zahl; die Abnahme E2 ist damit auf dem Runner als
+  Sicherheits-Achse belegt, nicht als Behauptung einer Zahl, die dort nicht messbar ist.
 
 ### Grenzen, ehrlich
 

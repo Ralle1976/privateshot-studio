@@ -149,7 +149,7 @@ ist das Messgerät.
 | # | Prüfung | Beleg im Selbsttest |
 | --- | --- | --- |
 | E1 | Boxen zwischen den gemessenen Trennbalken werden isoliert ein zweites Mal gelesen (1× und 2× Größe) | Selbsttest des Fallback-Pfads mit gerenderten Trennbalken-Szenen |
-| E2 | Ein zerstörter Namensbestandteil wird trotzdem überdeckt | S18: `entfernt=2`, `rest=0`, 0 Fehlalarme |
+| E2 | Ein zerstörter Namensbestandteil wird trotzdem überdeckt | Fallback-Gate (S18): 0 Leck, 0 Fehlalarm, jede Entfernung `rest=0` (die entfernte Zahl wird berichtet — der CI-Runner liest die Dateinamen-Zeilen generell nicht; am Wellen-15-Messknoten: `entfernt=2`) |
 | E3 | Dokumentwörter werden nie zu Namen | `Vertrieb_Q4_2026.xlsx` bleibt lesbar; keine andere Szene gewinnt eine Region |
 | E4 | Die Seitenlesung bleibt, wo die isolierte Lesung sie bestätigt | Selbsttest: bestätigende Lesung ändert keine Region |
 | E5 | Fail-Safe bleibt: nicht beweisbare Grenzen überdecken das ganze Wort | die bestehende Wellen-15-Prüfung läuft unverändert grün |
