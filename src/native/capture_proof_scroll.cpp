@@ -81,6 +81,10 @@ VOID CALLBACK ProofTimer(HWND, UINT, UINT_PTR id, DWORD) {
     if (pill != nullptr) UpdateWindow(pill);
     if (!shot->picture_taken) {
         shot->picture_taken = true;
+        // Both timers are gone now, whichever of them came first. A thread that
+        // came late to both would take the picture and press Done at one moment.
+        KillTimer(nullptr, kShotTimer);
+        KillTimer(nullptr, kDoneTimer);
         shot->rows_at_shot = shot->capture->session().rows();
         const bool ok = CaptureScreen(*shot->engine, shot->backdrop, shot->picture, shot->w, shot->h);
         if (!ok) std::cerr << "[proof] scroll session shot failed: " << shot->w << "x" << shot->h << "\n";
