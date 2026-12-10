@@ -63,6 +63,11 @@ gescheiterten Teil statt „irgendetwas stimmte nicht“.
 - pytest: **853 passed, 7 skipped, 0 failed** (1 Test deselektiert:
   `test_silent_installer_and_model_budget` verlangt einen signierten Installer;
   dieser Knoten kann keinen privaten Schlüssel importieren, CI deckt ihn ab).
+- **Windows-CI auf dem Branch (Lauf 48447108768, Commit `eb2ca3b`): beide Jobs
+  grün** — Build mit Signatur, volle pytest-Suite (inklusive der vier neuen
+  Wrapper und des Installer-Signatur-Tests), ClearType-Gate über die
+  ausgelieferte Engine, Corpus-Leak-Gate, Shared-Blindspot-Gate,
+  Showcase-Smoke-Test und Windows-Firewall-Ausgangssperre.
 
 ## Grenzen, ehrlich
 
