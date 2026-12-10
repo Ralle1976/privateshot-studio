@@ -170,6 +170,95 @@ int RunRestChecks() {
               "a step that leaves enough to read is then taken exactly, the tall bars left out");
     }
 
+    {
+        // A block that stands still in the middle of the page (a banner, a
+        // player's controls) agrees with the strip wherever the page stands.
+        // A page gone on too far to read is lost all the same: read as
+        // standing still, nothing would tell to scroll back.
+        ScrollStitcher s(w, h);
+        auto pinned_frame = [&](int off) {
+            std::vector<uint8_t> f = page(off, h);
+            for (int y = 90; y < 114; ++y) {
+                for (int x = 0; x < w; ++x) {
+                    const uint8_t v = Dark(static_cast<uint32_t>(x), static_cast<uint32_t>(y) + 7000U) ? 20 : 70;
+                    Put(f, w, x, y, v, v, v);
+                }
+            }
+            return f;
+        };
+        s.TakeFrame(pinned_frame(0));
+        const std::vector<uint8_t> first = s.strip();
+        check(s.TakeFrame(pinned_frame(400)).step == FrameStep::Lost && s.rows() == h && s.strip() == first,
+              "a block that stands still in the middle of the page does not pass a page gone on too far to read "
+              "for one at rest");
+        std::vector<uint8_t> expect = first;
+        AddRows(expect, pinned_frame(150), h - 150, 150);
+        check(IsStep(s.TakeFrame(pinned_frame(150)), FrameStep::Advanced, 150) && s.rows() == 350 &&
+                  s.strip() == expect,
+              "scrolled back into reach from there, the step is taken exactly under a block that stands still");
+    }
+
+    {
+        // The price of that, on a page at rest whose lower half is a video:
+        // its text rows stand where the strip ends, but more rows moved than
+        // stayed, and nothing on the frame lies on the strip as far as can be
+        // told. The frame is lost, and the strip keeps every row.
+        ScrollStitcher s(w, h);
+        auto half_frame = [&](int off, uint32_t tick) {
+            std::vector<uint8_t> f = page(off, h);
+            for (int y = 100; y < h; ++y) {
+                for (int x = 0; x < w; ++x) {
+                    const uint32_t v =
+                        Mix(static_cast<uint32_t>(x) * 7919U + static_cast<uint32_t>(y) * 104729U + tick);
+                    Put(f, w, x, y, static_cast<uint8_t>(v >> 16), static_cast<uint8_t>(v >> 8),
+                        static_cast<uint8_t>(v));
+                }
+            }
+            return f;
+        };
+        s.TakeFrame(half_frame(0, 0));
+        const std::vector<uint8_t> first = s.strip();
+        check(s.TakeFrame(half_frame(0, 1)).step == FrameStep::Lost && s.rows() == h && s.strip() == first,
+              "a page at rest whose lower half is a video is lost, not still: what moved outweighs what stayed");
+
+        // The other way round: a block of equal rows (a banded banner) that
+        // changes over the lower part of a resting page is one row of evidence
+        // against the rows that stayed. The page is still.
+        auto banded_frame = [&](uint32_t tint) {
+            std::vector<uint8_t> f = page(0, h);
+            if (tint > 0) {
+                for (int y = 60; y < h; ++y) {
+                    for (int x = 0; x < w; ++x) {
+                        const uint8_t v = Dark(static_cast<uint32_t>(x), tint) ? 20 : 70;
+                        Put(f, w, x, y, v, v, v);
+                    }
+                }
+            }
+            return f;
+        };
+        ScrollStitcher t(w, h);
+        t.TakeFrame(banded_frame(0));
+        const std::vector<uint8_t> plain = t.strip();
+        check(t.TakeFrame(banded_frame(1)).step == FrameStep::Still &&
+                  t.TakeFrame(banded_frame(2)).step == FrameStep::Still &&
+                  t.TakeFrame(banded_frame(0)).step == FrameStep::Still && t.rows() == h && t.strip() == plain,
+              "a block of equal rows that changes over a resting page is one row against it: the page is still");
+    }
+
+    {
+        // The empty rows of a table with tall cells are all alike and agree
+        // with the strip wherever the page stands. Gone on too far to read,
+        // the page is lost all the same: a run of equal rows is one row of
+        // evidence.
+        ScrollStitcher s(w, h);
+        const std::vector<uint8_t> table = RuledPage(1200);
+        s.TakeFrame(Rows(table, w, 0, h));
+        check(s.TakeFrame(Rows(table, w, 300, h)).step == FrameStep::Lost && s.rows() == h &&
+                  s.strip() == Rows(table, w, 0, h),
+              "a page of tall ruled cells gone on too far to read is lost: its empty rows do not pass for a page "
+              "at rest");
+    }
+
     return fails;
 }
 
