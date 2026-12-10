@@ -9,12 +9,13 @@ Alle Selbsttests laufen gegen die ausgelieferte Binärdatei:
 ```powershell
 .\build\PrivateShot.exe --test-image-file-io
 .\build\PrivateShot.exe --test-window-capture
+.\build\PrivateShot.exe --test-snip-overlay
 .\build\PrivateShot.exe --test-scroll-capture
 .\build\PrivateShot.exe --render-capture-proof .\build\proofs
 ```
 
 Die pytest-Wrapper (`tests/test_image_file_io.py`, `tests/test_window_capture.py`,
-`tests/test_scroll_capture.py`) rufen dieselben Schalter auf und werten die Zeilen aus.
+`tests/test_snip_overlay.py`, `tests/test_scroll_capture.py`) rufen dieselben Schalter auf und werten die Zeilen aus.
 
 ---
 
@@ -30,6 +31,8 @@ Die pytest-Wrapper (`tests/test_image_file_io.py`, `tests/test_window_capture.py
 | A6 | Müll-Bytes, Null-Zeiger, fehlende Datei: abgelehnt, Ausgabe leer, Grund genannt | Rückgabewert und Fehlertext |
 | A7 | Nicht unterstützte Endung wird vor dem Lesen abgelehnt | Fehlertext „Dateityp wird nicht unterstützt“ |
 | A8 | Der Systemdialog nennt die unterstützten Typen | Filterzeichenkette enthält jeden Typ und „Alle Dateien“ |
+| A9 | WebP wird pixelgenau dekodiert, wo dieses Windows einen WebP-Decoder hat; ohne Decoder heißt die Zeile `[SKIP]` und nennt die Antworten dieses Windows (Klasse nicht registriert, WIC-Code) | verlustfreies 16×16-WebP, byteweise; Gang durch WIC Schritt für Schritt |
+| A10 | Eine WebP-Datei, die nicht dekodiert, nennt den fehlenden Decoder als zweiten Grund | Müll-Bytes in einer `.webp`, Fehlertext |
 
 Quelltext-Verdrahtung (pytest): `build_native.py` enthält den Modulnamen und den Schalter;
 `main_win32.cpp` enthält `ID_BTN_OPEN_FILE`, das Menü-Kommando und `OFN_DONTADDTORECENT`.
@@ -52,6 +55,8 @@ ohne Geister-Kachel), `privateshot_capture_file_opened.png` (Editor nach dem Öf
 | B7 | Grenzen: die sichtbaren Rahmen, auf den virtuellen Desktop beschnitten | Fenster mit Rand außerhalb des Bildschirms; `.rc` liegt innerhalb der virtuellen Desktop-Grenzen |
 | B8 | Klick-durchlässige Fenster sind kein Ziel | `WS_EX_LAYERED \| WS_EX_TRANSPARENT` → unteres Fenster |
 | B9 | Desktop (Hintergrund) ist kein Fensterziel | Punkt auf dem Desktop → kein Treffer |
+| B10 | Fenster mit leerer Fensterregion ist kein Ziel | `SetWindowRgn` mit leerer Region → `NULLREGION` → Fenster darunter |
+| B11 | Klick ohne Ziehen nimmt das Fenster unter dem Zeiger; Doppelklick den Monitor — auch dort, wo der virtuelle Desktop nicht bei 0 beginnt; `Enter`/`Leertaste` alles; `Esc` bricht ab | `--test-snip-overlay`: echte Fensterprozedur, Desktop-Ursprung um (300, 120) verschoben |
 
 Die Testfenster sind eigenes Eigentum des Tests, nahezu unsichtbar (Alfa 1/255) und werden
 in jedem Fall wieder zerstört. Es wird kein fremdes Fenster verändert.
@@ -77,6 +82,7 @@ unverdunkeltem Fenster, Rahmen und Hinweiszeile „Ziehen = Bereich • Klick = 
 | C10 | Leicht animierter Inhalt (2 % der Pixel verändert) wird noch erkannt | Schritt bleibt korrekt |
 | C11 | Freigeben überschreibt alle Puffer mit 0x00 | `Clear()`, Puffer nur Nullen |
 | C12 | Setz-Regel „nichts statt Müll“: nicht zuordenbare Bilder ändern den Streifen nicht | Schrittweite 100 mitten im Lauf |
+| C13 | Grenze, genannt in der Hilfe: Inhalt, der sich in kurzen Abständen wiederholt, wird lückenlos gesetzt, kann aber seltener im Streifen stehen als auf der Seite | Seite mit Periode 50, Versatz 125 → Versatz 25, Streifen = Zeilen 0–224; eine Tabelle mit hohen Zellen wird beim wahren Schritt gesetzt |
 
 Screenshot-Beweis: `privateshot_capture_scroll_session.png` (Rahmen + Status-Leiste),
 `privateshot_capture_scroll_result.png` (gesetztes Bild im Editor).
