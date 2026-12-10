@@ -174,20 +174,38 @@ Scroll-Aufnahme setzt bis 12 000 Zeilen. Die Herleitung der Zahlen steht in `DES
 | Geste | Ergebnis |
 | --- | --- |
 | **Mausrad über der Arbeitsfläche** | das Bild verschiebt sich senkrecht (über der Seitenleiste und der Verzögerungspille bleibt das bisherige Verhalten) |
-| **Ziehen mit gehaltener linker Taste über dem Bild** | frei verschieben, beide Achsen |
+| **Ziehen mit gehaltener mittlerer Taste über dem Bild** | frei verschieben, beide Achsen |
 | **Zoom-Knöpfe** | zoomen; der gesehene Ausschnitt bleibt stehen |
+| **Maßstab-Knopf** (die Prozent-Anzeige zwischen „−" und „+", bestehend) | zurück zur Übersicht: Versatz (0, 0) und Einpass-Modus wiederherstellen |
+
+**Die linke Taste bleibt Bearbeitung.** Sie behält jede bestehende Geste unverändert: eine
+Schwärzungs-Region neu aufziehen, ziehen und an den Kanten vergrößern (Standard-Werkzeug),
+eine Ebene bewegen und vergrößern (Werkzeug „Auswählen"), Stift, Textmarker, Freistich,
+Zuschnitt, Farb-Pipette. Verschieben läuft nie über die linke Taste — die Schwärzung ist das
+Produkt; Verschieben ist ein eigener Eingang (Rad, mittlere Taste) am selben Befehl.
 
 ### Regeln
-- Beim Öffnen und nach einer Neueinpassung steht das Bild mittig (Versatz 0).
+- Beim Öffnen steht ein Bild, das einpasst, mittig (Versatz 0). Ist es höher als die
+  Arbeitsfläche beim Maßstab 10 % (Einpass läge darunter — Streifen über 6 500 Zeilen), steht
+  es mit Maßstab 10 % und Versatz (0, 0) so, dass die erste Bildzeile oben sichtbar ist:
+  der Prüfdurchgang beginnt oben, der Rest wird durch Verschieben erreicht.
 - Der Maßstab hat die Untergrenze 10 %. Weiter verkleinern geht nicht — verschoben wird stattdessen.
 - Zoom hält den gesehenen Ausschnitt fest: der Punkt unter dem Fokus (Zeiger über der
   Arbeitsfläche, sonst Bildmitte) bleibt an derselben Bildschirmstelle.
+- Verschieben kann das Bild nicht verlieren: der Versatz wird geklemmt, mindestens eine
+  Bildzeile bleibt in der Arbeitsfläche sichtbar.
 - Verschieben kopiert das Bild nicht: die Zeichenlage wird übersetzt, es entsteht keine zweite Bitmap.
+- Verschieben und Zoomen erzeugen keinen Verlaufs-Eintrag; der Verlauf zählt nur Bildinhalte
+  (Regionen, Ebenen, Zuschnitt).
+- Nach einer Fenstergrößen-Änderung gilt dieselbe Regel wie beim Öffnen: im Einpass-Modus wird
+  neu eingepasst, bei ausdrücklichem Maßstab bleibt der Maßstab; der Versatz wird geklemmt.
+- Nach einem Bannerwechsel gilt der Einpass-Zustand nur im Einpass-Modus (dort ist Versatz 0 —
+  Wellen-16-Regel); eine einmal ausdrücklich verschobene Ansicht bleibt bestehen, geklemmt.
 - Das Bild verdeckt nie das Banner oder die Knöpfe des Datei-Wächters (Wellen-16-Regel bleibt).
 
 ### Bekannte Grenzen (bis entschieden)
-- Tastatur-Verschiebung (Pfeiltasten, Bild auf/ab) und `Strg`+Rad-Zoom sind Erweiterungshaken
-  (B-1), kein Umfang dieser Stufe.
+- Tastatur-Verschiebung (Pfeiltasten, Bild auf/ab), `Strg`+Rad-Zoom und `Umschalt`+Rad
+  (waagerecht) sind Erweiterungshaken (B-1), kein Umfang dieser Stufe.
 - Der 26-px-Neuanpass, wenn ein Banner erscheint oder verschwindet, bleibt — die
   Eigentümer-Entscheidung über die immer freie Zeile steht aus; der Blueprint-Default ist
   „bei Bedarf" (`DESIGN.md` §1).

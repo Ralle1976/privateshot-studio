@@ -117,18 +117,25 @@ Herleitung in `DESIGN.md` §1).
 | # | Prüfung | Beleg im Selbsttest |
 | --- | --- | --- |
 | D1 | Mausrad über der Arbeitsfläche verschiebt das Bild senkrecht; über der Seitenleiste und der Verzögerungspille bleibt das bisherige Verhalten | Rad-Ereignis über der Arbeitsfläche ändert den Versatz; dieselbe Zahl über Seitenleiste/Pille tut es nicht |
-| D2 | Ziehen mit gehaltener Taste verschiebt frei — beide Achsen | zwei Zieh-Ereignisse; der Versatz folgt waagerecht und senkrecht |
+| D2 | Ziehen mit gehaltener mittlerer Taste verschiebt frei — beide Achsen; die linke Taste zeichnet über dem Bild weiterhin eine Schwärzungs-Region (Bestands-Geste bleibt) | zwei Mittel-Tasten-Zieh-Ereignisse; der Versatz folgt waagerecht und senkrecht; ein Link-Tasten-Zug über dem Bild erzeugt eine Region |
 | D3 | Zoom hält den gesehenen Ausschnitt | Zoom-Knopf-Druck: der Fokuspunkt steht danach an derselben Bildschirmstelle (±1 px) |
 | D4 | Ein Streifen jenseits der Fensterhöhe ist an beiden Enden erreichbar | Beweisbilder: Streifen nach oben geschoben (erste Streifenzeile sichtbar, der Renderer liest sie zurück), nach unten geschoben (letzte Zeile sichtbar) |
 | D5 | Maßstab-Untergrenze 10 %: darunter wird verschoben, nicht weiter verkleinert | Zoom-Knopf unter 10 %: der Maßstab bleibt, der Versatz ändert sich nicht |
 | D6 | Was nach dem Verschieben gezeichnet wird, sind die Bildzeilen der neuen Lage | Pixelvergleich der gezeichneten Fläche gegen die Quelle an der neuen Lage |
 | D7 | Kein Bildinhalt verdeckt das Banner oder die Knöpfe des Wächters | die Banner- und Knopf-Rücklesungen der Wellen 16 (A/Bilder) laufen unverändert grün |
-| D8 | Beim Öffnen und nach einer Neueinpassung Versatz (0, 0), mittig | nach dem Öffnen und nach Bannerwechsel: Versatz 0 |
+| D8 | Beim Öffnen Versatz (0, 0); nach Bannerwechsel gilt der Einpass-Zustand nur im Einpass-Modus, die ausdrückliche Ansicht bleibt geklemmt bestehen | nach dem Öffnen Versatz 0; Bannerwechsel im Einpass-Modus: Versatz 0; Bannerwechsel nach Verschieben: Versatz bleibt (geklemmt) |
+| D9 | Ein Streifen über der Einpass-Grenze öffnet am Boden: Maßstab 10 %, erste Zeile oben sichtbar | Beweisbild Streifen > 6 500 Zeilen beim Öffnen; der Renderer liest Maßstab und erste Zeile zurück |
+| D10 | Verschieben klemmt: weit über die Enden hinaus geschoben bleibt mindestens eine Zeile sichtbar | Zieh-Ereignisse weit über beide Streifen-Enden hinaus; Rücklesung: Randzeile bleibt sichtbar |
+| D11 | Ansicht ist kein Verlauf: Rad-, Mittel-Tasten- und Zoom-Ereignisse ändern die Verlaufsgröße nicht | Verlaufsgröße vor/nach den Ereignissen gleich; ein Region-Zug dazwischen erhöht sie (Positive Kontrolle) |
+| D12 | Der Maßstab-Knopf stellt Versatz (0, 0) und den Einpass-Modus wieder her | nach Verschieben und Zoom drückt der Test den Knopf; Rücklesung: Versatz 0, Einpass-Maßstab |
 
 Screenshot-Beweise: `privateshot_capture_editor_pan_top.png` und
 `privateshot_capture_editor_pan_bottom.png` (Streifen an beide Enden geschoben; der Renderer
 liest die erste bzw. letzte Streifenzeile zurück), `privateshot_capture_editor_zoom_anchor.png`
-(zoomed; der Renderer liest den Fokuspunkt zurück).
+(zoomed; der Renderer liest den Fokuspunkt zurück), `privateshot_capture_editor_strip_open.png`
+(über hoher Streifen beim Öffnen, erste Zeile oben; der Renderer liest Maßstab und Zeile zurück).
+D10 läuft im selben Lauf wie `pan_bottom` (Zieh-Ereignisse weit über das Streifenende hinaus);
+D11 und D12 sind Rücklesungen ohne eigenes Bild.
 
 ---
 

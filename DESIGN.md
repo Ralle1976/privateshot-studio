@@ -34,6 +34,9 @@ Ein einziger View-Zustand je geöffnetem Bild — `versatz_x`, `versatz_y`, `mas
 `anpass_modus` („einpassen" / „ausdrücklich"):
 
 1. **Einpass-Modus heißt Versatz (0, 0).** Erst ein Nutzer-Eingriff verlässt den Einpass-Modus.
+   Passt das Bild beim Boden von 10 % nicht in die Arbeitsfläche (Streifen zwischen 6 500 und
+   12 000 Zeilen), ist der Einpass-Startzustand der Boden selbst: Maßstab 10 %, erste Bildzeile
+   oben sichtbar — der Prüfdurchgang beginnt oben, nicht mittig in einem beschnittenen Bild.
 2. **Der Maßstab hat die Untergrenze 10 %.** Darunter wird verschoben, nicht weiter verkleinert —
    bei 2 % ist eine einzelne Schwärzung nicht mehr zu erkennen, Verkleinern ist kein Ersatz.
 3. **Zoom hält den gesehenen Ausschnitt.** Der Punkt unter dem Fokus (Zeiger über der
@@ -42,11 +45,27 @@ Ein einziger View-Zustand je geöffnetem Bild — `versatz_x`, `versatz_y`, `mas
    zweite Bitmap des Bildes (Privacy: der RAM wächst nicht je Verschiebung).
 5. **Kein Bildinhalt verdeckt das Banner oder die Knöpfe des Wächters.** Die Wellen-16-Regel
    (Reservezeile, sobald ein Banner gezeigt wird) bleibt unverändert.
+6. **Verschieben verliert das Bild nicht.** Der Versatz wird geklemmt: mindestens eine Bildzeile
+   bleibt in der Arbeitsfläche sichtbar (Prüfen setzt Sichtbarkeit voraus).
+7. **Ansicht ist kein Verlauf.** Verschieben und Zoomen erzeugen keinen Verlaufs-Eintrag; der
+   Verlauf zählt nur Bildinhalte (Regionen, Ebenen, Zuschnitt).
+8. **Ausdrückliche Ansicht übersteht den Bannerwechsel.** Der 26-px-Neuanpass der Wellen-16-Regel
+   gilt im Einpass-Modus (dort ist Versatz 0 per Invariante 1); im ausdrücklichen Modus bleiben
+   Maßstab und Versatz bestehen, der Versatz wird geklemmt.
 
 ### Bedienung (das Verhalten steht auf der Wand, Block D)
 - Mausrad über der Arbeitsfläche: senkrecht verschieben.
-- Ziehen mit gehaltener linker Taste über dem Bild: frei verschieben (beide Achsen).
+- Ziehen mit gehaltener **mittlerer** Taste über dem Bild: frei verschieben (beide Achsen).
 - Die bestehenden Zoom-Knöpfe: zoomen, ohne den gesehenen Ausschnitt zu verlieren.
+- Der bestehende Maßstab-Knopf (Prozent-Anzeige zwischen „−" und „+") stellt Versatz (0, 0) und
+  den Einpass-Modus wieder her.
+
+**Die linke Taste bleibt Bearbeitung (Stage-2-Veto).** Das Standard-Werkzeug (Schwärzen) zeichnet
+und vergrößert Regionen mit gehaltener linker Taste, das Auswahl-Werkzeug bewegt und vergrößert
+Ebenen, Stift/Textmarker/Freistich/Zuschnitt/Pipette ziehen ebenfalls. Ein Pan über die linke
+Taste hätte die Kernfunktion gebrochen; Verschieben ist ein eigener Eingang am selben Befehl —
+gestensgleich mit dem Benchmark (ShareX verschiebt per Mittelmaus), ohne dass die linke Taste
+ihre Bedeutung verliert.
 
 ### Offene Eigentümer-Entscheidung (markiert, mit Default)
 - **Banner-Zeile immer frei halten oder nur bei Bedarf** (Abnahme §7.11). Blueprint-Default:
@@ -115,6 +134,7 @@ Das Enterprise-Vokabular wird deshalb ehrlich abgebildet, nicht behauptet:
 | T3 Netzwerk-Ausgang | PE-IAT ohne Netzwerk-DLL; Firewall-Ausgangssperre in CI | Kein neues in dieser Welle. |
 | T4 Pfad leakt (Banner, Log) | Nur Dateinamen, nie Pfade | Kein neues in dieser Welle. |
 | T5 Undetektierte Personendaten (OCR-Blinde Stelle) | Zweite Lesung, Pass II, unabhängiger Leser | Der Fallback-Zweig der zweiten Lesung — Kernfunktion B. |
+| T6 Ausgelagerte RAM-Seiten: Windows darf Prozess-Seiten in die Auslagerungsdatei bzw. den Ruhezustand schreiben | Keine Maßnahme — bewusste, benannte Grenze. Das Programm hält die Regel „nichts aktiv schreiben, Puffer genullt vor dem Freigeben"; ohne Kernel-Rechte ist Auslagerung nicht verhinderbar | Dokumentiertes Restrisiko; kein Scope dieser Welle. „RAM only" heißt damit präzise: kein Schreiben durch das Programm — nicht „kein Byte je auf der Platte" |
 
 ---
 
@@ -124,7 +144,9 @@ Das Enterprise-Vokabular wird deshalb ehrlich abgebildet, nicht behauptet:
   gesehenen Ausschnitt zu verlieren (ShareX: Rad-Zoom und Verschieben per Mittelmaus; Greenshot:
   einfacherer Editor, ebenfalls mit Zoom). Öffentliche Vergleiche bestätigen es
   (getgreenshot.app-Guide „Greenshot vs ShareX"; TipsMake-Vergleich). Kernfunktion A ist
-  deshalb der direkteste Benchmark-Bezug und keine Kosmetik.
+  deshalb der direkteste Benchmark-Bezug und keine Kosmetik. Die Blaupause übernimmt genau
+  diese Geste (mittlere Taste) und lässt die linke Taste dem Schwärzen — Umgang-kompatibel mit
+  beiden Benchmarks, ohne das eigene Versprechen zu opfern.
 - **Vorsprung, nicht Lücke:** das Export-Gate über alle vier Wege, die zweite Lesung plus
   Pass II und der unabhängige Leser, die leere PE-IAT ohne Netzwerk-DLL und der
   „Redaktion zuerst"-Fluss sind Punkte, die ShareX/Greenshot so nicht bieten. Sie gehören in
@@ -139,9 +161,10 @@ Das Enterprise-Vokabular wird deshalb ehrlich abgebildet, nicht behauptet:
 
 ## 5. Vorbereitete Erweiterungshaken (B) — andockbar ohne Umbau
 
-1. **Eingangsnaht Verschieben:** Rad, Ziehen und die Zoom-Knöpfe rufen denselben
-   Verschiebe-/Zoom-Befehl mit dem Fokuspunkt auf. Tastatur (Pfeiltasten, Bild auf/ab) und
-   `Strg`+Rad-Zoom docken an denselben Befehl an — kein neuer Code-Pfad.
+1. **Eingangsnaht Verschieben:** Rad, Mitteltasten-Ziehen und die Zoom-Knöpfe rufen denselben
+   Verschiebe-/Zoom-Befehl mit dem Fokuspunkt auf. Tastatur (Pfeiltasten, Bild auf/ab),
+   `Strg`+Rad-Zoom und `Umschalt`+Rad (waagerecht) docken an denselben Befehl an — kein neuer
+   Code-Pfad.
 2. **Layout-Konstante Banner-Zeile:** die Reserve steht als benannte Konstante; die
    Eigentümer-Entscheidung (§1) wird ein Ein-Zeilen-Flip, nicht ein Umbau.
 3. **Isolierte Lesung als Schritt:** sie ist für künftige Regeln aufrufbar (Label/Wert,

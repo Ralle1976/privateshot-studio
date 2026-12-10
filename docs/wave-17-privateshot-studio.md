@@ -14,7 +14,8 @@ danach baut genau das; nichts muss neu diskutiert werden.
 Artefakte dieser Stufe: `DESIGN.md` (neu), `docs/SPEC_WALL.md` (Blöcke D, E),
 `docs/ACCEPTANCE_TESTS.md` (Blöcke D, E), `ROADMAP.md` (Wellen-17-Einträge), dieses Blatt.
 `studio_docs/` wird bewusst nicht angelegt (kein dritter Ablageort — siehe `DESIGN.md` Kopf).
-Branch: `fleet/job-mxhhw0w6-181d17`. Kein Merge, kein Tag, kein Publish.
+Branch: Stage 1 liegt auf `main` (`89f4707`), Stage 2 setzt darauf auf (`fleet/job-mxhibs5l-9981f0`).
+Kein Merge, kein Tag, kein Publish.
 
 ## Rollen-Grill vor der Spec (Reverse Grill / EGM)
 
@@ -120,7 +121,37 @@ Speichern des View-Zustands.
    Der Engine-Lauf für Block E steht noch aus und ist die Pflicht-Aufnahme der Umsetzungswelle.
 2. **Die Banner-Zeilen-Entscheidung** bleibt Eigentümer-Entscheidung; die Blaupause legt nur den
    Default fest, damit die Umsetzung nicht blockiert.
-3. **Kein Merge, kein Tag, kein Publish.** Die Spec-Stufe steht auf `fleet/job-mxhhw0w6-181d17`.
+3. **Kein Merge, kein Tag, kein Publish.** Stage 1 liegt auf `main` (`89f4707`), Stage 2 setzt
+   darauf auf (`fleet/job-mxhibs5l-9981f0`).
 4. **Die Landkarte erhebt keinen Anspruch auf neu gefundene Lücken** — sie konsolidiert die
    dokumentierten Grenzen der Wellen 15/16; neue Entdeckungen gehören in die Abnahme der
    Umsetzungswelle.
+
+## Stage 2 — Blindes Cross-Family-EGM & Lücken-Veto (2026-12-10, `fleet/job-mxhibs5l-9981f0`)
+
+Die Stage-1-Blaupause wurde von einer anderen Modellfamilie kontext-blind angegriffen:
+`subq-snap-latest` (kalibrierte noul/choice/score-Gates) über nur die vier Spec-Dateien —
+keine Gesprächshistorie. Die freie Savant-Anfrage (`subq-savant-1.4`, minimal effort) lief
+nach 240 s in den Leerlauf — das bekannte Muster dieser Flotte (snap schließt Gates, freie
+Anfragen brauchen zu viel Reasoning); die snap-Gates tragen das Urteil.
+
+| # | Befund | Schwere | Modell-B-Gate (noul) | Schärfung |
+|---|---|---|---|---|
+| 1 | „Ziehen mit gehaltener linker Taste über dem Bild = frei verschieben" bricht die Kerngesten: das Standard-Werkzeug Schwärzen zeichnet und vergrößert Regionen mit der linken Taste, „Auswählen" bewegt/vergrößert Ebenen, Stift/Textmarker/Freistich/Zuschnitt/Pipette ziehen ebenfalls (aus dem Bestand gelesen, nicht behauptet) | **Blocker** | 0.9997 | Verschieben läuft über die **mittlere Taste** (gestensgleich mit ShareX); die linke Taste behält jede Bearbeitungs-Geste. Wand D (Gesten, Regeln), `DESIGN.md` §1/§4, Abnahme D2 |
+| 2 | Startzustand überhoher Bilder undefiniert: Einpass läge unter dem 10-%-Boden (12 000 Zeilen ÷ 650 px ≈ 5 %), „mittig, Versatz 0" und Boden widersprechen sich für diese Bilder | MAJOR | 0.9974 | Der Boden ist der Einpass-Startzustand: Maßstab 10 %, erste Zeile oben sichtbar. Wand D (Regeln), `DESIGN.md` §1 Invariante 1, Abnahme D9 (neues Beweisbild) |
+| 3 | Kein definiertes Zurück zur Übersicht nach Verschieben/Zoomen | MAJOR | 0.9556 | Der bestehende Maßstab-Knopf (Prozent-Anzeige zwischen „−" und „+") stellt Versatz (0, 0) und Einpass-Modus wieder her. Wand D (Gesten/Regeln), Abnahme D12 |
+| 4 | „RAM only" ohne Auslagerungs-Vorbehalt ist eine Überbehauptung | MAJOR | 0.9767 | Neue Bedrohungszeile T6 (Auslagerungsdatei/Ruhezustand) als benanntes Restrisiko. `DESIGN.md` §3 |
+| 5 | Verschieben kann das Bild ganz aus der Arbeitsfläche schieben — Bildverlust widerspricht „jede Schwärzung prüfen" | MAJOR | — (eigener Befund, modellneutral) | Klemm-Invariante 6. Wand D (Regeln), Abnahme D10 |
+| 6 | View-Operationen könnten Verlaufs-Einträge erzeugen | MINOR | 0.11 (kein Blocker) | Ein-Satz-Regel (Invariante 7); Abnahme D11 mit positiver Kontrolle |
+| 7 | Fenstergrößen-Änderung in der Wand unbestimmt | MINOR | — (eigener Befund) | Regel: einpassen → neu einpassen, ausdrücklich → Maßstab bleibt, Versatz geklemmt. Wand D (Regeln), Invariante 8 |
+
+Erweiterungshaken-Prüfung: B-1 bis B-5 tragen; B-1 um `Umschalt`+Rad (waagerecht) ergänzt.
+Enterprise-Linse (Rollen, Export-Scopes, Mandanten-Isolation, IDOR, Webhook-/Migrationsverträge,
+Offline/Wiederverbinden, Sitzung/Wiederholung): die §3-Abbildung bleibt ehrlich und vollständig —
+ein Werkzeug ohne Netzfläche hat diese Flächen schlicht nicht; die einzige echte Öffnung war T6.
+Die Tier-Regeln (T1–T3) bleiben unverändert.
+
+**Urteil: PASS für Stage 3 nach Schärfung.** Modell B wählt PASS mit 0.997 (REJECT 0.003); die
+Block-D-Reife vor der Schärfung lag bei ~5/10 („umsetzbar, aber mit Gesten-Mehrdeutigkeit").
+Scope, Messschienen (Beweisbilder, Rücklesungen, Engine-Lauf) und Architektur der Blaupause
+stehen; jeder Befund ist ein Wand-/Abnahme-/DESIGN-Edit — kein Produktcode wurde geändert.
