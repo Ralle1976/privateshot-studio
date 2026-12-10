@@ -85,6 +85,16 @@ def test_webp_decodes_with_its_decoder(image_file_io_output: str) -> None:
     assert "WebP decodes pixel exact" in out
 
 
+def test_a_webp_miss_says_what_windows_answered() -> None:
+    """A CI runner is not the Windows on the desk: a red or skipped WebP line carries the platform's answers."""
+    body = _body(_source("image_file_io_selftest_webp.cpp"), "int RunWebpChecks(")
+    walked = body.index("WalkWebp(kQuadrantWebp, sizeof(kQuadrantWebp), platform);")
+    counted = body.index("if (!missing) ++fails;")
+    assert walked < body.index("[SKIP] WebP: this Windows has no WebP decoder") < counted
+    assert walked < body.index("DescribePlatform(platform)") < counted
+    assert "DescribePicture(out, w, h)" in body, "what the decoder handed over belongs on the line"
+
+
 def _source(name: str) -> str:
     return (NATIVE / name).read_text(encoding="utf-8", errors="replace")
 
