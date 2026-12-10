@@ -116,6 +116,76 @@ kann das Bild nicht verschieben, und das Einpassen endet bei 10 % — die Enden
 eines langen Streifens sind unerreichbar (Abnahme, Abschnitt 4b). Die Grenzen
 der Abnahme selbst stehen dort in Abschnitt 7.
 
+## Übergabe (Stage 5, 2026-12-10)
+
+Diese Etappe (`fleet/job-mxhfdhqq-602e51`) fährt die Übergabe-Gates, stellt
+den konsolidierten Stand fest und trägt die Discovery-Lücken für Wave 17
+nach. Die Welle selbst ist auf `main` (`bc09193`, 2026-12-10) gemergt;
+released ist keines davon — auf `main` liegen 72 Commits nach dem Tag
+`v3.1.0`.
+
+### Übergabe-Gates (Linux-Knoten, gemessen auf `bc09193`)
+
+| Gate | Ergebnis |
+|---|---|
+| pytest (voll, `.venv`) | **801 bestanden, 66 übersprungen, 0 fehlgeschlagen** |
+| ruff / mypy | `All checks passed!` / `Success: no issues found in 40 source files` |
+| Zero-Leak-Hygiene (`scripts/check_public_hygiene.py`, Arbeitsbaum + Historie) | **0 Funde** |
+| Ergänzender Scan: private IPs, `/home`-/`C:\Users`-Pfade, KI-Trailer über den Wellen-Diff (`b30cc9a..HEAD`) und den Arbeitsbaum | **0 Funde** (das Repo-Gate prüft Pfade und KI-Artefakte, aber keine privaten Adressen — deshalb ergänzt) |
+| Windows-CI als Referenz (Lauf #80, `ebbc8ef`) | beide Jobs grün — 859 pytest bestanden, 8 übersprungen, 237 nativ OK + 1 SKIP, alle sechs Beweisbilder |
+
+Vor dem Weiterbau geprüft: die zwei restlichen Fremd-Zweige auf dem Ursprung
+(`origin/fleet/job-mxdol90k-ee57c8`, `origin/fleet/job-mxdq8ysw-28f57e`) sind
+veraltete Wave-8-Überbleibsel. Ihr Inhalt ist über eigene Commits auf `main`
+(`ac51c3b`, `dd14d53`, `1866928`) gelandet und seitdem weiterentwickelt
+(`b9e3300` liest die Gates mit einer eigenen OCR-Modellfamilie und ersetzt
+genau den alten Ansatz); der Wave-8-Handover-Text ist byte-identisch auf
+`main`. Nichts zu konsolidieren. Das Löschen der beiden Fern-Zweige bleibt
+dem Eigentümer.
+
+### Wave 17 — Discovery-Lücken aus Kundensicht
+
+1. **Bild verschieben und Zoom, der den Ausschnitt hält** (Abnahme,
+   Abschnitt 4b): das
+   Kernversprechen — jede Schwärzung prüfen, bevor gespeichert wird — bricht
+   bei Streifen über 6 240 Zeilen (Fenster 1280 × 800, 624 px innere Höhe);
+   die Scroll-Aufnahme nimmt bis 12 000. Konkrete Abnahme: ein Streifen
+   jenseits der Fensterhöhe an beide Enden geschoben, ein Zoom, der den
+   gesehenen Ausschnitt hält; dazu die Entscheidung, ob die Banner-Zeile
+   immer oder nur bei Bedarf frei bleibt (Abnahme, Abschnitt 7, Punkt 11).
+2. **Native zweite Lesung der Token-Box** (Abnahme, Abschnitt 4a): die
+   Referenz liest
+   zwischen den gemessenen Trennbalken isoliert (`segment_reread.py`); der
+   native Spiegel (`name_in_filename.cpp`, `privateshot_inference.cpp`)
+   fehlt. Maß ist ein Engine-Lauf für den ONNX-Fallback auf einem
+   Windows-Knoten — nicht ein Schluss aus dem Text. Kundensicht:
+   Dateilisten in Freigabe-Dialogen (S18-Form) sind genau der Fall, den ein
+   datenschutzbewusster Nutzer nicht durchlassen darf.
+3. **Kleinere Kundenlücken aus dieser Abnahme**: den Eintritt in die
+   Bearbeitung aus dem Datei-Wächter auf einem Windows mit Desktop
+   durchlaufen und ansehen; WebP byteweise dort, wo ein Decoder liegt;
+   waagerechtes Scrollen (dokumentierte `SPEC_WALL`-Grenze); die
+   Knoten-Messung des 600 × 2 366 px Streifens auf einem freien Knoten
+   nachziehen.
+
+### Wave 17 — Discovery aus Wettbewerbssicht (Benchmark ShareX / Greenshot)
+
+- **Tischnummer der Konkurrenz:** beide Benchmark-Editoren verschieben das
+  Bild (Ziehen) und zoomen stufenlos, ohne den gesehenen Ausschnitt zu
+  verlieren — Lücke 1 oben ist deshalb der direkteste Benchmark-Bezug und
+  keine Kosmetik.
+- **Vorsprung, nicht Lücke:** der Export-Gate-Zwang über alle vier
+  Exportwege, die zweite Lesung plus Pass II und die leere PE-IAT ohne
+  Netzwerk-DLL sind Punkte, die ShareX/Greenshot so nicht bieten; sie
+  gehören in das Show-HN-/Reddit-Erzähl der Owner-Aktion, nicht in den
+  Code von Wave 17.
+- **Beobachtung für später, kein Scope:** Hotkey-zu-Datei-Workflows,
+  dieselbe Region neu aufnehmen, Multi-Monitor-Verhalten des Fenster-Klicks
+  — erst bewerten, wenn die zwei Kernlücken oben geschlossen sind.
+
+Nichts gemergt, nichts getaggt, nichts publiziert von dieser Etappe: sie
+steht auf `fleet/job-mxhfdhqq-602e51`.
+
 ## Grenzen, ehrlich
 
 1. **Signatur:** Der lokale Build lief unsigniert, weil der Krypto-Stack dieses

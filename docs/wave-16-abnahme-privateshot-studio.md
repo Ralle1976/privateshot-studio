@@ -519,3 +519,6 @@ Alles liegt auf `fleet/job-mxgvlr6n-6e1174` (aufgesetzt auf `0f589d7`):
 | dieser Commit | `docs`: diese Abnahme und die fortgeschriebenen Listen |
 
 Nichts gemergt, nichts getaggt, nichts publiziert.
+(Dies beschrieb den Stand der Abnahme. Übergabe-Etappe 2026-12-10: die
+Wellen-Zweige sind auf `main` `bc09193` gemergt; die Übergabe-Gates und die
+Wave-17-Discovery stehen im Handover-Blatt, Abschnitt „Übergabe“.)
