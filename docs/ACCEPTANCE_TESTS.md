@@ -17,9 +17,15 @@ Alle Selbsttests laufen gegen die ausgelieferte Binärdatei:
 Die pytest-Wrapper (`tests/test_image_file_io.py`, `tests/test_window_capture.py`,
 `tests/test_snip_overlay.py`, `tests/test_scroll_capture.py`) rufen dieselben Schalter auf und werten die Zeilen aus.
 
-Die Windows-CI rendert die fünf Beweisbilder bei jedem Lauf und hält sie drei Tage als
-Artefakt `capture-proofs` bereit; der Lauf ist rot, wenn eines fehlt. Angesehen werden sie
-von Menschen — das Rücklesen des Renderers prüft nur Stichproben.
+Die Windows-CI rendert die sechs Beweisbilder bei jedem Lauf und hält sie drei Tage als
+Artefakt `capture-proofs` bereit; der Lauf ist rot, wenn der Renderer scheitert oder eines
+fehlt. Angesehen werden sie von Menschen — das Rücklesen des Renderers prüft nur Stichproben.
+
+Den Exit-Code des Renderers bekommt nur ein Aufrufer, der wartet: `PrivateShot.exe` ist ein
+Fensterprogramm, ein bloßer Aufruf in einem Skript wartet nicht und reicht den Code nicht
+durch. Die CI startet es per `Start-Process … -Wait -PassThru -NoNewWindow` und liest
+`$p.ExitCode`; ein Skript auf einem Knoten muss das gleich tun, sonst meldet es Erfolg,
+bevor der Renderer fertig ist.
 
 ---
 
@@ -42,7 +48,11 @@ Quelltext-Verdrahtung (pytest): `build_native.py` enthält den Modulnamen und de
 `main_win32.cpp` enthält `ID_BTN_OPEN_FILE`, das Menü-Kommando und `OFN_DONTADDTORECENT`.
 
 Screenshot-Beweis: `privateshot_capture_hero.png` (Startseite mit der flachen Schaltfläche,
-ohne Geister-Kachel), `privateshot_capture_file_opened.png` (Editor nach dem Öffnen).
+ohne Geister-Kachel), `privateshot_capture_file_opened.png` (Editor nach dem Öffnen; das
+Banner steht vollständig, nichts liegt über ihm — der Renderer liest die Zeilen unter dem
+Banner-Text nach), `privateshot_capture_guard_edit.png` (Bearbeitung aus dem Datei-Wächter:
+beide Knöpfe in der ersten Zeile der Arbeitsfläche, das Banner vollständig in der zweiten,
+das Bild darunter — der Renderer liest beide Knöpfe und das Banner nach).
 
 ---
 
@@ -88,8 +98,10 @@ unverdunkeltem Fenster, Rahmen und Hinweiszeile „Ziehen = Bereich • Klick = 
 | C12 | Setz-Regel „nichts statt Müll“: nicht zuordenbare Bilder ändern den Streifen nicht | Schrittweite 100 mitten im Lauf |
 | C13 | Grenze, genannt in der Hilfe: Inhalt, der sich in kurzen Abständen wiederholt, wird lückenlos gesetzt, kann aber seltener im Streifen stehen als auf der Seite | Seite mit Periode 50, Versatz 125 → Versatz 25, Streifen = Zeilen 0–224; eine Tabelle mit hohen Zellen wird beim wahren Schritt gesetzt |
 
-Screenshot-Beweis: `privateshot_capture_scroll_session.png` (Rahmen + Status-Leiste),
-`privateshot_capture_scroll_result.png` (gesetztes Bild im Editor).
+Screenshot-Beweis: `privateshot_capture_scroll_session.png` (Rahmen + Status-Leiste; der
+Renderer liest die Statuszeile im Bild nach 1,5 s und vor `Fertig` noch einmal — sie muss mit
+dem Streifen gewachsen sein, sonst ist der Lauf rot), `privateshot_capture_scroll_result.png`
+(gesetztes Bild im Editor, unter dem vollständig lesbaren Banner).
 
 ---
 

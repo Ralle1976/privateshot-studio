@@ -4,6 +4,11 @@ Diese Welle liefert die drei Endnutzer-Kernfunktionen, die nach Wave 15 als
 fehlend galten. Sie ersetzt keine Doku-Welle: die Funktionen sind gebaut,
 verdrahtet, selbstgetestet und mit Screenshot-Beweisen belegt.
 
+Dieses Blatt ist das Protokoll der Umsetzung. Die Abnahme der Welle liegt in
+`docs/wave-16-abnahme-privateshot-studio.md`; sie hat auf diesem Stand fünf
+Mängel am Produkt behoben. Was sich dadurch geändert hat, steht unten unter
+„Stand nach der Abnahme“.
+
 ## Rollen-Review vor dem Coding (Reverse Grill / EGM)
 
 | Rolle | Prüfung | Ergebnis |
@@ -12,7 +17,7 @@ verdrahtet, selbstgetestet und mit Screenshot-Beweisen belegt.
 | Architekt (Clean-Room / `docs/SPEC_WALL.md`) | Gibt es eine verbindliche Verhaltensbeschreibung, und hält die Umsetzung sie ein? | `docs/SPEC_WALL.md` beschreibt A (Bilddatei), B (Fenster), C (Scrollen) als Verhalten; `docs/ACCEPTANCE_TESTS.md` hängt je Block Prüfungen und Belege daran. Die Wand war aktuell, die Umsetzung folgt ihr. |
 | UX/Handling | Bleibt der Bedienfluss einer: ein Editor, eine Kette? | Ja: alle drei Wege enden in `AdoptImageIntoEditor` → Schnellscan → Vorschlagsboxen → Schutz-Ebene → Export-Gate. Kein zweiter Editor, keine zweite Ablage. |
 | Security / Zero-Leak | Entsteht ein neuer Schreib-, Netzwerk- oder Pfad-Ausgang? | Nein. Der Decoder arbeitet im RAM, nullt Dateibytes und ersetzte Puffer, der Dialog trägt `OFN_DONTADDTORECENT`/`OFN_NOCHANGEDIR`, Banner nennen nur den Dateinamen, die PE-IAT bleibt ohne Netzwerk-DLL. |
-| QA | Ist jede Zusage messbar, und gibt es einen Screenshot-Beweis? | Vier Selbsttests (25/24/59/89 Prüfungen) und `--render-capture-proof` mit fünf PNGs; die Beweise lesen ihre eigenen Bilder zurück (Desk-Farbe, ListOnly je Streifenzeile). |
+| QA | Ist jede Zusage messbar, und gibt es einen Screenshot-Beweis? | Vier Selbsttests (25/24/59/89 Prüfungen) und `--render-capture-proof` mit fünf PNGs; die Beweise lesen ihre eigenen Bilder zurück (Desk-Farbe, ListOnly je Streifenzeile). Nach der Abnahme sind es sechs Bilder, und die Beweise lesen auch die Statuszeile, das Statusbanner und die Knöpfe des Datei-Wächters zurück. |
 
 **Dabei gefunden und vor dem Commit geschlossen:** `capture_proof.cpp` und
 `capture_scene.cpp` fehlten in der Objektliste von `build_native.py` (der Link
@@ -51,7 +56,7 @@ gescheiterten Teil statt „irgendetwas stimmte nicht“.
 - Session (`scroll_capture*`): 3-px-Rahmen (innen klick-durchlässig),
   Status-Leiste mit erfasster Höhe, Poll alle 75 ms, Nullung aller Puffer.
 
-## Messung auf dem Windows-Knoten
+## Messung auf dem Windows-Knoten (Stand der Umsetzung, `eb2ca3b`)
 
 - `python build_native.py`: **Exit 0**, PE-IAT **0 Netzwerk-DLLs**.
 - `--test-image-file-io`: **25 OK**; `--test-window-capture`: **23 OK**;
@@ -68,6 +73,48 @@ gescheiterten Teil statt „irgendetwas stimmte nicht“.
   Wrapper und des Installer-Signatur-Tests), ClearType-Gate über die
   ausgelieferte Engine, Corpus-Leak-Gate, Shared-Blindspot-Gate,
   Showcase-Smoke-Test und Windows-Firewall-Ausgangssperre.
+
+## Stand nach der Abnahme
+
+Die Abnahme hat die Messung nicht wiederholt, sondern fünf Mängel am Produkt
+behoben, die auf dem Knoten nicht auffielen:
+
+- **Stitcher** (`a43ac1e`): Eine ruhende Seite wurde an einer festen Stelle
+  oberhalb des Streifenendes gelesen und Zeilen einer feststehenden Leiste
+  galten dort als Übereinstimmung; ein Bild von weiter oben ging verloren, wenn
+  keine seiner verschobenen Zeilen zu finden war; eine Leiste, die sich in dem
+  Bildpaar änderte, das den Schritt nimmt, ging in die Naht. Der Selbsttest
+  baut jetzt auch ohne Windows (`g++`) und läuft in der Linux-CI.
+- **Fenster-Klick** (`2286f51`): Die Monitorwahl des Doppelklicks war auf
+  jedem Desktop verschoben, der nicht an seinem Primärmonitor beginnt. Ein
+  Fenster mit leerer Fensterregion ist kein Ziel mehr.
+- **Bilddatei öffnen** (`1feb3e8`): Eine Datei, die nicht dekodiert, wandte die
+  noch offenen Lern-Ergänzungen des alten Bildes an, obwohl nichts ersetzt
+  wurde. WebP wird im Selbsttest dekodiert, wo dieses Windows einen Decoder hat.
+- **Scrollbereich** (`67a97d2`): Die Statuszeile „Scrollen … erfasst: N px“
+  stand vom ersten Bild an still. Sie folgt jetzt dem Streifen.
+- **Editor** (`9be5356`): Ein der Höhe nach eingepasstes Bild lag über dem
+  Statusbanner, und in der Bearbeitung aus dem Datei-Wächter lag das Banner
+  über seinen zwei Knöpfen. Das Bild liegt jetzt unter beiden.
+
+Dazu kam der sechste Beweis (Bearbeitung aus dem Datei-Wächter), und der
+CI-Schritt der Beweisbilder wartet auf den Renderer und kann rot werden
+(`6ca71f7`) — er war grün, obwohl der Renderer noch lief.
+
+Gemessen auf dem CI-Läufer (Lauf #80, `ebbc8ef`, beide Jobs grün): Die volle
+pytest-Suite 859 bestanden, 8 übersprungen; die fünf nativen Selbsttests 237 OK
+und 1 SKIP (`image_file_io` 26 + 1, `window_capture` 26, `snip_overlay` 64,
+`scroll_stitch` 59, `scroll_capture` 62); das Hygiene-Gate 0 Funde in beiden
+Jobs. Die sechs Beweisbilder wurden gerendert, zurückgelesen und angesehen
+(226 063 Bytes, nur die synthetische Szene). Der Streifen war 600 × 2 270 px und
+passt im 1280-×-800-Fenster jetzt mit 624 px innerer Höhe („27 %“, vorher 650 px
+und „29 %“). Er beginnt mit der fünften Listenzeile: Die Szene scrollt, sobald
+sie sichtbar ist, und die Aufnahme nahm ihr erstes Bild zwei Schritte später.
+
+Offen geblieben ist ein Befund der Klasse `architectural_ripple`: Der Editor
+kann das Bild nicht verschieben, und das Einpassen endet bei 10 % — die Enden
+eines langen Streifens sind unerreichbar (Abnahme, Abschnitt 4b). Die Grenzen
+der Abnahme selbst stehen dort in Abschnitt 7.
 
 ## Grenzen, ehrlich
 
