@@ -16,6 +16,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.app_source import app_source
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 EXE = REPO_ROOT / "build" / "PrivateShot.exe"
 NATIVE = REPO_ROOT / "src" / "native"
@@ -98,7 +100,7 @@ def test_the_overlay_is_never_its_own_target() -> None:
 
 def test_the_editor_has_no_second_window_hit_test() -> None:
     """The pick belongs to the overlay module; the editor only receives the area."""
-    main = _source("main_win32.cpp")
+    main = app_source()
     assert "WindowFromPoint" not in main
     assert "ChildWindowFromPoint" not in main
     assert "winpick::FindWindowAt" not in main

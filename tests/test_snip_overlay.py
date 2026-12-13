@@ -16,6 +16,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.app_source import app_source
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 EXE = REPO_ROOT / "build" / "PrivateShot.exe"
 NATIVE = REPO_ROOT / "src" / "native"
@@ -109,7 +111,7 @@ def _body(source: str, signature: str) -> str:
 
 def test_the_overlay_lives_in_its_own_module() -> None:
     """The editor file only starts and finish a capture; picking is the overlay's job."""
-    main = _source("main_win32.cpp")
+    main = app_source()
     assert "SnipWndProc" not in main
     assert "SnipState" not in main
     run = _body(main, RUN_SIGNATURE)
@@ -120,7 +122,7 @@ def test_the_screen_pixels_are_zeroed_after_the_pick() -> None:
     """Both copies hold the whole screen; neither may outlive the capture."""
     overlay = _body(_source("snip_overlay.cpp"), "SelectionResult RunSelectionOverlay(")
     assert "InferenceEngine::SecureZeroAndVerify(ov.dim);" in overlay
-    run = _body(_source("main_win32.cpp"), RUN_SIGNATURE)
+    run = _body(app_source(), RUN_SIGNATURE)
     zeroed = run.index("InferenceEngine::SecureZeroAndVerify(frozen);")
     assert zeroed < run.index("FinishScreenCapture(owner_hwnd, adopted);")
     assert zeroed < run.rindex("return true;")
@@ -128,7 +130,7 @@ def test_the_screen_pixels_are_zeroed_after_the_pick() -> None:
 
 def test_the_capture_path_writes_no_file() -> None:
     """A screenshot tool that stores nothing has to stay that way while the screen is in RAM."""
-    run = _body(_source("main_win32.cpp"), RUN_SIGNATURE)
+    run = _body(app_source(), RUN_SIGNATURE)
     for name in ("snip_overlay.cpp", "snip_overlay_target.cpp", "snip_overlay_paint.cpp"):
         for writer in ("SaveBgraToPng", "CreateFileW", "std::ofstream", "DeleteFileW"):
             assert writer not in _source(name), f"{name} writes to disk: {writer}"
@@ -161,5 +163,5 @@ def test_every_pick_is_cut_to_the_virtual_desktop() -> None:
     assert monitor.index("OffsetRect(&mi.rcMonitor, -st.vx, -st.vy);") < monitor.index(
         "ClipToVirtual(mi.rcMonitor, st, clipped)"
     )
-    main = _source("main_win32.cpp")
+    main = app_source()
     assert "AdoptScreenGrab(frozen, vw, picked.rect, vx, vy);" in _body(main, RUN_SIGNATURE)

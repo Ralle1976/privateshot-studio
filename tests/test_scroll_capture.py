@@ -20,6 +20,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.app_source import app_source
 from tests.scroll_capture_guarantees import PILL, SESSION, STITCH, WINDOWS
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -118,7 +119,7 @@ def test_stitcher_selftest_built_here(tmp_path: Path) -> None:
 
 def test_the_editor_only_receives_the_strip() -> None:
     """Frames, windows and timers belong to the capture module; the editor takes what it hands over."""
-    main = _source("main_win32.cpp")
+    main = app_source()
     start = main.split("void StartScrollCapture(HWND owner_hwnd) {", 1)[1].split("\n}\n", 1)[0]
     finish = main.split("void FinishScrollCapture(HWND owner_hwnd, scrollcap::ScrollCaptureResult& result) {", 1)[1].split("\n}\n", 1)[0]
     assert "scrollcap::RunScrollCaptureSession(g_app->engine, region)" in start

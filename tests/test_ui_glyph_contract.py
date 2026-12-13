@@ -21,6 +21,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from tests.app_source import app_source
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 NATIVE = REPO_ROOT / "src" / "native"
 
@@ -76,7 +78,8 @@ def _mark_literals(path: Path) -> list[tuple[int, list[int]]]:
 
 def test_no_drawstring_call_receives_a_font_linked_mark():
     offenders = []
-    for path in sorted(NATIVE.glob("*.cpp")):
+    # The app shell's drawing code lies in its part headers (win32_*.h).
+    for path in sorted(NATIVE.glob("*.cpp")) + sorted(NATIVE.glob("*.h")):
         for line, marks in _mark_literals(path):
             offenders.append(f"{path.name}:{line} ({', '.join(f'U+{m:04X}' for m in marks)})")
     assert not offenders, (
@@ -113,12 +116,14 @@ def test_the_runtime_mark_carriers_use_the_symbol_family():
             "cp.label.c_str()",  # context pills carry "Nächster Schritt: ①②③"
         ],
     }
+    # The shell's carriers lie in its parts, so its unit is read with them in place.
+    sources = {name: (NATIVE / name).read_text(encoding="utf-8", errors="replace") for name in cases}
+    sources["main_win32.cpp"] = app_source()
     missing = []
     for name, carriers in cases.items():
-        text = (NATIVE / name).read_text(encoding="utf-8", errors="replace")
         for carrier in carriers:
             marker = re.compile(r"ui::DrawText\(\s*gr,\s*" + re.escape(carrier))
-            if not marker.search(text):
+            if not marker.search(sources[name]):
                 missing.append(f"{name}: {carrier} is not drawn through ui::DrawText")
     assert not missing, "; ".join(missing)
 

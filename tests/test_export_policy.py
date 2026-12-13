@@ -25,6 +25,7 @@ from src.pipeline.export_policy import (
     promote_open_doubts_to_redact,
 )
 from src.pipeline.pii_classifier import RedactionRegion
+from tests.app_source import app_source
 
 ROOT = Path(__file__).resolve().parents[1]
 NATIVE = ROOT / "src" / "native"
@@ -146,13 +147,13 @@ def _function_body(source: str, name: str) -> str:
 )
 def test_quick_export_paths_resolve_the_open_doubts_first(function_name: str):
     """F10 (clipboard) and F11 (quick save) must not bypass the doubt gate."""
-    source = _native_source("main_win32.cpp")
+    source = app_source()
     body = _function_body(source, function_name)
     assert "ResolveExportDoubts" in body, f"{function_name} exports without resolving the open doubts"
 
 
 def test_save_dialog_and_guard_commit_resolve_the_open_doubts():
-    source = _native_source("main_win32.cpp")
+    source = app_source()
     # The save dialog (ID_BTN_SAVE) and the file guard commit (ID_BTN_GUARD_COMMIT_REPLACE).
     assert source.count("ResolveExportDoubts(") >= 5, "the shared export gate is not used by every export path"
     assert "AskAboutOpenDoubts" not in source, "the old per-call-site doubt dialog is still in use"
@@ -160,16 +161,17 @@ def test_save_dialog_and_guard_commit_resolve_the_open_doubts():
 
 def test_the_export_gate_runs_before_the_image_is_rendered():
     """The doubt decision has to happen before the burn, otherwise a promotion is too late."""
-    source = _native_source("main_win32.cpp")
+    source = app_source()
     for function_name in ("CopyRedactedToClipboard", "QuickSaveAction"):
         body = _function_body(source, function_name)
+        assert "ResolveExportDoubts" in body, f"{function_name} exports without resolving the open doubts"
         gate = body.index("ResolveExportDoubts")
         render = body.index("RenderCurrentBurned")
         assert gate < render, f"{function_name} renders before the open doubts are resolved"
 
 
 def test_export_success_messages_do_not_claim_redaction_when_doubts_remain():
-    source = _native_source("main_win32.cpp")
+    source = app_source()
     assert "ExportPrivacyClaim" in source
     body = _function_body(source, "ExportPrivacyClaim")
     assert "Zweifelsf" in body

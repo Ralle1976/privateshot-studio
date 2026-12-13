@@ -33,7 +33,7 @@
 namespace privateshot {
 namespace v3 {
 
-// Context-bar & Studio-specific command IDs (disjoint from main_win32 ControlIds 1001..1048)
+// Context-bar & Studio-specific command IDs (disjoint from the app shell's ControlIds 1001..1048, win32_app_state.h)
 enum StudioCmdIds : int {
     SCMD_NONE = 0,
     SCMD_COLOR_PICKER_TOGGLE = 2001,
@@ -397,7 +397,7 @@ struct StudioLayoutInput {
     bool can_redo = false;
     int redact_style = 0;
     bool hotkey_conflict = false;
-    // Control IDs passed from main_win32 so header/sidebar buttons emit exact ControlIds
+    // Control IDs passed from the app shell so header/sidebar buttons emit exact ControlIds
     int id_tab_editor = 0;
     int id_tab_guard = 0;
     int id_capture = 0;

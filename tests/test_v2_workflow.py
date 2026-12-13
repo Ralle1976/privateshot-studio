@@ -14,6 +14,8 @@ from pathlib import Path
 import pefile
 import pytest
 
+from tests.app_source import app_source
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 EXE = REPO_ROOT / "build" / "PrivateShot.exe"
 NATIVE = REPO_ROOT / "src" / "native"
@@ -84,7 +86,7 @@ def test_save_and_clipboard_share_one_burn_path() -> None:
     # The old direct fill loop must not come back next to the shared burn path.
     assert "row[0] = 0; row[1] = 0; row[2] = 0; row[3] = 255;" not in engine_body
 
-    main = (NATIVE / "main_win32.cpp").read_text(encoding="utf-8")
+    main = app_source()
     assert "bool RenderCurrentBurned(" in main
     copy_fn = main.split("void CopyRedactedToClipboard", 1)[1].split("void QuickSaveAction", 1)[0]
     save_fn = main.split("void QuickSaveAction", 1)[1].split("void AutoMaskSensitiveZones", 1)[0]

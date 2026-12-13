@@ -29,6 +29,7 @@ from src.pipeline.model_manifest import (
     resolve_model_path,
     verify_model_digest,
 )
+from tests.app_source import app_source
 
 ROOT = Path(__file__).resolve().parents[1]
 MODELS = ROOT / "models"
@@ -234,7 +235,7 @@ def test_diag_client_resolves_a_free_output_name(tmp_path: Path):
 
 def test_window_messages_never_carry_a_pointer():
     """A posted window message must not be able to hand the UI thread an address."""
-    source = _native_source("main_win32.cpp")
+    source = app_source()
     assert "reinterpret_cast<privateshot::diag::EditorSnapshot*>(lParam)" not in source
     assert "reinterpret_cast<PS_DeepScanReport*>(lParam)" not in source
     assert "delete rep_ptr" not in source

@@ -15,6 +15,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.app_source import app_source
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 EXE = REPO_ROOT / "build" / "PrivateShot.exe"
 NATIVE = REPO_ROOT / "src" / "native"
@@ -106,7 +108,7 @@ def _body(source: str, signature: str) -> str:
 
 def test_the_editor_and_the_file_guard_share_one_decoder() -> None:
     """Two decoders drift, and a format one of them refuses loses its redactions."""
-    load = _body(_source("main_win32.cpp"), LOAD_SIGNATURE)
+    load = _body(app_source(), LOAD_SIGNATURE)
     assert "imgio::DecodeImageFileToBGRA(path, bgra, w, h, &err)" in load
     guard = _source("file_guard_engine.cpp")
     assert "using privateshot::imgio::DecodeImageBytesToBGRA;" in guard
@@ -118,7 +120,7 @@ def test_the_editor_and_the_file_guard_share_one_decoder() -> None:
 
 def test_every_way_into_the_editor_ends_in_the_same_loader() -> None:
     """The menu, the dialog and the command line must not grow their own open path."""
-    main = _source("main_win32.cpp")
+    main = app_source()
     assert "return LoadImageFileIntoEditor(hwnd, file_buf);" in _body(main, PICK_SIGNATURE)
     assert "LoadImageFileIntoEditor(g_app->hwnd, cli_open_image);" in main
     bare_path = "privateshot::imgio::IsSupportedImageExtension(argv[i])"
@@ -128,7 +130,7 @@ def test_every_way_into_the_editor_ends_in_the_same_loader() -> None:
 
 def test_opening_an_image_writes_nothing_to_disk() -> None:
     """A screenshot tool that stores nothing has to stay that way when it reads a file."""
-    main = _source("main_win32.cpp")
+    main = app_source()
     paths = {
         "the loader": _body(main, LOAD_SIGNATURE),
         "the open dialog": _body(main, PICK_SIGNATURE),
@@ -140,7 +142,7 @@ def test_opening_an_image_writes_nothing_to_disk() -> None:
 
 def test_a_file_that_does_not_decode_leaves_the_editor_untouched() -> None:
     """The pixels are decoded into a scratch buffer; only a complete image replaces the old one."""
-    body = _body(_source("main_win32.cpp"), LOAD_SIGNATURE)
+    body = _body(app_source(), LOAD_SIGNATURE)
     decode = body.index("if (!imgio::DecodeImageFileToBGRA(path, bgra, w, h, &err)) {")
     zeroed = body.index("InferenceEngine::SecureZeroAndVerify(bgra);", decode)
     returned = body.index("return false;", decode)
@@ -151,7 +153,7 @@ def test_a_file_that_does_not_decode_leaves_the_editor_untouched() -> None:
 
 def test_learning_waits_for_the_new_image() -> None:
     """Learning edits are saved to disk as they are applied; a file that does not decode must not save them."""
-    body = _body(_source("main_win32.cpp"), LOAD_SIGNATURE)
+    body = _body(app_source(), LOAD_SIGNATURE)
     decoded = body.index("if (!imgio::DecodeImageFileToBGRA(path, bgra, w, h, &err)) {")
     adopted = body.index("g_app->raw_bgra = std::move(bgra);")
     assert decoded < body.index("CommitPendingLearning(hwnd);") < adopted
@@ -160,21 +162,21 @@ def test_learning_waits_for_the_new_image() -> None:
 
 def test_a_failed_open_needs_a_window() -> None:
     """The proofs open a file with no window; a message box there would wait for nobody."""
-    body = _body(_source("main_win32.cpp"), LOAD_SIGNATURE)
+    body = _body(app_source(), LOAD_SIGNATURE)
     assert "if (IsWindow(hwnd)) MessageBoxW(hwnd, err.c_str()" in body
     assert body.count("MessageBoxW(") == 1
 
 
 def test_the_open_dialog_leaves_no_trace_outside_the_app() -> None:
     """The recent-files list is shown by other programs; an opened image stays out of it."""
-    body = _body(_source("main_win32.cpp"), PICK_SIGNATURE)
+    body = _body(app_source(), PICK_SIGNATURE)
     assert "OFN_DONTADDTORECENT" in body
     assert "OFN_NOCHANGEDIR" in body
 
 
 def test_the_banner_names_the_file_never_the_path() -> None:
     """The banner is drawn into the window, and windows end up in screenshots and bug reports."""
-    body = _body(_source("main_win32.cpp"), LOAD_SIGNATURE)
+    body = _body(app_source(), LOAD_SIGNATURE)
     assert 'L"Datei ge\\u00F6ffnet: \\u201E" + name + L"\\u201C' in body
     assert "+ path +" not in body
 
