@@ -20,9 +20,8 @@ if str(ROOT) not in sys.path:
 if str(ROOT / "benchmarks") not in sys.path:
     sys.path.insert(0, str(ROOT / "benchmarks"))
 
-from app_capture_kontrolle import pruefe_kontrolle
 from app_capture_gatentechnik import erwartete_normen
-from app_capture_leak_suite import SZENEN
+from app_capture_kontrolle import pruefe_kontrolle
 from app_capture_schreib_achse import pruefe_szene
 
 from benchmarks.second_ocr import SecondOcr, normalize
@@ -63,7 +62,7 @@ def engine() -> Stage1LayoutOCREngine:
     return Stage1LayoutOCREngine(MODELS, intra_op_threads=8)
 
 
-@pytest.mark.parametrize("name", sorted(NEUE_SZENEN) + [KONTROLLE_C7])
+@pytest.mark.parametrize("name", [*sorted(NEUE_SZENEN), KONTROLLE_C7])
 def test_neue_szene_in_bilder_registry(name: str):
     registriert = {img: fn.__name__ for _, img, fn in bilder.BILDER}
     funktion = dict(NEUE_SZENEN, **{KONTROLLE_C7: apps_leak_erweitert.c7_explorer_ohne_daten})[name]

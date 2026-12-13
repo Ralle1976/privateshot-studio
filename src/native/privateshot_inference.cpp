@@ -9069,7 +9069,14 @@ std::vector<PS_Token> InferenceEngine::ExtractTokensFromBGRA(const std::vector<u
     // Windows has a media OCR, so the detector axis measures the fallback branch
     // (ACCEPTANCE_TESTS.md Block E) on the machine that ships the Windows path.
     // Read per call - no ini, no registry, nothing written.
+#if defined(_MSC_VER)
+#pragma warning(push)
+#pragma warning(disable : 4996) // getenv is deprecated by name; this reads one test switch and writes nothing
+#endif
     const char* ocr_aus = std::getenv("PRIVATESHOT_DISABLE_WINDOWS_OCR");
+#if defined(_MSC_VER)
+#pragma warning(pop)
+#endif
     auto winrt_tokens = (ocr_aus && ocr_aus[0] && ocr_aus[0] != '0')
                             ? std::vector<PS_Token>{} : RunWindowsMediaOcr(bgra, w, h);
     if (!winrt_tokens.empty()) {
