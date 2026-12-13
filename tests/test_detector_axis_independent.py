@@ -36,6 +36,7 @@ from app_capture_gatentechnik import (
     ENTFERNT,
     UNLESBAR,
     item_wort_normen,
+    norm,
     traeger_einseitig,
 )
 from app_capture_leak_suite import SZENEN
@@ -77,6 +78,21 @@ def test_eine_form_traegt_ein_wort_ab_sechs_zeichen():
     kurz = {"typ": "FULL_NAME", "text": "Petra Nowak"}
     postfach = "petra.nowak@beispielhandel.example"
     assert unabhaengiger_rest(kurz, [(BOX, postfach)], [(BOX, postfach)]) == []
+
+
+def test_ein_geteiltes_wort_ist_ganz_das_item():
+    """The recogniser splits a long token with a gap: the 28 px mailbox of the video
+    caption comes back as "name@ domain.example". Neither piece is the mailbox, so
+    judged by its pieces the reading had neither a control nor a survivor."""
+    mail = "kenan.yilmaz@musterfirma.example"
+    eintrag = {"typ": "EMAIL", "text": mail}
+    spalt = "kenan.yilmaz@ musterfirma.example"
+    assert unabhaengiger_rest(eintrag, [(BOX, spalt)], [(BOX, spalt)]) == [spalt]
+    # Read whole before the burn and split after it: still the mailbox, still a rest.
+    assert unabhaengiger_rest(eintrag, [(BOX, mail)], [(BOX, spalt)]) == [spalt]
+    # A gap that costs a letter is not the item.
+    falsch = "kenan.yilmaz@ musterirma.example"
+    assert unabhaengiger_rest(eintrag, [(BOX, falsch)], [(BOX, falsch)]) == []
 
 
 def test_gegen_die_wahrheit_gerichtet_nicht_gegen_die_erste_lesung():
@@ -238,8 +254,9 @@ def test_der_unabhaengige_leser_lockert_kein_urteil(tmp_path: Path, engine):
 
 def test_keine_muss_lesbar_zeile_traegt_ein_erwartetes_wort(tmp_path: Path):
     """The independent word match reads the whole written file. A string that has
-    to stay readable must therefore carry no expected word - otherwise an honest
-    survivor were indistinguishable from a false alarm of this rule."""
+    to stay readable must therefore carry no expected word and must not be an item
+    as a whole - otherwise an honest survivor were indistinguishable from a false
+    alarm of this rule."""
     for name, funktion in SZENEN.items():
         erw = Erwartungen()
         funktion(erw, tmp_path, name)
@@ -250,3 +267,5 @@ def test_keine_muss_lesbar_zeile_traegt_ein_erwartetes_wort(tmp_path: Path):
                     assert not any(traeger_einseitig({"text": stueck}, wort) for stueck in stuecke), (
                         name, wort, zeile["text"]
                     )
+            for zeile in erw.bleibt_lesbar[name]:
+                assert norm(str(zeile["text"])) != norm(str(eintrag["text"])), (name, zeile["text"])

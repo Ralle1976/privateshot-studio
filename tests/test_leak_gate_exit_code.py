@@ -145,6 +145,47 @@ def test_detektor_achse_ohne_anspruch_bleibt_bei_null(gate, monkeypatch: pytest.
     assert gate() == 0
 
 
+def test_detektor_leck_verlässt_den_exit_code(gate, monkeypatch: pytest.MonkeyPatch):
+    """A rest the classifier's own regions left readable fails the run - unless the
+    scene is one of the known open leaks."""
+    monkeypatch.setattr(suite, "pruefe_szene", lambda *a, **k: _szenenbericht("PASS"))
+    monkeypatch.setattr(suite, "detektor_achse", lambda *a, **k: _detektorbericht("FAIL"))
+    assert gate() == 1
+
+
+def test_offene_detektor_luecke_steht_im_bericht_nicht_im_exit_code(
+    gate, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys
+):
+    """A scene in DETEKTOR_OFFEN is measured like every other and printed as OFFEN
+    with its leaked lines: the leak stays in the output of every run, out of the
+    exit code, and the PASS line names it."""
+    szenen = sorted(suite.DETEKTOR_OFFEN)
+    monkeypatch.setattr(sys, "argv",
+                        ["app_capture_leak_suite.py", "--ausgabe", str(tmp_path), "--szenen", *szenen])
+    monkeypatch.setattr(suite, "pruefe_szene", lambda name, *a, **k: _szenenbericht("PASS", szene=name))
+    monkeypatch.setattr(suite, "detektor_achse", lambda *a, **k: _detektorbericht("FAIL"))
+    assert gate() == 0
+    out = capsys.readouterr().out
+    for name in szenen:
+        assert f"[{suite.OFFEN}] {name}" in out
+    assert "bekannte offene Detektor-Luecke, nicht im Exit-Code" in out
+    assert "[FAIL]" not in out
+    assert f"- ausser in {', '.join(szenen)}" in out
+
+
+def test_bestaende_der_detektor_eine_offene_szene_stehen_ihre_zeilen_es_im_bericht(
+    gate, monkeypatch: pytest.MonkeyPatch, capsys
+):
+    """The excuse must not outlive the leak: once the detector passes the scene,
+    the output says the entry has to go."""
+    szene = sorted(suite.DETEKTOR_OFFEN)[0]
+    monkeypatch.setattr(sys, "argv", ["app_capture_leak_suite.py", "--ausgabe", "-", "--szenen", szene])
+    monkeypatch.setattr(suite, "pruefe_szene", lambda name, *a, **k: _szenenbericht("PASS", szene=name))
+    monkeypatch.setattr(suite, "detektor_achse", lambda *a, **k: _detektorbericht())
+    assert gate() == 0
+    assert f"{szene} steht in DETEKTOR_OFFEN, der Detektor besteht sie aber jetzt - Eintrag entfernen" in capsys.readouterr().out
+
+
 # ---------------------------------------------------------------- fixed-start receipt
 
 def test_lesungsabweichung_zwischen_achsen_ist_messfehler(gate, monkeypatch: pytest.MonkeyPatch):

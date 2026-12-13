@@ -69,24 +69,14 @@ def lesbare_worte(tokens: list[OCRToken], normen: set[str]) -> list[str]:
     return [t.text for t in tokens if norm(t.text) in normen]
 
 
-def pruefe_szene(name: str, funktion, modelle: Path, arbeits: Path,
-                 engine: Stage1LayoutOCREngine, mbert: MbertPass,
-                 unabhaengig: IndependentOcr | None = None) -> dict:
-    """Render, per-item positive control, burn through the companion write path, gate.
+def brennplan(tokens_vor: list[OCRToken], items: list[dict]) -> dict:
+    """What the write axis burns for a scene, and what it leaves unread.
 
-    Only expected items the front-end demonstrably reads before the burn enter the gate.
-    Returns one report; status is PASS (all items covered), PARTIAL (proof only for the
-    read items, listed in "ungedeckt"), FAIL (survivors, non-black boxes, a Pass II
-    leak, or an independent-reading leak) or VOID (nothing readable at all).
+    One definition for two gates: the write axis burns these regions through the
+    Python companion path, the Studio-export gate (`studio_export_leak_gate.py`)
+    hands the same regions to the native export - a detector that is correct on
+    this scene hands over exactly these boxes.
     """
-    erw = Erwartungen()
-    png = arbeits / name
-    funktion(erw, arbeits, name)
-    render_sha = datei_sha256(png)
-
-    items = erw.dateien[name]
-    tokens_vor = lesen(png, engine)
-    lesung = lesung_signatur(tokens_vor)
     gelesen_normen: set[str] = set()
     verbrannte_wort_normen: set[str] = set()
     erwartete_normen_alle: set[str] = set()
@@ -134,15 +124,6 @@ def pruefe_szene(name: str, funktion, modelle: Path, arbeits: Path,
             typen.setdefault(form, str(eintrag["typ"]))
         if fehlend:
             ungedeckt.append(str(eintrag["text"]))
-    if not gelesen_normen and not anker_items:
-        return {"szene": name, "status": "VOID", "erwartet": len(items),
-                "gelesen_vor": 0, "regionen": 0, "leaks": [], "ungedeckt": ungedeckt,
-                "indep_verfuegbar": bool(unabhaengig is not None and unabhaengig.verfuegbar),
-                "indep_leaks": [], "indep_funde": [],
-                "mbert_verfuegbar": mbert.verfuegbar, "mbert_leaks": [], "mbert_funde": [],
-                "render_sha": render_sha, "lesung_signatur": lesung}
-
-    vor = lesbare_worte(tokens_vor, gelesen_normen)
     regionen = brenn_regionen(tokens_vor, gelesen_normen, typen=typen) + anker_regionen(tokens_vor, anker_items)
     # The write axis simulates the product, so it simulates the product's fragment
     # rule too: beside the burned mailbox, the damaged name fragment of the same row
@@ -150,6 +131,45 @@ def pruefe_szene(name: str, funktion, modelle: Path, arbeits: Path,
     # `Toma=` on Windows) while the shipped detector no longer leaks it.
     verbraucht = verbrannte_indizes(tokens_vor, regionen)
     regionen.extend(fragment_regionen(tokens_vor, verbraucht, regionen))
+    return {"gelesen_normen": gelesen_normen, "verbrannte_wort_normen": verbrannte_wort_normen,
+            "erwartete_normen_alle": erwartete_normen_alle, "anker_items": anker_items,
+            "ungedeckt": ungedeckt, "regionen": regionen}
+
+
+def pruefe_szene(name: str, funktion, modelle: Path, arbeits: Path,
+                 engine: Stage1LayoutOCREngine, mbert: MbertPass,
+                 unabhaengig: IndependentOcr | None = None) -> dict:
+    """Render, per-item positive control, burn through the companion write path, gate.
+
+    Only expected items the front-end demonstrably reads before the burn enter the gate.
+    Returns one report; status is PASS (all items covered), PARTIAL (proof only for the
+    read items, listed in "ungedeckt"), FAIL (survivors, non-black boxes, a Pass II
+    leak, or an independent-reading leak) or VOID (nothing readable at all).
+    """
+    erw = Erwartungen()
+    png = arbeits / name
+    funktion(erw, arbeits, name)
+    render_sha = datei_sha256(png)
+
+    items = erw.dateien[name]
+    tokens_vor = lesen(png, engine)
+    lesung = lesung_signatur(tokens_vor)
+    plan = brennplan(tokens_vor, items)
+    gelesen_normen = plan["gelesen_normen"]
+    verbrannte_wort_normen = plan["verbrannte_wort_normen"]
+    erwartete_normen_alle = plan["erwartete_normen_alle"]
+    anker_items = plan["anker_items"]
+    ungedeckt = plan["ungedeckt"]
+    if not gelesen_normen and not anker_items:
+        return {"szene": name, "status": "VOID", "erwartet": len(items),
+                "gelesen_vor": 0, "regionen": 0, "leaks": [], "ungedeckt": ungedeckt,
+                "indep_verfuegbar": bool(unabhaengig is not None and unabhaengig.verfuegbar),
+                "indep_lecks": [], "indep_funde": [],
+                "mbert_verfuegbar": mbert.verfuegbar, "mbert_leaks": [], "mbert_funde": [],
+                "render_sha": render_sha, "lesung_signatur": lesung}
+
+    vor = lesbare_worte(tokens_vor, gelesen_normen)
+    regionen = plan["regionen"]
     arr = np.asarray(Image.open(png).convert("RGBA"))
     zweiter_puffer = SecurePixelBuffer.from_rgba_array(np.array(arr, copy=True))
     ablage = arbeits / ("redacted_" + name)

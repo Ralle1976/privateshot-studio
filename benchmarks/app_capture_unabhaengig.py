@@ -89,6 +89,12 @@ def unabhaengiger_rest(eintrag: dict, lese_vor: Lesung, lese_nach: Lesung) -> Li
     up - contains it, the rule the shipped-engine gate searches with. A 6+ digit
     run of a 12+ digit item counts as well. No carrier composition and no word
     order: an independent reading has no token boxes to compose from.
+
+    A line that is the item as a whole carries all of its words. The recogniser
+    splits a long token with a gap - the 28 px mailbox of a video caption comes
+    back as "name@ domain.example" - and neither piece is the mailbox. Judged by
+    its pieces alone the reader neither proves it reads the item, nor reports it
+    when it survives a burn.
     """
     text = str(eintrag["text"])
     teil = eintrag.get("teil")
@@ -102,6 +108,8 @@ def unabhaengiger_rest(eintrag: dict, lese_vor: Lesung, lese_nach: Lesung) -> Li
             return {text} if traeger_ohne_laengenschutz({"text": zeile}, text) else set()
         getragen = {norm(wort) for stueck in zeile.split() for wort in ziel
                     if traeger_einseitig({"text": stueck}, wort)}
+        if norm(zeile) == norm(text):
+            getragen |= set(ziel)
         # A long number is read as its groups before the burn and as a digit run
         # after it, glued onto its label: the item is the number, not one group.
         if item_ziffern(eintrag) and (getragen or zahl_fragment_leck([{"text": zeile}], eintrag)):

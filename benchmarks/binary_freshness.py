@@ -37,6 +37,7 @@ ENGINE_MODULES = (
     ("label_value.cpp", "label_value.obj"),
     ("fragment_anchor.cpp", "fragment_anchor.obj"),
     ("redaction_ops.cpp", "redaction_ops.obj"),
+    ("annotation_ops.cpp", "annotation_ops.obj"),
     ("ip_detect.cpp", "ip_detect.obj"),
 )
 

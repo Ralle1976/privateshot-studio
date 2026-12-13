@@ -7,6 +7,9 @@
 //   mode "need": read token TSV -> ClassifyTokens -> AssessDeepScanNeed (automatic deep-scan trigger decision)
 //   mode "learn": read token TSV + "<input>.marks" (one manual box per line: comma-separated token ids)
 //                 -> LearnFromUserRegionsAndSave. Requires PRIVATESHOT_HEURISTICS_PATH (never touches the real AppData DB).
+//   mode "export": load PNG -> v3::RenderFinalStudioExport over the regions of "<output>.regions"
+//                 (one per line: x y w h data_type style) -> writes <output.png> and "<output>.json"
+//                 with the burned boxes exactly as the export saw them.
 // Output JSON contains tokens + regions. User heuristics (AppData) are NOT loaded (deterministic).
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -27,6 +30,7 @@
 #include <utility>
 #include <vector>
 
+#include "annotation_ops.h"
 #include "privateshot_inference.h"
 #include "name_in_filename.h"
 
@@ -140,6 +144,63 @@ static bool LoadTokTsv(const std::string& path, std::vector<PS_Token>& toks, std
     return true;
 }
 
+// One region per line: x y w h data_type style - the fields of the box as the
+// editor holds it. A malformed line is a measurement error, never a skipped
+// region: a gate over fewer boxes than it wrote would judge a geometry that
+// never existed.
+static bool LoadExportRegions(const std::string& path, std::vector<PS_Region>& regs, std::string& fehler) {
+    std::ifstream f(path, std::ios::binary);
+    if (!f) { fehler = "cannot open " + path; return false; }
+    std::string line;
+    int nr = 0;
+    while (std::getline(f, line)) {
+        ++nr;
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (line.empty()) continue;
+        std::istringstream ls(line);
+        long v[4] = {0, 0, 0, 0};
+        for (int k = 0; k < 4; ++k) {
+            std::string feld;
+            if (!(ls >> feld) || feld.find_first_not_of("-0123456789") != std::string::npos) {
+                fehler = "line " + std::to_string(nr) + ": expected x y w h";
+                return false;
+            }
+            v[k] = std::strtol(feld.c_str(), nullptr, 10);
+            if (v[k] < -100000 || v[k] > 1000000) { fehler = "line " + std::to_string(nr) + ": value out of range"; return false; }
+        }
+        PS_Region r{};
+        if (!(ls >> r.data_type >> r.redaction_style)) {
+            fehler = "line " + std::to_string(nr) + ": expected data_type and style";
+            return false;
+        }
+        std::string rest;
+        if (ls >> rest) { fehler = "line " + std::to_string(nr) + ": unexpected field " + rest; return false; }
+        if (v[2] <= 0 || v[3] <= 0) { fehler = "line " + std::to_string(nr) + ": empty box"; return false; }
+        r.id = (int)regs.size();
+        r.x = (int)v[0]; r.y = (int)v[1]; r.w = (int)v[2]; r.h = (int)v[3];
+        r.action = "REDACT"; r.confidence = 1.0f; r.user_overridden = true;
+        regs.push_back(r);
+    }
+    return true;
+}
+
+static bool SaveBgraPng(const std::wstring& path, const std::vector<uint8_t>& bgra, int w, int h) {
+    // The Bitmap wraps the caller's rows without copying them, so it lives inside this call.
+    Gdiplus::Bitmap bmp(w, h, w * 4, PixelFormat32bppARGB, const_cast<uint8_t*>(bgra.data()));
+    if (bmp.GetLastStatus() != Gdiplus::Ok) return false;
+    UINT anzahl = 0, groesse = 0;
+    if (Gdiplus::GetImageEncodersSize(&anzahl, &groesse) != Gdiplus::Ok || groesse == 0) return false;
+    std::vector<uint8_t> puffer(groesse);
+    auto* formate = reinterpret_cast<Gdiplus::ImageCodecInfo*>(puffer.data());
+    if (Gdiplus::GetImageEncoders(anzahl, groesse, formate) != Gdiplus::Ok) return false;
+    for (UINT i = 0; i < anzahl; ++i) {
+        if (formate[i].MimeType != nullptr && wcscmp(formate[i].MimeType, L"image/png") == 0) {
+            return bmp.Save(path.c_str(), &formate[i].Clsid, nullptr) == Gdiplus::Ok;
+        }
+    }
+    return false;
+}
+
 int main(int argc, char** argv) {
     if (argc < 2) { std::cerr << "usage: bench_eval jobs.tsv\n"; return 1; }
     InferenceEngine eng;
@@ -153,6 +214,9 @@ int main(int argc, char** argv) {
     // so a headless node never proved it. Every bench run proves it now.
     if (privateshot::RunFileNameNameSelfTest() != 0) { std::cerr << "file-name self-test failed\n"; return 4; }
     std::ifstream jobs(argv[1], std::ios::binary);
+    // A job list that cannot be opened used to end the run with exit 0 and no output at
+    // all. A measurement that never happened is not a clean result.
+    if (!jobs) { std::cerr << "job list unreadable: " << argv[1] << "\n"; return 2; }
     std::string line;
     while (std::getline(jobs, line)) {
         if (!line.empty() && line.back() == '\r') line.pop_back();
@@ -163,7 +227,7 @@ int main(int argc, char** argv) {
         // The layer mask belongs to "tok" alone. Without this check 'img@63' is not an image job
         // but a PNG handed to the token reader, which ends the process instead of the job.
         if (mode != "learn" && mode != "img" && mode != "s1dump_img" && mode != "s1dump_tok" && mode != "tok" &&
-            mode != "need" && mode.rfind("tok@", 0) != 0) {
+            mode != "need" && mode != "export" && mode.rfind("tok@", 0) != 0) {
             std::cerr << "unknown mode '" << mode << "', line skipped: " << line << "\n";
             continue;
         }
@@ -183,7 +247,7 @@ int main(int argc, char** argv) {
             std::ifstream mf(in + ".marks", std::ios::binary);
             std::string ml;
             while (std::getline(mf, ml)) {
-                if (!ml.empty() && ml.back() == '') ml.pop_back();
+                if (!ml.empty() && ml.back() == '\r') ml.pop_back();
                 if (ml.empty()) continue;
                 PS_Region r{};
                 std::stringstream ss(ml);
@@ -208,6 +272,35 @@ int main(int argc, char** argv) {
             o << "{\"ok\":" << (ok ? "true" : "false") << ",\"marks\":" << marks.size() << ",\"new_rules\":" << new_rx
               << ",\"rules_updated\":" << (updated ? "true" : "false") << "}\n";
             std::cerr << "learned " << out << " marks=" << marks.size() << " new_rules=" << new_rx << "\n";
+            continue;
+        }
+        if (mode == "export") {
+            std::vector<uint8_t> bgra; int w = 0, h = 0;
+            if (!LoadImageBGRA(Utf8ToW(in), bgra, w, h)) { std::cerr << "load fail " << in << "\n"; return 2; }
+            std::vector<PS_Region> regs;
+            std::string fehler;
+            if (!LoadExportRegions(out + ".regions", regs, fehler)) {
+                std::cerr << "region file invalid: " << fehler << "\n";
+                return 2;
+            }
+            const std::vector<v2::Box> boxes = v2::BuildEffectBoxes(regs, w, h, bgra);
+            std::vector<uint8_t> exported; int ow = 0, oh = 0;
+            const bool ok = v3::RenderFinalStudioExport(bgra, w, h, regs, {}, v3::CropRect{}, exported, ow, oh) &&
+                            SaveBgraPng(Utf8ToW(out), exported, ow, oh);
+            std::ofstream o(Utf8ToW(out + ".json"), std::ios::binary);
+            o << "{\"ok\":" << (ok ? "true" : "false") << ",\"w\":" << w << ",\"h\":" << h << ",\"out_w\":" << ow
+              << ",\"out_h\":" << oh << ",\"boxes\":[";
+            for (size_t i = 0; i < boxes.size(); ++i) {
+                const auto& b = boxes[i];
+                std::string why;
+                const bool verify = ok && v2::VerifyBurnedBox(bgra, exported, w, h, b, why);
+                o << (i ? "," : "") << "{\"x\":" << b.x << ",\"y\":" << b.y << ",\"w\":" << b.w << ",\"h\":" << b.h
+                  << ",\"style\":\"" << v2::StyleToken(b.style) << "\",\"verify\":" << (verify ? "true" : "false")
+                  << ",\"why\":\"" << JsonEsc(why) << "\"}";
+            }
+            o << "]}\n";
+            if (!ok) { std::cerr << "export failed " << out << "\n"; return 2; }
+            std::cerr << "export " << out << " boxes=" << boxes.size() << "\n";
             continue;
         }
         auto t0 = std::chrono::steady_clock::now();
