@@ -1,8 +1,9 @@
 # ACCEPTANCE_TESTS — Abnahme der Funktionswand
 
-Jeder Block gehört zu einem Block in `docs/SPEC_WALL.md`. „Grün“ heißt: der genannte
-Selbsttest läuft auf einem Windows-Knoten mit Exit-Code 0, der pytest-Wrapper ist grün, und
-der Screenshot-Beweis liegt vor. Was nicht grün ist, steht im Wellenprotokoll unter „Grenzen“.
+Die Blöcke A bis E gehören zu einem Block in `docs/SPEC_WALL.md`; Block F ist ein
+Messgerät ohne Wand-Block. „Grün“ heißt: der genannte Selbsttest läuft auf einem
+Windows-Knoten mit Exit-Code 0, der pytest-Wrapper ist grün, und der Screenshot-Beweis
+liegt vor. Was nicht grün ist, steht im Wellenprotokoll unter „Grenzen“.
 
 Alle Selbsttests laufen gegen die ausgelieferte Binärdatei:
 
@@ -161,6 +162,46 @@ ist das Messgerät.
 | E3 | Dokumentwörter werden nie zu Namen | `Vertrieb_Q4_2026.xlsx` bleibt lesbar; keine andere Szene gewinnt eine Region |
 | E4 | Die Seitenlesung bleibt, wo die isolierte Lesung sie bestätigt | Selbsttest: bestätigende Lesung ändert keine Region |
 | E5 | Fail-Safe bleibt: nicht beweisbare Grenzen überdecken das ganze Wort | die bestehende Wellen-15-Prüfung läuft unverändert grün |
+
+---
+
+## F. Zweite Lesung des Studio-Exports — benchmarks/studio_export_leak_gate.py
+
+Kein Block der Wand, sondern das Messgerät zu ihrer harten Invariante 2 (Export nur über
+`RenderFinalStudioExport`), gebaut für Issue #5. Der Export läuft durch dieselbe Funktion
+wie im Produkt, aufgerufen über `bench_eval.exe` im Modus `export`. Gelesen wird von zwei
+Lesern, die nichts teilen: dem ONNX-Frontend der Pipeline und RapidOCR. Die Szenen sind die
+erfundenen Applikations-Layouts des Korpus (S16 bis S28), zur Laufzeit gerendert; eine
+Binärdatei, die älter ist als ihr Quelltext, wird vor dem ersten Rendern verweigert.
+
+```powershell
+python benchmarks\build_bench.py
+python benchmarks\studio_export_leak_gate.py --ausgabe build\studio_export_leak
+python -m pytest tests\test_studio_export_echt.py -v
+```
+
+| # | Prüfung | Beleg im Selbsttest |
+| --- | --- | --- |
+| F1 | Jeder Export ist ein getreues Abbild seiner Quelle: gleiche Größe, jedes Pixel außerhalb der gemeldeten Boxen unverändert, volle Deckkraft, jede Box im Bild und im gemeldeten Stil | `pixel_fehler` (`benchmarks/studio_export_pixel.py`) über jeden Export; `tests/test_studio_export_pixel.py` |
+| F2 | Was eine Box noch besitzt, ist flache Farbe: opak schwarz bei Blackout, ein Farbton bei SmartFill, lauter konstante 12-px-Blöcke bei Pixelate. Eine später gebrannte Box, die eine frühere überdeckt, malt ihre eigene Fläche hinein; „besitzt“ zählt je Pixel den zuletzt gebrannten Kasten | `eigentum`, `farbanzahl`, `bloecke_konstant`; ein unverbrannter Export ist FAIL (`test_ein_nicht_gebrannter_export_ist_fail`) |
+| F3 | Zweite Lesung durch beide Leser: über die ganze Datei und über jeden Ausschnitt, dreifach vergrößert; eine Blur-Box noch einmal über denselben Ausschnitt mit gestreckter Grauwert-Spanne (der Kontrastregler eines Bildbetrachters). Vorher liest jeder Leser das Item im Original (Positivkontrolle). Die vergrößerte Lesung läuft nur über Pixelate und Blur, denn eine einfarbige Box hat keine Tinte zu lesen | `kasten_befund`, `ausschnitt` (`benchmarks/studio_export_lese_probe.py`); `test_ein_rest_den_nur_der_ausschnitt_liest`, `test_ein_bleicher_rest_liest_erst_gestreckt` |
+| F4 | Was ein Leser in einer Box, in der er das Item vorher gelesen hat, ganz oder verschmiert wieder liest, ist ein Leck — auch wenn er es erst in der gestreckten Kopie einer Blur-Box liest | `ueberlebt`, `verschmiert`, `gestreckt` → FAIL, Exit-Code 1; `test_ein_rest_den_nur_die_gestreckte_kopie_liest` |
+| F5 | Der Export ohne eine einzige Region ist die Quelle, Pixel für Pixel, und liest sich für mindestens einen Leser wie sie. Liest ein Leser ein Item im Original, aber nicht im unverbrannten Export, misst die Kette nichts (Exit 2); liest kein Leser ein Item, ist die Szene VOID | `negativ_auftrag`, `negativ_pixel`; `test_kontrolle_ohne_lesung_ist_messfehler`, `test_was_kein_leser_liest_ist_void` |
+| F6 | Eine Lücke im Kasten-Bezug wird nie PASS: ein Item ohne Kasten, eines, das nur über eine andere Zeile geortet ist, eine Item-Zeile, die neben jedem Kasten lesbar bleibt, ein Item, das der zweite Leser nie gelesen hat, oder gar kein zweiter Leser | `ohne_kasten`, `indirekt_geortet`, `daneben`, `ungelesen`, `indep_verfuegbar` → UNVOLLSTAENDIG, Exit-Code 0 |
+| F7 | Berichtet, nie gerichtet: die native Bestätigung jeder Box (`verify`, `why`) und wie viel Grauwert-Spanne ein Blur in einer Box lässt — ein Maß ohne Schwelle, denn derselbe Anteil ist in der einen Szene nichts zu lesen und in der anderen ein Name; was eine Blur-Box lesbar lässt, entscheidet die gestreckte Lesung (F4) | `native_verify`, `native_warum`, `restamplitude` (nur BLUR) |
+| F8 | Exit-Codes: 1 bei FAIL; 2 bei Messfehler (Binärdatei fehlt oder ist älter als ihr Quelltext, Job ohne Ausgabe, stumme Kontrolle, unbekannte Szene, VOID-Szene, zweiter Leser fehlt trotz `PRIVATESHOT_REQUIRE_INDEP_OCR=1`); 0 bei PASS und UNVOLLSTAENDIG | `test_fail_verlaesst_den_exit_code`, `test_job_ohne_ausgabe_ist_messfehler`, `test_void_ist_kein_pass`, `test_unbekannte_szene_ist_messfehler`, `test_fehlendes_binary_endet_vor_dem_modell`, `test_unvollstaendig_und_pass_bleiben_bei_null` |
+| F9 | Der Treiber verweigert, was er nicht messen kann: eine unlesbare Jobliste und eine Regionenzeile ohne Datentyp und Stil enden mit Exit 2 und schreiben keinen Export; einen unbekannten Modus überspringt er mit Meldung | `tests/test_bench_jobs.py` gegen die echte Binärdatei |
+| F10 | Gegen die echte Binärdatei: Zugangsdialog (S21) und Videokonferenz (S27) sind PASS; die gezoomte Tabelle (S28) ist UNVOLLSTAENDIG, weil kein Leser zwei Straßen der Tabelle ortet und sie ohne Kasten lesbar bleiben; die Präsentationsfolie (S26) ist FAIL, weil der Blur der Standardstärke den 44-px-Namen lesbar lässt — keiner der beiden Leser liest ihn bei 1× oder 3×, RapidOCR liest ihn über den gestreckten Ausschnitt, das Auge auf dem Export selbst. Nirgends ein Pixelfehler, nirgends ein lesbarer Rest in einer Box der drei anderen Stile | `tests/test_studio_export_echt.py` (überspringt ohne Binärdatei oder Modelle; mit `PRIVATESHOT_REQUIRE_INDEP_OCR=1` ist ein fehlender zweiter Leser ein Fehler) |
+
+Stand 13.12.2026, alle 13 Szenen: 10 PASS, 2 UNVOLLSTAENDIG (S16, S28), 1 FAIL (S26), Exit 1.
+In keiner Box von Blackout, Pixelate und SmartFill und in keiner Blur-Box außer der einen liest
+ein Leser einen Rest — auch nicht in der gestreckten Kopie. Die FAIL-Szene ist ein Befund im
+Produkt, nicht im Messgerät: gemessen, im Ausgang benannt und von einem Test gehalten (F10);
+behoben ist er nicht, denn `src/` lag außerhalb der Welle, die ihn fand. Was nicht PASS ist und
+warum, steht im Wellenprotokoll (Wave 19) unter „Grenzen“. Nach dem Lauf liegen unter
+`--ausgabe` die Quellen aller Szenen und die Exporte der letzten; wer die Blätter einer Szene
+behalten will, gibt ihr ein eigenes `--ausgabe`. Sie sind der Sichtbeweis; eingecheckt wird davon
+nichts.
 
 ---
 
