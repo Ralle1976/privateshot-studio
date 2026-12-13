@@ -17,7 +17,6 @@ from pathlib import Path
 
 from .daten import (
     ADRESSE,
-    ANJA,
     ANNA,
     BIRTE,
     CLAUDIA,
