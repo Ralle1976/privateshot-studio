@@ -46,8 +46,16 @@ bevor der Renderer fertig ist.
 | A9 | WebP wird pixelgenau dekodiert, wo dieses Windows einen WebP-Decoder hat; ohne Decoder heißt die Zeile `[SKIP]` und nennt die Antworten dieses Windows (Klasse nicht registriert, WIC-Code) | verlustfreies 16×16-WebP, byteweise; Gang durch WIC Schritt für Schritt |
 | A10 | Eine WebP-Datei, die nicht dekodiert, nennt den fehlenden Decoder als zweiten Grund | Müll-Bytes in einer `.webp`, Fehlertext |
 
-Quelltext-Verdrahtung (pytest): `build_native.py` enthält den Modulnamen und den Schalter;
-`main_win32.cpp` enthält `ID_BTN_OPEN_FILE`, das Menü-Kommando und `OFN_DONTADDTORECENT`.
+Quelltext-Verdrahtung (pytest, `tests/test_image_file_io.py`): der Loader trägt die Signatur
+`bool LoadImageFileIntoEditor(` und räumt bei einem Bild, das nicht dekodiert, auf, bevor er
+zurückkehrt; der Öffnen-Dialog (`bool OpenImageFileIntoEditor(`) endet im Loader und setzt
+`OFN_DONTADDTORECENT` und `OFN_NOCHANGEDIR`; ein nackter Pfad auf der Kommandozeile führt in
+denselben Loader; Loader und Dialog rufen keinen Schreiber auf der Platte. Die Steuer-ID
+`ID_BTN_OPEN_FILE` (jetzt in `win32_app_state.h`) und der Befehl, der sie auslöst, prüft kein
+Test — das war schon vor dieser Welle so. Die Schale ist seit Wave 18 eine Übersetzungseinheit
+mit 21 Teilen (`win32_*.h`); die Tests lesen sie als einen Text — die Einheit mit jedem Teil an
+Stelle seiner Include-Zeile (`tests/app_source.py`) — und bekommen damit dieselbe Antwort wie
+früher aus der einen Datei.
 
 Screenshot-Beweis: `privateshot_capture_hero.png` (Startseite mit der flachen Schaltfläche,
 ohne Geister-Kachel), `privateshot_capture_file_opened.png` (Editor nach dem Öffnen; das

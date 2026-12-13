@@ -209,6 +209,14 @@ begründet; alternativ wäre eine künstliche Naht entstanden. Nachvollzogen und
   stammen aus dem Editor-View-Selbsttest an der dokumentierten Naht. Die im Wellenprotokoll
   versprochene eigene Teilungs-Architektur-Step bleibt fällig und sollte nicht weiter
   aufgeschoben werden; der Selbsttest allein wird mit jeder D-Welle weiter wachsen.
+  *Nachtrag Wave 18 (2026-12-13):* der Posten ist erledigt — die Schale liegt in 21 Teilen
+  (`win32_*.h`) neben einer Einheit von 503 Zeilen, byteweise umgezogen und auf Zeilen-,
+  Objekt- und Bildebene nachgemessen; Maße, Beweise und Grenzen stehen in
+  `docs/wave-18-privateshot-studio.md`. Dieser Nachtrag ändert kein Urteil des Audits.
+  Wo dieses Blatt die eine Datei als Ort nennt, gilt seit dieser Welle der Teil: die 41
+  `check()`-Assertions des Editor-View-Selbsttests (Abschnitt oben) liegen in
+  `win32_proofs.h`; die in §10 als Owner-Posten geführte Teilung ist als Arbeitspaket
+  erledigt, Merge und Release bleiben dort.
 - **P3 — `segment_reread.cpp` (533 Zeilen)** liegt leicht über der Teilungs-Schwelle des
   300-Zeilen-Signals, aber unter der harten Grenze; Spiegel-Charakter (1:1 zur
   Pipeline-Referenz) ist ein legitimer Grund, sie zusammenzuhalten — beim Andocken von
