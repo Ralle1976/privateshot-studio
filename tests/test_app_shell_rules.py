@@ -133,6 +133,15 @@ def test_a_trailing_comment_leaves_the_code(old: str, new: str, added: bool) -> 
     assert reader.comment_added(before, after) is added
 
 
+def test_a_comment_never_spans_a_line_break() -> None:
+    """A slash that ends a line and a comment mark that starts the next one are two tokens: the
+    compiler reads a division and then a multiplication or another division. What closes a
+    comment is code where none is open."""
+    entries = reader.lex(["double ratio = total /", "*count;", "int a = b /", "/ 2;", "int c = d /", "*/"])
+    assert [(entry.start, entry.end) for entry in entries] == [("code", "code")] * 6
+    assert not any(any(entry.mask) for entry in entries)
+
+
 def test_block_edges_stand_alone_in_code() -> None:
     lines = reader.lex(["namespace {", "} // namespace", " namespace {", "namespace { // a note",
                         'const char* s = R"(', "namespace {", ')";', "// namespace {"])

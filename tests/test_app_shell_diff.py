@@ -176,6 +176,11 @@ def test_a_pure_split_passes_the_check(split: tuple[Path, str], capsys: pytest.C
                  True, id="the slash of a division became the start of a comment"),
     pytest.param("main_win32.cpp", "    return value /\n", "    return value /   // a note\n",
                  False, id="a comment at the end of a line that ends in a division"),
+    # A slash that ends a line and a comment mark that starts the next one are two tokens.
+    pytest.param("main_win32.cpp", "    return value /\n", "    return value /\n// a note\n",
+                 False, id="a comment line was inserted after a line that ends in a division"),
+    pytest.param("main_win32.cpp", "    return value /\n", "    return value /\n/* a note */\n",
+                 False, id="a block comment line was inserted after a line that ends in a division"),
     pytest.param("win32_ahead.h", "    return value;", "    return value;   // a note \\", True,
                  id="a comment at the end of a line continues onto the next line"),
     pytest.param("main_win32.cpp", "#define KEPT_STEP \\", "#define KEPT_STEP \\   // a note", True,
