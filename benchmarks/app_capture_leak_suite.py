@@ -93,7 +93,7 @@ from app_capture_kontrolle import pruefe_kontrolle
 from app_capture_schreib_achse import pruefe_szene
 from independent_ocr import IndependentOcr, require_indep_ocr
 from mbert_pass import MbertPass
-from testkorpus import apps_leak
+from testkorpus import apps_leak, apps_leak_erweitert
 from testkorpus.daten import Erwartungen
 
 from src.pipeline.ocr_engine import Stage1LayoutOCREngine
@@ -114,9 +114,19 @@ SZENEN = {
     "S19_Messenger_Zitat.png": apps_leak.s19_messenger_zitat,
     "S20_Dokument_Ansicht_Kommentare.png": apps_leak.s20_dokument_viewer,
     "S21_Zugangsdialog.png": apps_leak.s21_zugangsdialog,
+    # Issue #5 expansion: helpdesk ticket, calendar week, CRM record, git history.
+    "S22_Helpdesk_Ticket.png": apps_leak_erweitert.s22_helpdesk_ticket,
+    "S23_Kalender_Wochensicht.png": apps_leak_erweitert.s23_kalender_woche,
+    "S24_CRM_Kundenakte.png": apps_leak_erweitert.s24_crm_kundenakte,
+    "S25_Git_Historie.png": apps_leak_erweitert.s25_git_historie,
 }
-# Control screen without any personal data: every redaction here is a false alarm.
+# Control screens without any personal data: every redaction here is a false alarm.
+# C6 was the loan calculator; C7 adds the everyday file explorer (issue #5 expansion).
 KONTROLLE = "C6_Kreditrechner.png"
+KONTROLLEN = {
+    KONTROLLE: apps_leak.c6_kreditrechner,
+    "C7_Explorer_Ordneransicht.png": apps_leak_erweitert.c7_explorer_ohne_daten,
+}
 
 
 def main() -> int:
@@ -196,12 +206,15 @@ def main() -> int:
             unvollstaendig += 1
         drucke_detektor_befund(name, befund)
 
-    kontrolle = pruefe_kontrolle(
-        apps_leak.c6_kreditrechner, args.models_dir, args.ausgabe, engine, KONTROLLE
-    )
-    drucke_kontrolle(kontrolle, KONTROLLE)
-    if kontrolle["status"] == "FAIL":
-        fehler += 1
+    kontrolle_fehler = 0
+    for kontrolle_name, kontrolle_funktion in KONTROLLEN.items():
+        kontrolle = pruefe_kontrolle(
+            kontrolle_funktion, args.models_dir, args.ausgabe, engine, kontrolle_name
+        )
+        drucke_kontrolle(kontrolle, kontrolle_name)
+        if kontrolle["status"] == "FAIL":
+            kontrolle_fehler += 1
+    fehler += kontrolle_fehler
 
     print()
     if fehler:
