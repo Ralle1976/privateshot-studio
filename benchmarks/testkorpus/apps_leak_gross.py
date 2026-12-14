@@ -1,12 +1,13 @@
 """Large-type desktop layouts (issue #5): three screens whose personal data is set big.
 
 The scenes S16..S25 print their names, mailboxes and numbers at 11 to 18 px - the
-type of a form, a list or a terminal. A pixelate of 12 px blocks and a blur of
-radius 6 (the product's defaults) erase that comfortably, which says nothing about
-the type a screenshot hits just as often: a slide, a name tag under a video, a
-caption line, a spreadsheet at 200 % zoom. There a letter is two to five times
-as tall, and a mosaic or a blur of the same strength may leave it legible. These
-three scenes are that case, for every redaction style.
+type of a form, a list or a terminal. A pixelate of 12 px blocks and a blur erase
+that comfortably, which says nothing about the type a screenshot hits just as
+often: a slide, a name tag under a video, a caption line, a spreadsheet at 200 %
+zoom. There a letter is two to five times as tall, and a blur whose radius did not
+grow with it left the slide's name legible - the reason the blur radius follows
+the height of its box since wave 20. These three scenes are that case, for every
+redaction style.
 
 Every name, address, number and mailbox comes from the shared invented inventory in
 daten.py - nothing here is real, nowhere else in the corpus is the type this large.

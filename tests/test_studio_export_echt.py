@@ -73,22 +73,16 @@ def test_gegen_das_echte_binary(echte_kette, tmp_path, monkeypatch):
     _sauber(bericht)
 
 
-def test_der_blur_der_folie_laesst_den_namen_lesbar(echte_kette, tmp_path, monkeypatch):
-    """A finding in the product, held against the real export: the default blur radius
-    leaves the 44 px name of the slide readable. Neither reader reads it at 1x or at 3x;
-    over the crop with its grey range stretched, RapidOCR reads it again ("Vorstand:Macimiian
-    von Bergmann") - and an eye reads it on the export without any stretch. The gate says
-    FAIL. When the export closes this, the pin fails and goes with it."""
+def test_der_blur_der_folie_traegt_den_namen_nicht_mehr(echte_kette, tmp_path, monkeypatch):
+    """The slide against the real export: the 44 px name in its 58 px box is burned with
+    a blur radius that grows with the height of the box. Neither reader reads the name,
+    the address, the phone number or the account at 1x, at 3x or in a stretched blur
+    crop. While the radius was the fixed 6, RapidOCR read the name in the stretched crop
+    ("Vorstand:Macimiian von Bergmann") and an eye read it on the export unstretched."""
     bericht = _messe(FOLIE, echte_kette, tmp_path, monkeypatch)
-    assert bericht["status"] == "FAIL", bericht
+    assert bericht["status"] == "PASS", bericht
     assert (bericht["ohne_kasten"], bericht["ungelesen"], bericht["daneben"]) == ([], [], [])
-    assert bericht["negativ_pixel"] == [] and all(e["pixel"] == [] for e in bericht["exporte"])
-    lecks = [(e["job"], name, art, zeile) for e in bericht["exporte"] for name, b in e["leser"].items()
-             for art in ("ueberlebt", "verschmiert", "gestreckt") for zeile in b[art]]
-    (leck,) = lecks
-    assert leck[:3] == ("manuell_blur", "indep", "gestreckt")
-    # The first name comes back with letters off; which ones is the recogniser's, not the export's.
-    assert leck[3].endswith("von Bergmann"), leck
+    _sauber(bericht)
 
 
 @pytest.mark.parametrize("name", [KONFERENZ, ZOOM_TABELLE])

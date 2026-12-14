@@ -37,6 +37,7 @@ NATIVE_GATES: list[tuple[str, list[str]]] = [
     ("self-test", ["--self-test"]),
     ("export policy", ["--test-export-policy"]),
     ("ink growth", ["--test-ink-growth"]),
+    ("blur scale", ["--test-blur-scale"]),
     ("v2 workflow", ["--test-v2-workflow"]),
     ("v3 annotations", ["--test-v3-annotations"]),
     ("knowledge pack", ["--test-knowledge-pack"]),

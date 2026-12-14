@@ -28,8 +28,8 @@ Exit code `0` = GO, `1` = NO-GO (at least one precondition failed).
 
 ## Known state of the published release
 
-**The public tag `v3.0.0` is not safe to redistribute.** It points at the
-initial release commit and predates three privacy fixes:
+**The public tags `v3.0.0` and `v3.1.0` are not safe to redistribute.** `v3.0.0`
+points at the initial release commit and predates three privacy fixes:
 
 - the export doubt gate (the clipboard and quick-save paths wrote unredacted
   open doubts to the file while reporting "DSGVO-geschwärzt"),
@@ -37,10 +37,15 @@ initial release commit and predates three privacy fixes:
   the burned file),
 - the opt-in IP address protection layer.
 
+Both tags predate a fourth fix:
+
+- the blur radius that follows the box (large type was blurred with the 6 px
+  radius of UI type; a 44 px name stayed readable in the stretched crop).
+
 The gate reports this under **Public release tags** as a warning: a published
 tag cannot be un-published, so the obligation is to name it in the release
 notes. The blocking check is **Release candidate**: the commit you are about to
-tag must carry all three fixes, and it does as soon as the reviewed branch is
+tag must carry all four fixes, and it does as soon as the reviewed branch is
 merged.
 
 ## Human steps (the agent does not perform these)
@@ -54,15 +59,22 @@ merged.
    python scripts/check_showcase_freshness.py
    python scripts/release_readiness.py
    ```
-3. Tag the **merged** commit (not the branch tip):
+3. Raise the version first, then tag the **merged** commit (not the branch tip)
+   under it. `v3.1.0` is published and predates the blur radius fix, so it
+   cannot be reused. One version in four places: `APP_VERSION` in
+   `scripts/package_portable.py`, `FILEVERSION` in `src/native/resources.rc` and
+   `src/native/installer.rc`, and the version named in `README.md` and
+   `CHANGELOG.md` - `python scripts/release_checks.py` compares them under
+   **Release identity**. With `v3.2.0` as the example:
    ```bash
-   git tag -a v3.1.0 -m "PrivateShot Studio v3.1.0"
-   git push origin v3.1.0
+   git tag -a v3.2.0 -m "PrivateShot Studio v3.2.0"
+   git push origin v3.2.0
    ```
 4. Publish the release with the signed `PrivateShot.exe` and
    `PrivateShot-Setup.exe` as assets, and note in the release text that
    `v3.0.0` predates the export doubt gate, the ink growth fix and the IP
-   protection layer.
+   protection layer, and that both `v3.0.0` and `v3.1.0` predate the blur
+   radius fix.
 5. Update `CHANGELOG.md`: rename the `[Unreleased]` section to the released
    version, and start a fresh `[Unreleased]` section.
 6. **Check the GitHub account's email setting once.** The platform's merge UI

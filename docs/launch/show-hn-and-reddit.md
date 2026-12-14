@@ -243,7 +243,7 @@ are in docs/launch/ of the repo.
 | User-space installer (no admin), portable zip with portable.mode | README release section; `src/native/installer_main.cpp` (HKCU key, `%LOCALAPPDATA%`), `package_portable.py` |
 | Self-signed signature until EV/OV cert | README SmartScreen note |
 | MIT | README / LICENSE |
-| v3.1.0 recommended; v3.0.0 predates 3 privacy fixes (export-doubt gate, ink-growth, IP layer) | CHANGELOG.md |
+| v3.1.0 recommended; v3.0.0 predates 3 privacy fixes (export-doubt gate, ink-growth, IP layer); both tags predate the blur radius that follows the box, which is not released yet | CHANGELOG.md, docs/RELEASE-CHECKLIST.md |
 | Demo images rendered by the real test-suite write path, gate-certified | `scripts/render_launch_visuals.py`, `benchmarks/app_capture_schreib_achse.py` |
 
 **Do not say anywhere:**

@@ -20,6 +20,7 @@ from PIL import Image
 from tests.test_native_fixes import BENCH_EXE, REPO_ROOT
 
 WEISS, SCHWARZ = (255, 255, 255, 255), (0, 0, 0, 255)
+TINTE = (25, 25, 25, 255)
 STILE = ("BLACKOUT", "PIXELATE", "BLUR", "smartfill")
 BERICHT = {"ok": True, "w": 40, "h": 30, "out_w": 40, "out_h": 30,
            "boxes": [{"x": 5, "y": 5, "w": 10, "h": 10, "style": "BLACKOUT", "verify": True, "why": ""}]}
@@ -32,16 +33,21 @@ def _lauf(jobs: Path) -> subprocess.CompletedProcess[str]:
                           encoding="utf-8", timeout=120, check=False)
 
 
-def _export(tmp_path: Path, region: str, mit_balken: bool = False) -> tuple[Path, Path, subprocess.CompletedProcess]:
-    """One export job over a white picture of 40 x 30: the source, the output, the run.
+def _export(tmp_path: Path, region: str, mit_balken: bool = False,
+            bild: Image.Image | None = None) -> tuple[Path, Path, subprocess.CompletedProcess]:
+    """One export job: the source, the output, the run.
 
-    With `mit_balken` a black bar lies inside the region at (5, 5): ink a blur and a
-    pixelate need, or they would turn white into white.
+    Without `bild` the source is a white picture of 40 x 30; with `mit_balken` a black
+    bar lies inside the region at (5, 5): ink a blur and a pixelate need, or they would
+    turn white into white.
     """
     quelle, ausgabe = tmp_path / "quelle.png", tmp_path / "export.png"
-    with Image.new("RGBA", (40, 30), WEISS) as bild:
-        if mit_balken:
-            bild.paste(SCHWARZ, (7, 8, 14, 12))
+    if bild is None:
+        with Image.new("RGBA", (40, 30), WEISS) as blatt:
+            if mit_balken:
+                blatt.paste(SCHWARZ, (7, 8, 14, 12))
+            blatt.save(quelle)
+    else:
         bild.save(quelle)
     (tmp_path / "export.png.regions").write_text(region, encoding="ascii", newline="\n")
     jobs = tmp_path / "jobs.tsv"
@@ -113,6 +119,29 @@ def test_stil_brennt_nur_seine_region(stil: str, tmp_path: Path) -> None:
                for x in range(40) for y in range(30) if not (5 <= x < 15 and 5 <= y < 15))
     bericht = json.loads((tmp_path / "export.png.json").read_text(encoding="utf-8"))
     assert [b["style"] for b in bericht["boxes"]] == [stil]
+
+
+def test_blur_einer_hohen_box_verwischt_die_balken(tmp_path: Path) -> None:
+    """The default blur radius grows with the height of its box.
+
+    Bars of 8 px every 32 px in a box of 58 px - the height of the box the 44 px name
+    of a slide is burned in. At the fixed radius of 6 the blur left the rhythm of the
+    bars standing, 119 grey levels from crest to trough, and the verifier of the
+    burn refused the box. Through the real export the bars now leave a ripple of a few
+    grey levels and the verifier passes.
+    """
+    x, y, w, h = 20, 20, 200, 58
+    with Image.new("RGBA", (240, 100), WEISS) as bild:
+        for bx in range(x + 14, x + w - 21, 32):
+            bild.paste(TINTE, (bx, y + 7, bx + 8, y + h - 7))
+        _quelle, ausgabe, res = _export(tmp_path, f"{x} {y} {w} {h} MANUAL_REDACTION BLUR\n", bild=bild)
+    assert res.returncode == 0, res.stderr
+    with Image.open(ausgabe) as a:
+        grau = a.convert("L").load()
+    zeile = [grau[i, y + h // 2] for i in range(x + 40, x + w - 40)]
+    assert max(zeile) - min(zeile) <= 23, f"the rhythm of the bars is still in the blur: {max(zeile) - min(zeile)} grey levels"
+    bericht = json.loads((tmp_path / "export.png.json").read_text(encoding="utf-8"))
+    assert [(b["verify"], b["why"]) for b in bericht["boxes"]] == [(True, "")]
 
 
 def test_unlesbare_jobliste_ist_kein_sauberer_lauf(tmp_path: Path) -> None:

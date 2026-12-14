@@ -26,11 +26,12 @@ sys.path.insert(0, str(REPO_ROOT / "scripts"))
 import release_checks as rc
 import release_tags as rt
 
+# Every marker the release gate looks for; a file can carry more than one.
 MARKER_FILES = {
-    "src/native/export_policy.cpp": "PromoteOpenDoubtsToRedact",
-    "src/native/main_win32.cpp": "ResolveExportDoubts",
-    "src/native/redaction_ops.cpp": "GrowBoxToInk",
-    "src/native/ip_detect.cpp": "IpLiteralKind",
+    "src/native/export_policy.cpp": ("PromoteOpenDoubtsToRedact",),
+    "src/native/main_win32.cpp": ("ResolveExportDoubts",),
+    "src/native/redaction_ops.cpp": ("GrowBoxToInk", "BlurRadius(b.strength, b.h)"),
+    "src/native/ip_detect.cpp": ("IpLiteralKind",),
 }
 
 
@@ -48,10 +49,10 @@ def _make_repo(tmp_path: Path, with_fixes: bool, name: str = "repo") -> Path:
     _git(repo, "add", ".")
     _git(repo, "commit", "-q", "-m", "base")
     if with_fixes:
-        for rel, marker in MARKER_FILES.items():
+        for rel, markers in MARKER_FILES.items():
             target = repo / rel
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(f"// {marker}\n", encoding="utf-8")
+            target.write_text("".join(f"// {marker}\n" for marker in markers), encoding="utf-8")
         _git(repo, "add", ".")
         _git(repo, "commit", "-q", "-m", "privacy fixes")
     return repo
@@ -85,7 +86,7 @@ def test_a_commit_without_the_privacy_fixes_blocks_the_release(tmp_path):
     repo = _make_repo(tmp_path, with_fixes=False)
     check = rt.check_release_candidate(repo)
     assert check.status == rt.STATUS_FAIL
-    assert "3/3" in check.detail
+    assert "4/4" in check.detail
 
 
 def test_a_commit_with_the_privacy_fixes_passes(tmp_path):

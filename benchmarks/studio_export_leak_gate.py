@@ -11,9 +11,10 @@ that share nothing what is still readable inside the boxes:
 
 per style (BLACKOUT, PIXELATE, BLUR, smartfill), at two sizes: the whole file, and
 every box magnified three times - the view of a user who zooms into the export. A
-blur box once more over the same crop with its grey range stretched: the default
-radius leaves the 44 px name of the slide readable to an eye where both readers
-see nothing, and stretched RapidOCR reads it again.
+blur box once more over the same crop with its grey range stretched: a blur does
+not delete ink, it spreads it. This reading found the 44 px name of the slide in a
+box of the fixed radius, where both readers saw nothing at 1x and 3x. The radius
+follows the height of the box since wave 20; this reading is what holds it there.
 The manual boxes are drawn where the two readings put the items: the front-end tokenises
 large type into pieces, RapidOCR reads the line whole, and both readings go in. The jobs
 are built in `studio_export_jobs.py`, the readings in `studio_export_lese_probe.py`,

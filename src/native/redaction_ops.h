@@ -89,9 +89,12 @@ bool VerifyBurnedBox(
     std::string& why
 );
 
-// Effective pixelate block size / blur radius for a strength value (0 = default).
+// Effective pixelate block size for a strength value (0 = default).
 int PixelateBlockSize(int strength);
-int BlurRadius(int strength);
+// Effective blur radius for a strength value (0 = default). The default is half the
+// height of the box it is blurred in, rounded down and never less than 6, so that the
+// blur is as wide as the type inside the box.
+int BlurRadius(int strength, int box_height);
 
 // Maximum |neighbour difference| over B, G, R inside the box.
 int MaxLocalGradient(const std::vector<uint8_t>& bgra, int img_w, int img_h, const Box& box);

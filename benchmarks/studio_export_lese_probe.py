@@ -12,13 +12,14 @@ word inside a small box reaches them as few strokes; the magnified crop is the
 view a user gets from zooming into the export.
 
 A blur box is read a third time: the same crop with its grey range stretched over
-the full range. A blur does not delete ink, it spreads it, and the 44 px name of
-the slide stays readable to an eye in a box the default radius leaves while both
-recognisers read nothing of it at 1x and at 3x. Stretched - the contrast knob of
-a picture viewer - RapidOCR reads that name again ("von Bergmann" whole), and the
-same stretch reads nothing in the small type of the other scenes. What the
-stretched crop does not read is not proven unreadable to an eye; that limit is
-not this gate's to set.
+the full range. A blur does not delete ink, it spreads it. This reading is what
+found the leak of the fixed blur radius: the 44 px name of the slide was readable
+to an eye, both recognisers read nothing of it at 1x and at 3x, and stretched -
+the contrast knob of a picture viewer - RapidOCR read the name again ("von
+Bergmann" whole). The radius follows the height of the box since wave 20; with it
+the same stretch reads nothing in any scene of the corpus. What the stretched
+crop does not read is not proven unreadable to an eye; that limit is not this
+gate's to set.
 
 What counts as a readable rest of an item - the same rules for both readers:
 

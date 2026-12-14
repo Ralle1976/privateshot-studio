@@ -41,6 +41,7 @@
 #include "v2_selftest.h"
 #include "export_policy_selftest.h"
 #include "ink_growth_selftest.h"
+#include "blur_scale_selftest.h"
 #include "resource.h"
 
 #include <algorithm>
@@ -360,6 +361,14 @@ int wmain(int argc, wchar_t** argv) {
             std::fflush(nullptr);
             TerminateProcess(GetCurrentProcess(), static_cast<UINT>(ink_rc));
             return ink_rc;
+        }
+        if (wcscmp(argv[i], L"--test-blur-scale") == 0) {
+            int blur_rc = privateshot::v2::RunBlurScaleSelfTest();
+            std::cout.flush();
+            std::cerr.flush();
+            std::fflush(nullptr);
+            TerminateProcess(GetCurrentProcess(), static_cast<UINT>(blur_rc));
+            return blur_rc;
         }
         if (wcscmp(argv[i], L"--test-image-file-io") == 0) {
             ULONG_PTR gdip_tok = 0;

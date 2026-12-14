@@ -63,7 +63,7 @@ Download the pre-built Windows 10/11 (x64) binaries from [**Releases**](https://
   - **48 px single-row top header**: Mode switch (`Screenshot-Editor` / `Datei-Wächter`), capture controls, 50-step Undo/Redo, zoom, and direct export (`Kopieren`, `Schnell-PNG`, `Speichern`).
   - **54 px left tool icon-rail (11 tools, 1-key shortcuts)**:
     - `V` **Select / Transform** — select, move, resize corners or Bezier control points, delete (`Del`), duplicate (`Ctrl+D`)
-    - `M` **Redaction Mask** — `Schwärzen` (`#000000` Blackout), `Pixelig` (12 px block average), `Weichzeichnen` (two-pass separable box blur), and **`Smart-Fill`** (auto 2 px border median or sampled pipette color)
+    - `M` **Redaction Mask** — `Schwärzen` (`#000000` Blackout), `Pixelig` (12 px block average), `Weichzeichnen` (two rounds of a separable box blur; the radius is half the box height, at least 6 px), and **`Smart-Fill`** (auto 2 px border median or sampled pipette color)
     - `A` **Arrows & Lines** — Straight, Curved Bezier, Double-Head, Line, and Callout with configurable width, color, and drop shadow
     - `R` **Shapes** — Rectangle, Rounded Rectangle, Ellipse, and Spotlight (outline or filled)
     - `H` / `P` **Highlighter & Freehand Pen** — semi-transparent marker and smoothed polyline pen
@@ -148,6 +148,7 @@ python scripts/release_readiness.py
 .\build\PrivateShot.exe --test-v3-annotations
 .\build\PrivateShot.exe --test-export-policy
 .\build\PrivateShot.exe --test-ink-growth
+.\build\PrivateShot.exe --test-blur-scale
 .\build\PrivateShot.exe --test-knowledge-pack
 .\build\PrivateShot.exe --validate-knowledge-pack .\models\privateshot_seed_knowledge.json
 .\build\PrivateShot.exe --test-file-guard

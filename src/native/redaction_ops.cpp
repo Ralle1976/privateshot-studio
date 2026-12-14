@@ -11,6 +11,13 @@ namespace {
 constexpr int kDetectedBleedPx = 4;
 constexpr int kDefaultPixelateBlock = 12;
 constexpr int kDefaultBlurRadius = 6;
+// The default blur radius is half the height of the box, one pixel per this many
+// pixels of it and never below 6. Radius 6 is the blur of a line of UI type with its
+// bleed; in the 58 px box of a 44 px name it left the letter rhythm standing, and a
+// second reader read the name in the stretched crop. Half the height is the narrowest
+// rule that flattens a line without descenders too: its box is the shortest a line of
+// its size gets.
+constexpr int kBlurHeightPerRadiusPx = 2;
 
 // The OCR rectangle is an estimate, not a measurement: the app reads an upscaled,
 // re-rendered copy of the screen, so for small type the reported word box can stop a
@@ -198,6 +205,26 @@ void PixelateBox(std::vector<uint8_t>& bgra, int img_w, const Box& b) {
     }
 }
 
+// The sum of the first sliding window, the one centred on the first pixel of a
+// line: that pixel `radius + 1` times, the line up to its last pixel once each
+// and that last pixel again for every sample beyond it - the window over the
+// replicated edge in as many steps as the line is long, whatever the radius. A
+// line is a row (stride 4) or a column (stride: one pixel row).
+void FirstWindowSum(const uint8_t* line, size_t stride, int length, int radius, int& b, int& g, int& r) {
+    const int reach = std::min(radius, length - 1);
+    const int beyond = radius - reach;
+    const uint8_t* last = line + static_cast<size_t>(length - 1) * stride;
+    b = (radius + 1) * line[0] + beyond * last[0];
+    g = (radius + 1) * line[1] + beyond * last[1];
+    r = (radius + 1) * line[2] + beyond * last[2];
+    for (int i = 1; i <= reach; ++i) {
+        const uint8_t* p = line + static_cast<size_t>(i) * stride;
+        b += p[0];
+        g += p[1];
+        r += p[2];
+    }
+}
+
 // Separable box blur. Two rounds (horizontal+vertical, then horizontal+vertical
 // again) approximate a gaussian. A single round still leaves 20/255 stripes on a
 // 1 px checkerboard, which is readable; the second round removes them. Sampling
@@ -210,13 +237,7 @@ void BoxBlurPass(std::vector<uint8_t>& dst, const std::vector<uint8_t>& src, int
             const uint8_t* srow = src.data() + static_cast<size_t>(y) * w * 4;
             uint8_t* drow = dst.data() + static_cast<size_t>(y) * w * 4;
             int sum_b = 0, sum_g = 0, sum_r = 0;
-            for (int d = -radius; d <= radius; ++d) {
-                const int sx = std::max(0, std::min(w - 1, d));
-                const uint8_t* p = srow + static_cast<size_t>(sx) * 4;
-                sum_b += p[0];
-                sum_g += p[1];
-                sum_r += p[2];
-            }
+            FirstWindowSum(srow, 4, w, radius, sum_b, sum_g, sum_r);
             for (int x = 0; x < w; ++x) {
                 drow[x * 4 + 0] = static_cast<uint8_t>(sum_b / win);
                 drow[x * 4 + 1] = static_cast<uint8_t>(sum_g / win);
@@ -234,13 +255,8 @@ void BoxBlurPass(std::vector<uint8_t>& dst, const std::vector<uint8_t>& src, int
     } else {
         for (int x = 0; x < w; ++x) {
             int sum_b = 0, sum_g = 0, sum_r = 0;
-            for (int d = -radius; d <= radius; ++d) {
-                const int sy = std::max(0, std::min(h - 1, d));
-                const uint8_t* p = src.data() + (static_cast<size_t>(sy) * w + x) * 4;
-                sum_b += p[0];
-                sum_g += p[1];
-                sum_r += p[2];
-            }
+            FirstWindowSum(src.data() + static_cast<size_t>(x) * 4, static_cast<size_t>(w) * 4, h, radius,
+                           sum_b, sum_g, sum_r);
             for (int y = 0; y < h; ++y) {
                 uint8_t* d = dst.data() + (static_cast<size_t>(y) * w + x) * 4;
                 d[0] = static_cast<uint8_t>(sum_b / win);
@@ -260,7 +276,7 @@ void BoxBlurPass(std::vector<uint8_t>& dst, const std::vector<uint8_t>& src, int
 }
 
 void BlurBox(std::vector<uint8_t>& bgra, int img_w, const Box& b) {
-    const int radius = BlurRadius(b.strength);
+    const int radius = BlurRadius(b.strength, b.h);
     const size_t region_bytes = static_cast<size_t>(b.w) * b.h * 4;
     std::vector<uint8_t> src(region_bytes);
     for (int y = 0; y < b.h; ++y) {
@@ -462,8 +478,8 @@ int PixelateBlockSize(int strength) {
     return std::max(8, std::min(64, strength));
 }
 
-int BlurRadius(int strength) {
-    if (strength <= 0) return kDefaultBlurRadius;
+int BlurRadius(int strength, int box_height) {
+    if (strength <= 0) return std::max(kDefaultBlurRadius, box_height / kBlurHeightPerRadiusPx);
     return std::max(3, std::min(24, strength));
 }
 
