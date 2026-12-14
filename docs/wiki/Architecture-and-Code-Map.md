@@ -1,56 +1,80 @@
 # Architecture & Code Map (Contributor Guide)
 
-This page maps the repository so new contributors can locate modules quickly without reading thousands of lines blindly.
+This page maps the repository (`main` @ Waves 16–20 + opt-in IP layer) so contributors can locate modules, hard invariants, and current refactoring boundaries without guessing.
 
-## 1. Module Map
+---
 
-### Native C++17 Core (`src/native/`)
-| File(s) | Responsibility | Test Entrypoint |
-|---|---|---|
-| `redaction_ops.h/.cpp` | Pure-BGRA pixel burning (`Blackout`, `Pixelate`, `Blur`, `SmartFill`; the default blur radius is half the height of the box, never below 6 px) & pixel-level `VerifyBurnedBox` proof | `--test-v2-workflow`, `--test-ink-growth`, `--test-blur-scale` |
-| `annotation_ops.h/.cpp` | 11-tool vector & pixel engine (5 arrow styles, shapes, highlighter, pen, text, step badges, eyedropper/HSV, 4K-safe iterative scanline flood-fill, crop, 50-step `StudioHistory`, and 3-stage `RenderFinalStudioExport`) | `--test-v3-annotations` |
-| `studio_ui.h/.cpp` | 4-zone Studio UI layout & GDI+ painting (48 px header, 54 px icon rail, 38 px dynamic property bar, HSV/Hex/RGB color picker popover, 9×9 live pipette loupe, collapsible DSGVO & layers sidebar) and the per-image view state `EditorView` (pan, zoom with a held crop, fit at the 10 % floor, clamped placement) | `--render-studio-proof`, `--test-editor-view` |
-| `monitor_geometry.h/.cpp` | Multi-monitor virtual desktop math, negative origins, per-monitor DPI scaling | `--test-v2-workflow` |
-| `quick_export.h/.cpp`, `v2_ui.h/.cpp` | Export naming templates (`%Y %m %d %H %M %S %n`), `CF_DIB` + `PNG` clipboard hand-off, PNG encoding, toast state | `--test-v2-workflow` |
-| `name_list.h/.cpp` | Pure comma/`und` name-list splitter extracted from `ClassifyTokens` | `--self-test` |
-| `segment_reread.h/.cpp` | The second reading of a bar-anchored token box (native mirror of `src/pipeline/segment_reread.py`): boxes between the measured separator bars, isolated crops read once at their own size and once at twice, the unchanged file-name rule over those readings; a step with an injected reader (extension hook B-3), pure C++ with no Windows headers | `tests/test_segment_reread.py` (builds with `g++` anywhere) |
-| `ip_detect.h/.cpp`, `ip_detect_selftest.cpp` | Pure IPv4/IPv6 literal recognizer for the opt-in IP protection layer (no `ws2_32`, no `inet_pton`); reads `quad:port`, the bracketed form `[2001:db8::1]:443`, a path behind the host, a remark in brackets behind the host (`192.0.2.5(Preferred)`), a login (`user@192.0.2.5`), a Windows network path and a zero the text recognition read as another sign (`e`, `o`, `O`, `@`, `ø`, `Ø` inside the digit groups of a literal: `192.e.2.5`, `2@3.@.113.5`; in a hextet all but `e`; every `@` of a word except one at its start is tried as the separator of a login); version shapes, a bare quad right behind a word ending in "version", and loopback addresses stay out. The self-test has its own file so that the recognizer stays small enough to read at once | `--self-test` (runs `RunIpDetectSelfTest`), `tests/test_ip_version_context.py`, `tests/test_native_ip_address.py`, `tests/test_ip_notations.py`, `tests/test_ip_notation_rules.py` |
-| `privateshot_inference.h/.cpp` | `Windows.Media.Ocr`, embedded DistilBERT NER INT8, 40-feature layout MLP, 24D Bounded EMA-RMSProp System-1 adapter, Zero-PII Knowledge Pack parser/validator, optional external `d1-2B-ONNX` runner | `--inspect-resources`, `--test-knowledge-pack`, `bench_eval.exe` |
-| `file_guard_engine.cpp`, `file_guard_ui.cpp` | Local folder watcher & RAM scanner for images, PDFs (flattened output, max 50 pages), `.msg`, and `.eml` | `--test-file-guard` |
-| `diag_pipe.h/.cpp` | Opt-in (`diag_pipe=0` default) local Named Pipe with `PIPE_REJECT_REMOTE_CLIENTS`, user-only SDDL DACL, DPAPI 256-bit token | `--test-diag-pipe` |
-| `image_file_io.h/.cpp`, `image_orientation.h/.cpp` | One image decoder for the editor and the file guard (PNG/JPEG/BMP/GIF/TIFF/WebP, 12 000 px / 64 MP / 96 MB limits, alpha composited over white, EXIF orientation 1–8 applied, `SecureZeroAndVerify` on the encoded bytes) | `--test-image-file-io` |
-| `window_capture.h/.cpp` | Window hit-test for the capture overlay: z-order, visible/not minimized, cloaked check via `DwmGetWindowAttribute`, window regions, click-through and own-process exclusion, DWM extended frame bounds clipped to the virtual desktop | `--test-window-capture` |
-| `snip_overlay*.h/.cpp`, `ui_shapes.h/.cpp` | Region overlay windows (one per monitor), dimmed frozen screen, drag/click/double-click/Enter gestures, hover highlight, instruction bar; pure hit-test and paint helpers kept separate from the window proc | `--test-snip-overlay` |
-| `scroll_stitch*.h/.cpp` | Row-signature stitcher: 25 % overlap, fixed header/footer detection, evidence-only slices (scrollbar/caret), nothing instead of rubbish, 12 000 rows / 64 MP caps | `--test-scroll-capture` |
-| `scroll_capture*.h/.cpp` | Scroll session: pill with Done/Cancel, click-through frame, 75 ms frame polling, Esc handling, `ScrollCaptureResult` hand-off | `--test-scroll-capture` |
-| `capture_proof.*`, `capture_scene.*` | Reproducible screenshot proofs on a second-process synthetic scene (hero, file opened, File-Guard edit, window hover, scroll session, stitched result); reads samples of its own pictures back (desk colour at the edge, the margins of every strip row, the scroll session's status line twice, the status banner of the editor pictures, the File-Guard's two buttons). The Windows CI job renders them on every run, fails when the renderer fails or a picture is missing, and keeps them as a short-lived artifact | `--render-capture-proof` |
-| `main_win32.cpp` | The app shell's one translation unit (512 lines): the include block, the export doubt gate (`ResolveExportDoubts`, which the release gate reads from this file as text) and `wmain` (CLI dispatch, window class, message loop). The shell's code is not written here: it goes into the `win32_*.h` part that owns it | Full integration |
-| `win32_*.h` (21 parts) | The app shell cut by responsibility, each included by the unit in definition order and each wrapped in its own block of the unit's anonymous namespace (so linkage and initialization order stay what they were in the single file): `win32_app_state.h` (control ids, messages, timers, UI structs, app state, shared forward declarations), `win32_theme_prefs.h`, `win32_draw_helpers.h`, `win32_editor_layout.h`, `win32_learning_ui.h`, `win32_countdown.h`, `win32_capture.h`, `win32_monitor_picker.h`, `win32_image_file_open.h`, `win32_lfm_deepscan.h`, `win32_delay_dialog.h`, `win32_menus_dialogs.h` (`About`, `ShortcutsAiDialog` / Knowledge Hub), `win32_studio_actions.h`, `win32_action_dispatch.h`, `win32_main_window_paint.h`, `win32_edge_sliders.h`, `win32_diag_pipe.h`, `win32_wndproc.h` (the main window procedure), `win32_cli_selftests.h`, `win32_cli_devtools.h`, `win32_proofs.h` | `tests/test_native_unit_split.py` (the shape of the split), `python scripts/app_shell_diff.py <rev> --check` (the shell of a revision, line by line) |
-| `installer_main.cpp` | User-space SHA-256-signed installer/uninstaller (no admin required) | `tests/test_privateshot_suite.py` |
+## 1. Native C++17 Module Map (`src/native/`)
 
-### Python Tooling, Verification & Benchmarks
+### Core Processing, Redaction & Annotation
+| File(s) | Responsibility | Lines (approx.) | Test Entrypoint |
+|---|---|---|---|
+| `redaction_ops.h/.cpp` | Pure-BGRA pixel burning (`Blackout`, `Pixelate`, `Blur` with box-height-adaptive radius, `SmartFill`) & `VerifyBurnedBox` pixel proof (split candidate <350 LOC in Wave 21) | ~683 | `--test-v2-workflow`, `--test-blur-scale` |
+| `annotation_ops.h/.cpp` | 11-tool vector & pixel engine (5 arrow styles, shapes/spotlight, highlighter, pen, inline text, auto-numbered step badges, eyedropper/HSV, 4K-safe iterative scanline flood-fill, crop, 50-step `StudioHistory`, 3-stage `RenderFinalStudioExport`) | ~1,348 | `--test-v3-annotations` |
+| `studio_ui.h/.cpp` | 4-zone Studio UI layout, `EditorView` clamped pan/zoom math, 5 CVD palettes, HSV/Hex color picker popover, 9×9 pipette loupe, collapsible DSGVO & layers sidebar | ~2,176 | `--render-studio-proof`, `--test-editor-view` |
+| `ui_text.h/.cpp` & `ui_shapes.h/.cpp` | Unified text rendering (`Segoe UI` + `Segoe UI Symbol` fallback for 20 status glyphs) & GDI+ shape helpers (`tests/test_ui_glyph_contract.py`) | small | `tests/test_ui_glyph_contract.py` |
+| `dialogs_ui.h/.cpp` | Native About dialog & Shortcuts / AI Knowledge Hub dialog (`F8`) | ~1,070 | `--test-knowledge-pack` |
+
+### Capture, File Opening & Scrolling
+| File(s) | Responsibility | Lines (approx.) | Test Entrypoint |
+|---|---|---|---|
+| `monitor_geometry.h/.cpp` | Multi-monitor virtual desktop math, negative origins, per-monitor DPI scaling | small | `--test-v2-workflow` |
+| `snip_overlay*.h/.cpp` | Interactive capture overlay (`snip_overlay.cpp`, `_paint.cpp`, `_target.cpp`) supporting free drag, window-click, monitor double-click, all-monitors Enter | modular | `--test-snip-overlay` |
+| `window_capture.h/.cpp` | Visible Z-order window target resolution (skips cloaked/minimized/click-through/own overlay, crops DWM extended frame bounds) | modular | `--test-window-capture` |
+| `scroll_capture*.cpp` & `scroll_stitch*.cpp` | Vertical RAM-only scroll capture pill & row-signature stitcher (25% overlap, static header/footer stripping, 12k-row / 64 MP cap) | modular | `--test-scroll-capture`, `--test-scroll-stitch` |
+| `image_file_io.h/.cpp` & `image_orientation.h/.cpp` | Shared WIC/GDI+ decoder for PNG/JPEG/BMP/GIF/TIFF/WebP (12k px / 64 MP / 96 MB limit, EXIF orientation, alpha-over-white, zero path leakage) | modular | `--test-image-file-io` |
+| `quick_export.h/.cpp`, `v2_ui.h/.cpp`, `export_policy.h/.cpp` | Export naming templates (`%Y %m %d %H %M %S %n`), `CF_DIB` + `PNG` clipboard hand-off excluding cloud/history, unified export doubt policy (`Yes`/`No`/`Cancel`) | modular | `--test-v2-workflow`, `--test-export-policy` |
+
+### Inference, PII Detection & File Guard
+| File(s) | Responsibility | Lines (approx.) | Test Entrypoint |
+|---|---|---|---|
+| `privateshot_inference.h/.cpp` | `Windows.Media.Ocr`, embedded DistilBERT NER INT8, 40-feature layout MLP, 24D Bounded EMA-RMSProp System-1 adapter, Zero-PII Knowledge Pack parser/validator, optional external `d1-2B-ONNX` runner | ~11,791 (long-term split target) | `--inspect-resources`, `--test-knowledge-pack`, `bench_eval.exe` |
+| `ip_detect.h/.cpp` | Pure IPv4/IPv6 literal recognizer for the opt-in 7th layer in `F4` (no `ws2_32`, no `inet_pton`); excludes version shapes & loopback per `IpDetectPolicy` | ~454 | `--self-test`, `ip_detect_selftest.cpp` |
+| `segment_reread.h/.cpp` | Isolated second-pass crop re-reading between measured separator bars on both OCR frontends (`hook B-3`) | ~533 | `--test-segment-reread`, `benchmarks/segment_reread_fallback_gate.py` |
+| `name_list.h/.cpp`, `name_in_filename.h/.cpp`, `fragment_anchor.h/.cpp`, `credential_label.h/.cpp`, `label_glue.h/.cpp`, `label_value.h/.cpp`, `key_rescue.h/.cpp` | Pure structural detectors extracted from `privateshot_inference.cpp` | modular | `bench_eval.exe` & self-tests |
+| `file_guard_engine.cpp`, `file_guard_ui.cpp` | Local folder watcher & RAM scanner for images, PDFs (flattened image-PDF export, max 50 pages), `.msg`, and `.eml` | ~5,309 / ~2,793 | `--test-file-guard` |
+| `diag_pipe.h/.cpp` | Opt-in (`diag_pipe=0` default) local Named Pipe with `PIPE_REJECT_REMOTE_CLIENTS`, user-only SDDL DACL, DPAPI 256-bit token | ~2,362 | `--test-diag-pipe` |
+| `installer_main.cpp` | User-space SHA-256-signed installer/uninstaller (no admin required) | ~795 | `tests/test_privateshot_suite.py` |
+
+### Wave 18 App-Shell Modularization (`main_win32.cpp` + 21 `win32_*.h` parts)
+Since Wave 18 (`99321b0`), the Win32 shell is split across `main_win32.cpp` (~512 lines: include order, `ResolveExportDoubts`, `wmain`) and 21 cohesive `win32_*.h` parts compiled into one translation unit (verified line-for-line by `scripts/app_shell_diff.py` and `tests/test_app_shell_rules.py`):
+- **State & Preferences:** `win32_app_state.h`, `win32_theme_prefs.h`, `win32_draw_helpers.h`
+- **Capture & File Entry:** `win32_capture.h`, `win32_countdown.h`, `win32_monitor_picker.h`, `win32_image_file_open.h`, `win32_edge_sliders.h`, `win32_delay_dialog.h`
+- **Editor & Actions:** `win32_editor_layout.h`, `win32_studio_actions.h`, `win32_action_dispatch.h`, `win32_main_window_paint.h`, `win32_menus_dialogs.h`, `win32_wndproc.h`
+- **Learning, DeepScan & Diag:** `win32_learning_ui.h`, `win32_lfm_deepscan.h`, `win32_diag_pipe.h`
+- **CLI Self-Tests & Proof Harnesses:** `win32_cli_selftests.h`, `win32_cli_devtools.h`, `win32_proofs.h`, `capture_proof*.cpp`, `capture_scene.*`, `selftest_desktop.h`
+
+---
+
+## 2. Python Tooling, Parity Twins & Benchmarks
+
 | Path | Purpose |
 |---|---|
-| `build_native.py` | Compiles C++17 static lib, `PrivateShot.exe`, `PrivateShot-Setup.exe`, verifies `PE-IAT = 0` network DLLs, runs native self-tests |
-| `build_native_toolchain.py` | MSVC/Windows-SDK discovery, process runner, and SHA-256 Authenticode signing (imported and re-exported by `build_native.py`) |
-| `scripts/fetch_models.py` | Downloads & SHA-256-verifies pinned DistilBERT NER INT8 (AFL-3.0) before build |
-| `scripts/fetch_optional_lfm3.ps1` | Optional separate companion downloader for external `LiquidAI/d1-2B-ONNX` (SHA-256 verified, compiles `lfm_bpe.bin`) |
-| `scripts/harmonize_seed_knowledge.py` | Zero-PII validator & deterministic `v3 (16D) -> v4 (24D)` seed knowledge pack harmonizer |
-| `scripts/check_public_hygiene.py` | Zero-leak CI gate scanning working tree + full `git log --all -p` for secrets, absolute paths, private IPs, or AI markers |
-| `scripts/app_shell_diff.py`, `scripts/app_shell_reader.py` | The app shell as one text across its split: the unit with every `win32_*.h` part in place of its include line, compared with a revision. `--check` passes only when nothing but comments was added (a comment line, a comment put at the end of an otherwise unchanged line) and block edges came or went, with every other line in as many blocks as before; the reader tells a comment from what only looks like one (strings, raw strings, character literals, lines a backslash joins). `tests/test_app_shell_diff.py` and `tests/test_app_shell_rules.py` hold both against a small shell of their own |
-| `benchmarks/testkorpus/apps_leak.py`, `apps_leak_erweitert.py`, `apps_leak_gross.py` + `benchmarks/app_capture_leak_suite.py` | Real-app capture scenes for the leak corpus, thirteen in all (S16–S28: terminal build log, banking portal, cloud share, messenger quote, document viewer, access dialog, helpdesk ticket, calendar week, CRM record, git history, presentation slide, video call, spreadsheet at 200 % zoom) plus two controls (`C6` false-alarm control, `C7` explorer view without data), all 100% invented data; renders anywhere (GDI/ClearType on Windows, metric-similar open-font stand-ins elsewhere) and gates every scene per expected item through a positive-control OCR read (unread items are listed as out of gate scope), the real Python companion write path, pixel-destruction and second-OCR read-back checks, and the real classifier over its own regions (a scene with a known, named detector gap is reported `OFFEN`, never `FAIL`) |
-| `benchmarks/studio_export_leak_gate.py` (+ `studio_export_jobs.py`, `studio_export_lese_probe.py`, `studio_export_pixel.py`, `studio_export_bericht.py`) | Second-OCR leak gate for the Studio export: every corpus scene is exported by `bench_eval.exe` in mode `export` through the same `RenderFinalStudioExport` the product runs — once per style (BLACKOUT, PIXELATE, BLUR, smartfill) over the boxes both readings locate, once over what the front-end reads, and once without a region as the control. Each export has to be the source with nothing but its boxes burned (pixel invariants per style), and neither recogniser (ONNX front-end, RapidOCR) may read an expected item inside a box it read before — at 1×, at 3×, and in a blur box once more over the same crop with its grey range stretched (the reading that found the leak of the fixed blur radius: with radius 6 for every box the 44 px name of the slide was readable to an eye that knows the source, neither reader read it at 1× or 3×, and the second reader read it in the stretched copy; since wave 20 the default radius is half the height of the box, and this reading holds it there). `FAIL` leaves with 1, a measurement error or a `VOID` scene with 2, `UNVOLLSTAENDIG` (an item without a box, read by one reader alone, or still readable beside every box) with 0. The driver refuses a job list it cannot read and a region line without its data type and style: exit 2, no file. Not wired into CI yet; `tests/test_studio_export_*.py` and `tests/test_bench_jobs.py` hold it |
-| `benchmarks/segment_reread_fallback_gate.py` | Engine-run gate for the fallback branch with Windows OCR switched off (`PRIVATESHOT_DISABLE_WINDOWS_OCR=1` mirrors the variable into every engine run): scene S18 must verify the safety axis (`0` leaks / `rest=0` per removed item / `0` false alarms, reporting the removal count), the control scene must stay green, and no other scene may gain a false alarm (a weaker `UNVOLLSTAENDIG` there is tolerated); runs against the shipped `PrivateShot.exe` in the Windows CI job |
-| `tests/` | 200+ offline `pytest` unit, security, native-CLI, and hardening tests |
+| `build_native.py` & `build_native_toolchain.py` | Compiles C++17 static lib, `PrivateShot.exe`, `PrivateShot-Setup.exe`, checks `PE-IAT = 0` network DLLs, runs native self-tests |
+| `src/pipeline/ip_literals.py` & `src/pipeline/text_compare.py` | Python reference twins for IP literal syntax & diacritic-folding leak-gate word matching (deliberately conservative vs. native `IpDetectPolicy`) |
+| `src/pipeline/fragment_anchor.py`, `post_passes.py`, `segment_reread.py`, `redaction_region.py`, `mbert_ner.py` | Reference pipeline stages matching native detector behavior |
+| `benchmarks/studio_export_leak_gate.py` & `benchmarks/independent_ocr.py` | Wave 19 export-reread gate (`PrivateShot.exe --redact-png` + pixel-level burn proof + independent OCR model family verification) |
+| `benchmarks/app_capture_*.py` & `benchmarks/segment_reread_fallback_gate.py` | Real-app capture corpus (`S17`–`S28`, `C6` control), ONNX fallback re-read gate, and Windows ClearType verification |
+| `scripts/check_public_hygiene.py` & `scripts/commit_email_audit.py` | Zero-leak CI gate scanning working tree + git history for secrets, absolute paths, private IPs, email leaks, or AI markers |
+| `scripts/release_readiness.py` & `scripts/check_showcase_freshness.py` | Full GO/NO-GO release gate & byte-for-byte screenshot freshness verifier |
+| `tools/diag_pipe.py`, `diag_config.py`, `diag_dpapi.py` | Split Python diagnostic client for opt-in Named Pipe inspection |
 
-## 2. Hard Invariants (Never Violate in PRs)
+---
 
-1. **Zero network DLLs in `PrivateShot.exe`**: Never link `ws2_32.lib`, `wininet.lib`, `winhttp.lib`, or WebView2.
-2. **Single 3-stage export path**: All exports must flow through `privateshot::v3::RenderFinalStudioExport` (`Burn -> Annotate -> Crop`), followed by `SecureZeroAndVerify()` on raw buffers.
-3. **No raw pointers in Win32 messages**: Pass only integer generation/request IDs through `PostMessageW` / `SendMessageW`.
-4. **Extract new features into pure modules**: Avoid growing `main_win32.cpp` or `privateshot_inference.cpp` directly — follow the pattern of `redaction_ops.*`, `annotation_ops.*`, and `studio_ui.*`.
-5. **Shell code goes into its part, never into the unit**: Code that has to live in the app shell's translation unit (`g_app`, the window procedure, the dialogs) goes into the `win32_*.h` part that owns it and never into `main_win32.cpp` itself; a new part is included once, in definition order, and has the same wrapper as the others (lead-in comment, include guard, one anonymous namespace block). Tests that look for something in the shell read it through `tests/app_source.py`, not the unit file alone. Keep every file of the shell under 900 lines; `win32_wndproc.h` (1 464 lines, the window procedure) is the one named exception — it may not grow, and the ceiling of 1500 lines holds for every file. `tests/test_native_unit_split.py` fails otherwise.
+## 3. Hard Invariants (Never Violate in PRs)
 
-## 3. Recommended First Contributions
+1. **Zero network DLLs in `PrivateShot.exe`:** Never link `ws2_32.lib`, `wininet.lib`, `winhttp.lib`, or WebView2. Pure string logic only for URLs/IPs (`ip_detect.*`).
+2. **Single 3-stage export path:** All exports must flow through `privateshot::v3::RenderFinalStudioExport` (`Burn -> Annotate -> Crop`), preceded by `ResolveExportDoubts` and followed by `SecureZeroAndVerify()` on raw buffers.
+3. **No raw pointers in Win32 messages:** Pass only integer generation/request IDs through `PostMessageW` / `SendMessageW` (see `DiagSnapshotBridge` in `win32_app_state.h`).
+4. **Extract new features into pure modules:** Never dump new logic into `main_win32.cpp` or `privateshot_inference.cpp` — put Win32 shell glue into the dedicated `win32_*.h` part and new algorithms into standalone `.h/.cpp` units.
 
-Check open issues labeled [`good first issue`](https://github.com/Ralle1976/privateshot-studio/labels/good%20first%20issue) and read [`CONTRIBUTING.md`](https://github.com/Ralle1976/privateshot-studio/blob/main/CONTRIBUTING.md) (DCO `git commit -s` required).
+---
+
+## 4. Known Architecture Backlog (Honest Open Items)
+
+- **`redaction_ops.cpp` (683 LOC):** Scheduled for modular split (Wave 21) alongside `VerifyBurnedBox` per-pixel ownership accounting (`S19`, `S27`).
+- **Large legacy files (`privateshot_inference.cpp` ~11.8k LOC, `file_guard_engine.cpp` ~5.3k LOC, `win32_wndproc.h` ~1.46k LOC):** Remain slated for incremental extraction when their behavior is touched (`win32_wndproc.h` keeps its single-procedure structure until a message-handler change requires splitting it).
+- **IP-Layer P2 Follow-ups:** Token joining across whitespace/line breaks and second-pass crop re-reading for the opt-in IP detector (`13/18` / `8/18` in current proof scene).
+- **Large-Font & `ß` OCR Handling (`S16`, `S28`):** Remaining incomplete corpus items stem from large-font frontend splitting and uppercase `ß` behavior rather than the blur engine.
+
+See [`CONTRIBUTING.md`](https://github.com/Ralle1976/privateshot-studio/blob/main/CONTRIBUTING.md) (`git commit -s` DCO required) and open [`good first issue`](https://github.com/Ralle1976/privateshot-studio/labels/good%20first%20issue) tickets before opening a PR.

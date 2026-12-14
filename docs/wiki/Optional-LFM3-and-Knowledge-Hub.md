@@ -1,49 +1,53 @@
 # Optional LFM-3 DeepScan & Zero-PII Knowledge Hub
 
-## 1. Do I Need an External LLM?
+## 1. Brauche ich ein externes LLM?
 
-**No.** PrivateShot Studio runs **100 % standalone** out of the box using:
-1. `Windows.Media.Ocr` (OS built-in, offline)
-2. Embedded `Multilingual DistilBERT NER INT8` (AFL-3.0, loaded in volatile RAM)
-3. Embedded 40-feature layout MLP (`gliner25_pii_layout.onnx`) + structural rules
-4. Local 24D Bounded EMA-RMSProp System-1 adapter + embedded contrastive deep-scan fallback
+**Nein.** PrivateShot Studio arbeitet ab Werk **100 % eigenständig ohne externes LLM** über:
+1. `Windows.Media.Ocr` (OS-integriert, offline) + ONNX-Fallback mit zweiter Segment-Lesung (`segment_reread`)
+2. Eingebettetes `Multilingual DistilBERT NER INT8` (AFL-3.0, direkt aus `.rsrc` in den Arbeitsspeicher geladen)
+3. Eingebettetes 40-Feature-Layout-MLP (`gliner25_pii_layout.onnx`) + deterministische Strukturregeln (IBAN, E-Mail, Telefon, Secrets, Dateinamen-Anker, opt-in IP-Layer)
+4. Lokaler 24D-Bounded-EMA-RMSProp System-1-Adapter
 
-On the heldout synthetic benchmark (`BENCHMARK_REPORT.md`), this core stack achieves **`96.8 %` cold-start recall** and **`100 %` precision** (`~259 ms` mean latency) with zero external model files.
+Auf dem synthetischen Heldout-Benchmark (`BENCHMARK_REPORT.md`) erreicht dieser Core-Stack **`96.8 %` Cold-Start-Recall** bei **`100 %` Precision** (`~259 ms` mittlere Latenz) ohne externe Modelldateien.
 
-## 2. Optional External Multimodal DeepScan (`LiquidAI/d1-2B-ONNX`)
+---
 
-If you process screenshots with difficult free-form prose or email body text and want a heavier local multimodal second pass:
+## 2. Optionaler multimodaler Tiefenscan (`LiquidAI/d1-2B-ONNX`)
 
-- **Official upstream source:** [`https://huggingface.co/LiquidAI/d1-2B-ONNX`](https://huggingface.co/LiquidAI/d1-2B-ONNX) (~1.95 GB)
-- **License:** **LFM Open License v1.0** (source-available; free commercial use only for organizations under \$10M USD annual revenue). Because of this revenue threshold, these weights are **never bundled** in this MIT repository or release archives.
-- **Why not downloaded directly by `PrivateShot.exe`?** `PrivateShot.exe` enforces `0` network DLLs in its PE Import Address Table. Instead, run the transparent, SHA-256-verified PowerShell companion script:
+Wer Screenshots mit schwierigem Fließtext oder langen E-Mail-Körpern zusätzlich durch ein schwereres lokales multimodales Modell prüfen möchte, kann optional `LiquidAI/d1-2B-ONNX` (~1,95 GB) nachladen:
+
+- **Offizielle Quelle:** [`https://huggingface.co/LiquidAI/d1-2B-ONNX`](https://huggingface.co/LiquidAI/d1-2B-ONNX)
+- **Lizenz:** **LFM Open License v1.0** (kostenfreie kommerzielle Nutzung bis 10 Mio. USD Jahresumsatz; wegen dieser Umsatzschwelle ist das Modell bewusst **nicht** im MIT-Repository oder den Release-Archiven enthalten).
+- **Trennung vom Binary:** Da `PrivateShot.exe` `0` Netzwerk-DLLs erzwingt, lädt ein separates, SHA-256-verifiziertes PowerShell-Skript das Modell lokal herunter:
 
 ```powershell
-# Interactive license consent + pinned SHA-256 verification + local lfm_bpe.bin build
+# Interaktive Lizenzbestätigung + SHA-256-Prüfung + lokaler Build von lfm_bpe.bin
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\fetch_optional_lfm3.ps1
 
-# Verify an existing installation offline (0 network calls)
+# Bestehende Dateien offline verifizieren (0 Netzwerkaufrufe)
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\fetch_optional_lfm3.ps1 -VerifyOnly
 ```
 
-For portable installations, pass `-TargetDir "<portable-folder>\models\d1-2B-ONNX"`.
+Bei portabler Nutzung über `-TargetDir "<Portable-Ordner>\models\d1-2B-ONNX"` ablegen. Im Editor läuft der Tiefenscan asynchron im Arbeitsthread — die Oberfläche bleibt dabei bedienbar.
 
-## 3. Zero-PII Knowledge Hub (`F8`) & Version Migration (`v3 16D -> v4 24D`)
+---
 
-PrivateShot separates local learning into two strict layers:
+## 3. Zero-PII Wissens-Hub (`F8`) & Migration (`v3 16D -> v4 24D`)
 
-- **Layer A (machine-bound, never exported):** Keyed 64-bit `HMAC-SHA-256` token fingerprints wrapped by Windows DPAPI (`privateshot_heuristics.json`).
-- **Layer B (portable, strictly Zero-PII):** 24D numeric residual-logit weights (`s1_delta_w`), EMA-RMSProp accumulators (`s1_grad_sq`), calibrated thresholds, and strictly anonymized `#shape:` / character-class `\d` structural regexes.
+PrivateShot trennt lokales Lernen strikt in zwei Schichten:
 
-### Automatic Upgrade from Older Local Profiles (`schema_version 3 / 16D`)
-When upgrading an existing PC from `schema_version 3` (`16D`) to `v3.0.0` (`schema_version 4` / `24D`):
-- All Layer-A DPAPI hashes and custom regexes are preserved untouched.
-- Dimensions `0..15` blend your locally learned weights with the embedded seed (`alpha = n / (n + 4 * c_seed)` — e.g., `~95.8 %` local weight after 32 commits).
-- New dimensions `16..23` initialize cleanly from the embedded calibrated seed (`IDR_SEED_KNOWLEDGE`).
+- **Schicht A (gerätegebunden, wird nie exportiert):** Geschlüsselte 64-Bit-`HMAC-SHA-256`-Fingerabdrücke über Windows DPAPI (`privateshot_heuristics.json`) — keine Klartext-Namen.
+- **Schicht B (portabel, streng Zero-PII):** 24D numerische Residual-Logit-Gewichte (`s1_delta_w`), EMA-RMSProp-Akkumulatoren (`s1_grad_sq`), kalibrierte Schwellenwerte und anonymisierte `#shape:`-/`\d`-Strukturregeln.
 
-### Team Rollout & Multi-Pack Harmonization
-- **In the GUI (`F8` -> System-1 Wissens-Hub):** Click **Export (Zero-PII)** to produce a shareable `.json` pack, or **Import & Merge** to blend a team pack into your local installation.
-- **In CI / Release pipelines:** Combine multiple `v3 (16D)` or `v4 (24D)` Zero-PII packs deterministically:
+### Automatisches Upgrade älterer Profile (`schema_version 3 / 16D`)
+Beim Update auf `schema_version 4` (`24D`):
+- Alle Schicht-A-DPAPI-Hashes und eigene Regexes bleiben erhalten.
+- Dimensionen `0..15` verschmelzen gelernte Gewichte mit dem eingebetteten Seed (`alpha = n / (n + 4 * c_seed)`).
+- Dimensionen `16..23` initialisieren sauber aus dem eingebetteten Seed (`IDR_SEED_KNOWLEDGE`).
+
+### Team-Abgleich & CLI-Harmonisierung
+- **In der GUI (`F8` → *Tasten & KI*):** **Export (Zero-PII)** speichert ein reines `.json`-Paket; **Import & Merge** mischt ein Team-Paket sicher in die lokale Instanz (harte Prüfung gegen geleakte Hashes, `@`-Adressen oder überzogene Gewichte `L2 > 3.2`).
+- **In CI-/Admin-Pipelines:** Mehrere `v3`- oder `v4`-Pakete deterministisch zusammenführen:
   ```powershell
   python scripts/harmonize_seed_knowledge.py `
     --base models/privateshot_seed_knowledge.json `

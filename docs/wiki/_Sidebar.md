@@ -1,13 +1,15 @@
 **PrivateShot Studio Wiki**
 
-- [Home](Home.md)
-- [Architecture & Code Map](Architecture-and-Code-Map.md)
-- [Release Gate & Checklist](../RELEASE-CHECKLIST.md)
-- [Security & GDPR Verification](Security-and-GDPR-Verification.md)
-- [Optional LFM-3 & Knowledge Hub](Optional-LFM3-and-Knowledge-Hub.md)
+- [Startseite (Home)](Home.md)
 - [Anleitung (Deutsch)](Anleitung-Deutsch.md)
+- [Oberfläche & Werkzeuge](Oberflaeche-und-Werkzeuge.md)
+- [Einstellungen & Schutzebenen](Einstellungen-und-Schutzebenen.md)
+- [Sicherheit & DSGVO-Prüfung](Security-and-GDPR-Verification.md)
+- [LFM-3 & Wissens-Hub](Optional-LFM3-and-Knowledge-Hub.md)
+- [Architektur & Code-Map](Architecture-and-Code-Map.md)
+- [Release & Prüfgates](Release-und-Pruefgates.md)
 
-**Repository**
+**Repository & Downloads**
 - [README (EN)](https://github.com/Ralle1976/privateshot-studio/blob/main/README.md)
 - [README (DE)](https://github.com/Ralle1976/privateshot-studio/blob/main/README.de.md)
 - [Releases](https://github.com/Ralle1976/privateshot-studio/releases)
