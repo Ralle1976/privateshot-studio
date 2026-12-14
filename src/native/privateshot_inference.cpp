@@ -4260,9 +4260,12 @@ std::vector<PS_Region> InferenceEngine::ClassifyTokensInternal(
     if (impl_->ip_protection_enabled.load()) {
         for (size_t i = 0; i < n; ++i) {
             if (!meta[i].forced_type.empty()) continue;
-            std::string kind = IpLiteralKind(clean_words[i]);
-            // The token cleaner trims ':', which would destroy the leading "::" of an IPv6 literal.
-            if (kind.empty()) kind = IpLiteralKind(IpLiteralCandidate(tokens[i].text));
+            // The word printed right in front of the token on its line: a bare quad behind a word
+            // that ends in "version" ('Version 2.3.4.5') is a software version, not an address.
+            const std::vector<int>& row = lines[tokens[i].line_id];
+            const size_t col = static_cast<size_t>(std::find(row.begin(), row.end(), static_cast<int>(i)) - row.begin());
+            const std::string kind = IpTokenKind(clean_words[i], tokens[i].text,
+                                                 col > 0 ? low_words[row[col - 1]] : std::string());
             if (kind.empty()) continue;
             meta[i].forced_type = "IP_ADDRESS";
             meta[i].reason = (kind == "IPv6") ? "IP-Adresse (IPv6-Literal)" : "IP-Adresse (IPv4-Literal)";

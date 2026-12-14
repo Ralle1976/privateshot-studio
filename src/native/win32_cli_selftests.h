@@ -453,11 +453,20 @@ int RunLearningTest(const std::wstring& temp_db_path) {
             return 15;
         }
 
-        // Opt-in IP layer: off by default (no IP region at all), on -> IP_ADDRESS, version shapes stay clean.
+        // Opt-in IP layer: off by default (no IP region at all), on -> IP_ADDRESS, version shapes stay
+        // clean, and so does a bare quad behind a word that ends in "version".
         std::vector<PS_Token> ip_toks = {
             {0, "203.0.113.9", 40, 200, 72, 14, 0.98f, 9, 0},
             {1, "2001:db8::1", 40, 224, 80, 14, 0.98f, 10, 0},
             {2, "1.2.3.4", 40, 248, 40, 14, 0.98f, 11, 0},
+            // The cue word is the second word of its line, so that the word in front of the quad is
+            // what is read.
+            {3, "Firmware", 40, 272, 60, 14, 0.98f, 12, 0},
+            {4, "Version", 108, 272, 56, 14, 0.98f, 12, 0},
+            {5, "2.3.4.5", 172, 272, 48, 14, 0.98f, 12, 0},
+            {6, "2.3.4.5", 40, 296, 48, 14, 0.98f, 13, 0},
+            {7, "release", 96, 296, 64, 14, 0.98f, 13, 0},
+            {8, "[2001:db8::1]:443", 40, 320, 120, 14, 0.98f, 14, 0},
         };
         bool off_clean = true;
         for (const auto& r : eng2.ClassifyTokens(ip_toks)) {
@@ -470,15 +479,23 @@ int RunLearningTest(const std::wstring& temp_db_path) {
         eng2.SetIpProtectionEnabled(true);
         auto ip_regs = eng2.ClassifyTokens(ip_toks);
         eng2.SetIpProtectionEnabled(false);
-        bool v4 = false, v6 = false, version_clean = true;
+        bool v4 = false, v6 = false, version_clean = true, cue_clean = true, quad_after_word = false;
+        bool bracketed = false;
         for (const auto& r : ip_regs) {
             if (r.data_type != "IP_ADDRESS") continue;
             if (r.text.find("203.0.113.9") != std::string::npos) v4 = true;
-            if (r.text.find("2001:db8::1") != std::string::npos) v6 = true;
+            // The bare literal alone: the bracketed one below carries the same text.
+            if (r.text.find("2001:db8::1") != std::string::npos && r.text.find(']') == std::string::npos) v6 = true;
+            if (r.text.find("]:443") != std::string::npos) bracketed = true;
             if (r.text.find("1.2.3.4") != std::string::npos) version_clean = false;
+            // 'Version 2.3.4.5' stays clean; '2.3.4.5 release' is an address (the word behind it is
+            // not read).
+            if (r.text.find("2.3.4.5") != std::string::npos) (r.y >= 290) ? quad_after_word = true : cue_clean = false;
         }
-        if (!v4 || !v6 || !version_clean) {
-            std::cerr << "[FAIL] IP layer on: v4=" << v4 << " v6=" << v6 << " version_clean=" << version_clean << "\n";
+        if (!v4 || !v6 || !version_clean || !cue_clean || !quad_after_word || !bracketed) {
+            std::cerr << "[FAIL] IP layer on: v4=" << v4 << " v6=" << v6 << " version_clean=" << version_clean
+                      << " cue_clean=" << cue_clean << " quad_after_word=" << quad_after_word
+                      << " bracketed=" << bracketed << "\n";
             return 32;
         }
         std::vector<PS_Region> masked = ip_regs;

@@ -8,7 +8,6 @@ joins (spaced IBAN, split phone numbers, street + house number) are handled by
 
 from __future__ import annotations
 
-import ipaddress
 import re
 import unicodedata
 from typing import List, Optional, Sequence, Tuple
@@ -69,10 +68,6 @@ API_SECRET_PATTERNS: Tuple[str, ...] = (
 )
 RE_API_SECRET = re.compile(r"^(?:" + r"|".join(API_SECRET_PATTERNS) + r")")
 
-RE_IPV4 = re.compile(
-    r"^(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}"
-    r"(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?::\d{1,5})?$"
-)
 RE_HOUSE_NUMBER = re.compile(r"^\d{1,4}[a-zA-Z]?(?:[-/]\d{1,3}[a-zA-Z]?)?$")
 
 # Street types that may follow the house number in number-first layouts.
@@ -152,38 +147,6 @@ def fold_german(text: str) -> str:
 def clean_word(text: str) -> str:
     """Trim OCR punctuation/border artifacts and invisible space variants."""
     return text.strip(CLEAN_STRIP_CHARS)
-
-
-
-def ip_candidate(text: str) -> str:
-    """Trim OCR punctuation from a raw token, but keep a leading '::'.
-
-    `clean_word` strips ':' from both ends, which would destroy the IPv6 gap marker
-    ("::ffff:203.0.113.9" -> "ffff:203.0.113.9").
-    """
-    candidate = text.strip().strip(CLEAN_STRIP_CHARS.replace(":", "")).rstrip(":")
-    if candidate.startswith("::"):
-        return candidate
-    return candidate.lstrip(":")
-
-
-def ip_address_kind(text: str) -> Optional[str]:
-    """Return "IPv4"/"IPv6" if `text` is exactly an IP literal (port allowed for IPv4)."""
-    candidate = text.strip()
-    if not candidate:
-        return None
-    if RE_IPV4.match(candidate):
-        _host, _, port = candidate.partition(":")
-        if port and not (0 < int(port) <= 65535):
-            return None
-        return "IPv4"
-    if candidate.count(":") < 2:
-        return None
-    try:
-        ipaddress.ip_address(candidate)
-    except ValueError:
-        return None
-    return "IPv6"
 
 
 # A date of birth is a date. The shapes are the ones the engine treats as a date

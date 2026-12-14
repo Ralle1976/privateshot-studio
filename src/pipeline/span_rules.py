@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 from typing import Dict, List
 
+from src.pipeline.ip_literals import ip_token_kind
 from src.pipeline.name_heuristics import is_name_shape
 from src.pipeline.pii_patterns import (
     CLEAN_STRIP_CHARS,
@@ -18,8 +19,6 @@ from src.pipeline.pii_patterns import (
     RE_VAT_ID,
     de_street_span,
     ean13_ok,
-    ip_address_kind,
-    ip_candidate,
     join_spaced_iban,
     klebte_ziffern,
     luhn_ok,
@@ -149,8 +148,9 @@ def claim_high_confidence_spans(ctx, enable_ip_address: bool = False) -> set[int
             # IPv4/IPv6 literals (online identifiers under GDPR Art. 4(1)).
             # The layer is opt-in: with it off, an address in a build log stays
             # untouched - the same factory default the native engine ships.
-            if enable_ip_address and (
-                ip_address_kind(cw) or ip_address_kind(ip_candidate(tokens[i].text))
+            if enable_ip_address and ip_token_kind(
+                cw, tokens[i].text,
+                clean[idxs[pos - 1]] if pos > 0 else "",
             ):
                 _force(meta, [i], "IP_ADDRESS", "IP address literal")
                 reserved.add(i)

@@ -126,7 +126,7 @@ def test_ip_layer_is_off_by_default(clf, literal):
 
 
 def test_ip_candidate_keeps_the_ipv6_gap_marker():
-    from src.pipeline.pii_patterns import ip_candidate
+    from src.pipeline.ip_literals import ip_candidate
 
     assert ip_candidate(_j("::ffff:", "203.0.113.9")) == _j("::ffff:", "203.0.113.9")
     assert ip_candidate("  2001:db8::1, ") == "2001:db8::1"
