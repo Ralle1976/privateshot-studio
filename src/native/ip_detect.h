@@ -58,15 +58,28 @@ bool IsVersionLikeDottedQuad(const std::string& text);
 std::string IpTokenKind(const std::string& clean_word, const std::string& raw_text,
                         const std::string& before, const IpDetectPolicy& policy = IpDetectPolicy());
 
+// One token as a piece of a literal: its printed text without the signs around it and without its
+// spaces. The dots and colons stay - the token cleaner would take the dot of '192.' away, and it
+// is the one that makes the piece the start of a literal ("2.5:" -> "2.5:").
+std::string IpPiece(const std::string& raw);
+
+// The verdict over pieces of one literal that the text recognition cut apart ("192.", "@.", "2",
+// ".5CPreferred)" -> IPv4): the pieces - as IpPiece left them - are read as one word, and `cue` is
+// the word printed in front of the first of them. The word is judged by the host it names, by a
+// login and by a network path; a label printed in front of it is not read here, because a label
+// of the line must not be joined with the literal behind it.
+std::string IpPiecesKind(const std::vector<std::string>& pieces, const std::string& cue,
+                         const IpDetectPolicy& policy = IpDetectPolicy());
+
+// True when a piece can be the start of a literal whose rest was printed behind a line break or a
+// space: it carries a scheme, ends in the '@' of a login (two letters in front of it at least,
+// "admin@" - the '@' the recognition prints for a zero of a number has none), or ends in a dot or
+// a colon behind at least two digit groups ("198.51.100.", "2001:db8::"). A number at the end of
+// a sentence ("... in Version 2.") and the item of a numbered list ("10.") carry one digit group
+// and are not joined.
+bool IpPieceStartsLiteral(const std::string& piece);
+
 // Self-test of the recogniser: returns 0 when every expectation holds.
 int RunIpDetectSelfTest();
-
-// Joins adjacent tokens that form an IPv4/IPv6 literal across spaces/linebreaks.
-// Returns empty string if no valid IP found in the joined text.
-// The joined text is validated with IpLiteralKind.
-std::string JoinSpacedIpTokens(const std::vector<std::string>& tokens);
-
-// Checks if a token looks like an IP fragment (digits, dots, colons, zero-lookalikes).
-bool LooksLikeIpFragment(const std::string& text);
 
 } // namespace privateshot

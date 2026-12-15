@@ -25,6 +25,7 @@ import numpy as np
 from app_capture_gatentechnik import norm
 from PIL import Image
 
+from src.pipeline.key_rescue import praefix_treffer
 from src.pipeline.ocr_engine import OCRToken
 from src.pipeline.pii_classifier import RedactionRegion
 
@@ -61,9 +62,11 @@ def ueberlebende_ink(source: np.ndarray, written: np.ndarray, kasten: dict) -> i
 def anker_regionen(tokens: list[OCRToken], eintraege: list[dict]) -> list[RedactionRegion]:
     """One REDACT region per anchor token.
 
-    The token that starts with the item's provider prefix is the word that
-    carries the item: the write axis burns its box through the real write path
-    so the pixel gate covers the key as well.
+    The token that carries the item's provider prefix is the word that carries
+    the item - by the product's own rule (`praefix_treffer`), which forgives one
+    confused glyph: the front-end cuts large type into pieces and prints "ghR_"
+    for "ghp_". The write axis burns its box through the real write path so the
+    pixel gate covers the key as well.
     """
     regionen: list[RedactionRegion] = []
     for eintrag in eintraege:
@@ -71,7 +74,7 @@ def anker_regionen(tokens: list[OCRToken], eintraege: list[dict]) -> list[Redact
         if not anker:
             continue
         for token in tokens:
-            if token.text.startswith(anker):
+            if praefix_treffer(token.text, anker):
                 regionen.append(RedactionRegion(
                     region_id=len(regionen), x=token.x, y=token.y, w=token.w, h=token.h,
                     text=token.text, data_type="CORPUS_EXPECTED", confidence=1.0,

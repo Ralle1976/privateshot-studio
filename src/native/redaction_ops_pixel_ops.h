@@ -3,7 +3,7 @@
 // Pixel-level redaction effects: pixelate, blur, solid fill.
 // Pure buffer operations — no Win32, no GDI+.
 
-#include "redaction_types.h"
+#include "redaction_ops_types.h"
 
 #include <cstddef>
 #include <cstdint>

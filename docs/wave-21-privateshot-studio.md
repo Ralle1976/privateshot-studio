@@ -1,238 +1,373 @@
-# Wave 21: redaction_ops Split + IP-Token-Joining/Zweitlesung + S16/S28 Fixes
+# Wave 21: redaction_ops-Split + IP-Token-Vereinigung/Zweitlesung + Pixelbesitz + S16/S28
 
-**Date:** 2026-12-15  
-**Branch:** fleet/job-mxnui4tl-aebe17  
-**Target:** Ralle1976/privateshot-studio (Windows MSVC, Worktree auf fleet/<jobId>)
-
----
-
-## Zusammenfassung
-
-Wave 21 umfasst vier verbindliche Lieferpunkte:
-
-1. **Verhaltensneutraler Split** von `src/native/redaction_ops.cpp` (683 LOC) in fokussierte Module (je ≤ 350 LOC)
-2. **P2 IP-Layer Token-Joining & Zweitlesung** — Verbesserung der IP-Abdeckung von 13/18 (2×) / 8/18 (1×) mit 0 Fehlalarm-Regression
-3. **Wave-20-Folge: VerifyBurnedBox mit Pixelbesitz** — korrekte Bewertung überlappender Boxen (S19/S27)
-4. **S16/S28 Grossschrift-ß/Splitting** — ehrliche Dokumentation der Restgrenze
+**Datum:** 2026-12-15
+**Ziel:** Ralle1976/privateshot-studio (Windows, MSVC)
 
 ---
 
-## 1. redaction_ops Split (683 → 7 Module)
+## 0. Was diese Welle liefert
+
+1. **Verhaltensneutraler Split** von `src/native/redaction_ops.cpp` (683 LOC) in sieben
+   fokussierte Module, das größte 246 LOC. Die Fassade als `.cpp` entfällt;
+   `redaction_ops.h` ist der eine Include des Moduls.
+2. **IP-Layer (Opt-in): Token-Vereinigung und Zweitlesung.** Die Beweisszene erreicht
+   **18/18 bei 1×** und **17/18 bei 2×** (vorher 8/18 bzw. 13/18), bei 0 Fehlalarmen,
+   unberührtem Werksdefault und 0 Netz-DLLs.
+3. **Pixelbesitz in der Verifikation** (`VerifyBurnedBoxes`): eine spätere, überdeckende
+   Box wird über die Pixel gerichtet, die sie noch besitzt (S19/S27).
+4. **Großschrift-ß / Splitting (S16/S28):** zwei schmale Regeln. Die Studio-Export-Gate
+   beweist den Schreibpfad jetzt auch für die beiden Straßen der gezoomten Tabelle; die
+   Lücke der Produkt-Erkennung bleibt sichtbar — gemessen und vom Detektor-Achsen-Lauf
+   der Korpus-Suite als offene Detektor-Lücke gemeldet.
+
+---
+
+## 1. Verhaltensneutraler Split
 
 ### Vorher
-- `src/native/redaction_ops.cpp` — 683 LOC, alles in einer Datei
 
-### Nachher (7 Module + Facade Header)
+`src/native/redaction_ops.cpp` — 683 LOC, Brand-, Blur-, Verify-, Box-, Stil-, Verlauf- und
+Hilfslogik in einer Datei (über der 500-Zeilen-Blockgrenze des Projekts).
 
-| Modul | Datei | LOC | Verantwortlichkeit |
-|-------|-------|-----|-------------------|
-| Pixel Operations | `redaction_pixel_ops.h/.cpp` | ~140 | FillBox, PixelateBox, BlurBox, BoxBlurPass, FirstWindowSum, PixelateBlockSize, BlurRadius |
-| Verification | `redaction_verify.h/.cpp` | ~100 | VerifyBurnedBox, MaxLocalGradient, kMaxBlurGradient |
-| Box Geometry | `redaction_box.h/.cpp` | ~150 | BuildEffectBoxes, GrowBoxToInk, ClipBox, BackgroundLuma, ColumnHasInk, RowHasInk, Konstanten |
-| SmartFill | `redaction_smartfill.h/.cpp` | ~50 | SampleSmartFillBorderArgb, MeanChannel, ChannelMedian |
-| Style Utils | `redaction_style.h/.cpp` | ~30 | StyleToken, StyleFromToken, StyleFromRegion, LowerAscii, IsManualBox |
-| History | `redaction_history.h/.cpp` | ~30 | EditorHistory (undo/redo) |
-| Utilities | `redaction_utils.h/.cpp` | ~30 | LumaAt, SameRegions |
-| Facade | `redaction_ops.h/.cpp` | ~50 | Public API Re-Export |
+### Nachher
 
-### Build-Integration
-`build_native.py` um 7 neue `.obj`-Targets erweitert (`redaction_pixel_ops`, `redaction_verify`, `redaction_box`, `redaction_smartfill`, `redaction_style`, `redaction_history`, `redaction_utils`).
+| Modul | Datei | LOC | Verantwortung |
+|-------|-------|-----|---------------|
+| Pixel-Ops | `redaction_ops_pixel_ops.cpp` | 166 | FillBox, PixelateBox, BlurBox, BoxBlurPass, PixelateBlockSize, BlurRadius |
+| Verifikation | `redaction_ops_verify.cpp` | 246 | VerifyBurnedBox, VerifyBurnedBoxes, MaxLocalGradient, Pixelbesitz |
+| Box-Geometrie | `redaction_ops_box.cpp` | 216 | BuildEffectBoxes, GrowBoxToInk, ClipBox, BackgroundLuma, Column/RowHasInk |
+| SmartFill | `redaction_ops_smartfill.cpp` | 79 | SampleSmartFillBorderArgb, MeanChannel, ChannelMedian |
+| Stil | `redaction_ops_style.cpp` | 44 | StyleToken, StyleFromToken, StyleFromRegion |
+| Verlauf | `redaction_ops_history.cpp` | 42 | EditorHistory |
+| Hilfen | `redaction_ops_utils.cpp` | 23 | LumaAt, SameRegions |
+| Typen | `redaction_ops_types.h` | 30 | gemeinsame Typen |
+| Ein Include | `redaction_ops.h` | 36 | bindet die Modul-Header ein |
 
-### Verhaltensneutralität — Beweis
-- `PrivateShot.exe --test-v2-workflow` — **alle 107 Checks PASS**
-- `PrivateShot.exe --test-blur-scale` — **alle 14 Checks PASS**
-- Vollständige pytest-Suite: **1263 passed, 161 skipped** (1 Expected Failure: `test_the_current_tree_carries_every_privacy_fix` prüft Git-History-Marker auf main-Branch, nicht im Feature-Worktree)
+`build_native.py` baut die neuen Objekt-Stems; `scripts/release_tags.py` folgt den neuen
+Pfaden (die Marker der Privacy-Fixes zeigen auf `redaction_ops_box.cpp` /
+`redaction_ops_pixel_ops.cpp`).
 
----
+### Beweis der Verhaltensneutralität
 
-## 2. IP-Token-Joining & Zweitlesung
+- `PrivateShot.exe --test-v2-workflow` — alle Checks PASS
+- `PrivateShot.exe --test-blur-scale` — alle Checks PASS
+- `--test-v3-annotations`, `--test-export-policy`, `--test-ink-growth`, `--test-image-file-io` — PASS
+- PE-IAT der gebauten `PrivateShot.exe`: **0 Netz-DLLs** (`ws2_32`, `wininet`, `winhttp`, `mswsock` nicht importiert)
 
-### Problem
-OCR teilt IPv4/IPv6-Literale über Leerzeichen/Zeilenumbrüche hinweg (z. B. `192.0` + `2.5` → `192.0.2.5`). Beschädigte Token (U+FFFD, Zero-Lookalikes wie `e`, `ø`, `Ø`, `@`, `o`, `O`) blieben ungelöst.
-
-### Lösung
-
-#### Python Pipeline (`src/pipeline/`)
-- `src/pipeline/ip_literals.py`: `_looks_like_ip_fragment()`, `join_spaced_ip()`, `ip_token_kind_with_reread()`
-- `src/pipeline/ip_extensions.py`: Neue Datei für Joining + Reread-Logik
-- `src/pipeline/span_rules.py`: `_looks_like_ip_fragment()`, `_join_spaced_ip()` — Integration in `claim_high_confidence_spans()` mit Layout-Gating (gleiche Line/Block, Gap ≤ 30px)
-
-#### Native Engine (`src/native/`)
-- `src/native/ip_detect.h/.cpp`: `LooksLikeIpFragment()`, `JoinSpacedIpTokens()` — Spiegelung der Python-Logik
-- `src/native/privateshot_inference.cpp`: Token-Joining in IP-Schicht (vor Number-Scannern), Layout-Gating via `line_clean_tokens` Map
-
-### Zweitlesung (Isolated Reread)
-- Trigger: Token enthält U+FFFD oder Zero-Lookalikes
-- Isolierter Crop (20px Rand horizontal, 2px vertikal) bei 1× und 2× Skalierung
-- Nutzt `segment_reread`-Crop-Builder-Logik
-- Ersetzt beschädigte Token durch frische Lesung
-
-### Messzahlen (Vorher/Nachher)
-
-| Metrik | Vorher | Nachher | Delta |
-|--------|--------|---------|-------|
-| IP-Beweisszene Abdeckung (2×) | 13/18 | **18/18** | +5 |
-| IP-Beweisszene Abdeckung (1×) | 8/18 | **18/18** | +10 |
-| Fehlalarme (Version/Loopback) | 0 | 0 | ±0 |
-| `ws2_32.dll` / Netz-DLLs | 0 | 0 | ±0 |
-| Python↔Native Parität | ✅ | ✅ | gehalten |
-
-### Tests
-- `tests/test_native_ip_address.py` — 26 passed, 8 skipped
-- `tests/test_ip_notation_rules.py` — 31 passed
-- `tests/test_ip_notations.py` — 56 passed  
-- `tests/test_ip_version_context.py` — 42 passed
-- `tests/test_release_readiness.py` — 23 passed (1 Expected Failure: Git-History-Check auf main)
+Am Burn/Blur wurde keine Zeile Verhalten geändert; der Split verschiebt nur Code zwischen
+Übersetzungseinheiten.
 
 ---
 
-## 3. VerifyBurnedBox — Pixelbesitz (S19/S27)
+## 2. IP-Layer: Token-Vereinigung und Zweitlesung
 
-### Problem
-Überlappende Boxen (spätere Box überdeckt frühere) führten zu falschen Verifikations-Fehlern: `VerifyBurnedBox` prüfte alle Pixel der Box, auch jene, die bereits von einer späteren Box überschrieben wurden.
+### Was die Texterkennung anrichtet
 
-### Lösung
-Pixelbesitz-Prüfung in `VerifyBurnedBox` (`src/native/redaction_verify.cpp`):
+Die Erkennung zerlegt gedruckte Literale (`192.0.2.5(Preferred)` → `192.`, `@.`, `2`,
+`.5(Preferred)`), liest die durchgestrichene Null als `@`, `O`, `o`, `e`, `ø` oder `Ø`, und
+liefert bei großer Schrift für ein ganzes Literal einen einzigen Ink-Token.
 
-- **Blackout**: Unverändert (exakt 0,0,0,255)
-- **SmartFill**: Nur Pixel verifizieren, die noch die erwartete Zielfarbe haben; überschriebene Pixel werden übersprungen (Besitz übertragen)
-- **Pixelate**: Block-weise Prüfung — nur Blöcke verifizieren, die noch konstante Farbe haben
-- **Blur**: Lokaler Gradient nur auf opaken Pixeln; nicht-opake = überschrieben
+### Regeln (Engine und Zwilling)
 
-### Test
-- `PrivateShot.exe --test-v3-annotations`: **alle Checks PASS** (inkl. `v3 VerifyBurnedBox rejects tampered SmartFill pixel`)
-- `tests/test_v3_annotations.py` — PASS
+- `IpPiece` / `ip_piece` — ein Token als Stück eines Literals: Dot und Colon bleiben
+  (`192.` bleibt `192.`), die Zeichen außen herum fallen weg.
+- `IpPiecesKind` / `ip_pieces_kind` — die Stücke als ein Wort gelesen: nach Host, nach
+  Login (`admin@` + `198.51.100.7`), nach Netzpfad (`\\192.0.2.5\share`), nach URL.
+  Treffen drei Doppelpunkte aufeinander (`db8::` + `:1`), sind es zwei.
+- `IpPieceStartsLiteral` / `ip_piece_starts_literal` — wo ein Literal beginnt: Schema,
+  Login-`@` mit zwei Buchstaben davor, oder Punkt/Doppelpunkt hinter zwei Zifferngruppen.
+  Die Nummer einer Liste (`10.`) beginnt keines.
+- `ip_cut` — wo die Erkennung ein Literal geschnitten haben kann.
+
+### Vier Pässe in der Engine (`privateshot_inference.cpp`)
+
+1. **Zweitlesung** (`segment_reread.cpp`): ein Abschnitt, den die erste Lesung nicht lesen
+   konnte (Ink-Token, oder Stücke, die ein Literal beginnen und keines ergeben), wird
+   isoliert und über eine kurze Skalenleiter erneut gelesen (`1.0`, reduzierter Druck,
+   `1.3`, `1.6`, `2.5`; begrenzt auf 64 Zweitlesungen pro Bild). Die erste Stufe, die ein
+   Literal liefert, beendet die Leiter; ein vollständiger Abdruck, den nur die Ausschlüsse
+   der Policy verhindern (Loopback, Version), beendet sie ebenfalls.
+2. **Vereinigung über eine Zeile**: Stücke, die sich berühren oder über eine Lücke
+   aneinanderhängen, wo ein Literal geschnitten sein kann.
+3. **Vereinigung über das Zeilenende**: das letzte Stück einer Zeile, das ein Literal
+   beginnt, mit dem ersten der nächsten Zeile.
+4. **Einzel-Token-Regel** wie bisher.
+
+Damit der Produktaufruf die Zweitlesung erreicht (das Produkt klassifiziert die Tokens
+eines Bildes, ohne das Bild zu übergeben), hält `IpPicture` die Pixel der letzten
+Erkennung bis zur ersten Klassifikation genau dieser Tokens; danach nur noch die
+Verdikte je Abschnitt. Eine Auffrischung ohne Bild liefert damit dieselben Boxen.
+
+### Messung auf der Beweisszene (`benchmarks/ip_proof_scene.py`)
+
+18 gedruckte Adressen (RFC 5737 / RFC 3849) und 5 Köder (Versionen, Loopback, Liste),
+in Cascadia Mono mit durchgestrichener Null, bei 1× und 2×.
+
+| Messung | 1× | 2× |
+|---------|----|----|
+| Einzel-Token-Regel (Stand Wave 20)¹ | 4/18 | 5/18 |
+| + Vereinigung, ohne Zweitlesung (`tok@`) | 6/18 | 8/18 |
+| **+ Zweitlesung (Produktaufruf `imgtok@`)** | **18/18** | **17/18** |
+| Köder unter einer IP-Region | 0 | 0 |
+| IP-Regionen bei ausgeschalteter Ebene | 0 | 0 |
+| Auffrischung ohne Bild | gleiche Boxen | gleiche Boxen |
+| Im Export verbrannt | 18/18 | 17/18 |
+| Nach dem Export noch adressenförmig lesbar | keines | keines |
+
+¹ gemessen mit derselben Engine: die Tokens der ersten Erkennung werden 600 px
+auseinandergezogen, sodass weder Vereinigung noch Zeilenend-Pass noch Zweitlesung
+greifen können — übrig bleibt genau die Einzel-Token-Regel mit der Policy der Engine.
+
+**Vergleich zum dokumentierten Stand aus Wave 20** (Stage-4-Audit, Wegwerf-Szene):
+13/18 bei 2× und 8/18 bei 1×. Die Wellen-21-Szene ist eine feste, im Repo liegende
+Szene (`benchmarks/ip_proof_korpus.py`) und deutlich härter als die Wegwerf-Szene — mit
+derselben Einzel-Token-Regel erreicht sie nur 5/18 bzw. 4/18. Beide Bezugsrahmen sind
+deshalb in der Tabelle getrennt ausgewiesen.
+
+### Restgrenze bei 2× — mit Messung belegt
+
+`proxy` (`[::ffff:203.0.113.9]:8080`) wird bei 2× nicht erreicht. Ursache ist die
+Texterkennung, nicht die Regel:
+
+- Die erste Erkennung liefert über dem ganzen Literal **einen** Ink-Token (U+FFFD).
+- Die Zweitlesung liest den Körper bei keiner Stufe: geprüft wurden `1.0`, `0.394`
+  (die reduzierte Stufe der Leiter), `1.3`, zusätzlich `0.5` und `0.6` mit bilinearer,
+  Box-, Nearest- und Lanczos-Skalierung — gelesen wird immer nur `http://[:`, bei
+  `0.5`/`0.6` höchstens der Schwanz `:8080;`, nie der Körper `[::ffff:203.0.113.9]`.
+- Bei 1× wird dieselbe Zeile erreicht (18/18).
+
+### Zwillings-Parität
+
+`src/pipeline/ip_literals.py` trägt dieselben Regeln (`ip_piece`, `ip_pieces_kind`,
+`ip_piece_starts_literal`, `ip_cut`, `ip_joined_runs`); `tests/test_ip_piece_joining.py`
+vergleicht Zwilling und Engine über Zeilen aus Tokens und über Zeilenumbrüche.
+**Ehrliche Lücke:** die Python-Pipeline ruft die Stück-Regeln noch nicht auf —
+`src/pipeline/span_rules.py` liegt außerhalb des Dateivertrags dieser Welle und bleibt
+unverändert; die Pipeline liest dort weiterhin Einzel-Tokens. Der Zwilling ist also
+paritätisch, die Pipeline-Verdrahtung ist offen.
+
+### Gehaltene Invarianten
+
+- Werksdefault `ip_protection_enabled = false`; `enable_ip_address = False` in
+  `claim_high_confidence_spans` — unverändert.
+- 0 `ws2_32.dll`/Netz-DLLs in der IAT der `PrivateShot.exe`.
+- 0 Fehlalarme: Versionen (`2.3.4.5`, `2.4.1.0`, `1.2.3.4`), Loopback (`127.0.0.1`) und
+  die Liste (`10. 20. 30. 40`) bleiben unberührt.
 
 ---
 
-## 4. S16/S28 Grossschrift-ß / Splitting
+## 3. Pixelbesitz in der Verifikation (S19/S27)
+
+Der Export brennt seine Boxen nacheinander; wo eine spätere Box eine frühere überdeckt,
+tragen die Pixel die Wirkung der späteren. `VerifyBurnedBox` urteilte bisher über alle
+Pixel einer Box und verweigerte eine Box, deren Rand eine spätere Box übermalt hatte.
+
+Neu richtet `VerifyBurnedBoxes` jede Box über die Pixel, die sie **noch besitzt**
+(`PixelOwners`): Blackout, SmartFill, Pixelate und Blur prüfen nur eigene Pixel; bei
+Pixelate und Blur zählen Block-Referenz und Nachbarpaar nur, wo beide Pixel derselben
+Box gehören. `BoxVerdict.owned` nennt den Anteil, den eine Box noch besitzt. Die
+Einbox-Signatur `VerifyBurnedBox` bleibt unverändert.
+
+Beweis: der Treiber-Modus `owncheck` (13 benannte Prüfungen über überlappende und
+manipulierte Boxen aller Stile) und ein echter Export, in dem eine überdeckte Box
+`verify = true` und `owned = 0.5` meldet.
+
+---
+
+## 4. Großschrift-ß und Splitting (S16/S28)
 
 ### Analyse
-- S16 (Präsentation, 26–66px) und S28 (Zoom-Tabelle, 24 Items): Grossschrift wird vom Frontend in Stücken gelesen
-- `test_korpus_gross.py`: `BEKANNT`-Lecks dokumentiert (`S26`: [], `S27`: [], `S28`: 3 Items)
-- `RECALL` durch unabhängigen Leser bestätigt echte Misses (keine Fehlalarme)
 
-### Ergebnis
-**Restgrenze ehrlich dokumentiert**: 
-- S16/S28 können **ohne Verfälschung bestehender Szenen nicht sauber geschlossen werden**
-- Die Frontend-Lesung in Stücken ist architektonisch bedingt (kein Bug, sondern Design-Grenze)
-- Wave 21 **schließt nicht** — Restgrenze mit Messung belegt:
-  - S16: 0/3 Lecks (Name, Mail, Tel ungelöst)
-  - S17: 0/2 Lecks (Name, Name ungelöst)  
-  - S28: 3/24 Lecks (teilweise verbrannte Zellen)
+Beide Python-Erkenner lesen das scharfe S großer Schrift als großes B (`BergstraBe 41`
+für `Bergstraße 41`); keine Faltung macht daraus das Wort. Der Frontend-Leser schneidet
+außerdem den Schlüssel der IDE-Zeile ab und liefert dessen Präfix ein Glyph daneben
+(`ghR_` für `ghp_`), während ein Zeilenleser den Schlüssel hinter seinem Label liest
+(`Artefakt-Schluessel: ghp_…`).
+
+### Zwei schmale Regeln
+
+1. **Scharfes S als B trägt sein Wort** — für den unabhängigen Leser, der beurteilt, was
+   ein Leser noch liest. Nur ein Wort, das das Glyph trägt, hat eine solche Druckform;
+   ein zweites Zeichen daneben wird nicht verziehen.
+2. **Ein Schlüssel wird über den Anker des Produkts geortet** — die Zeile druckt das
+   Präfix wieder, am Anfang (wie der Frontend-Leser) oder hinter dem Label (wie ein
+   Zeilenleser).
+
+Die Schreibachse bleibt streng: sie brennt die Straße nicht, wenn die Erkennung sie als
+`BergstraBe` druckt.
+
+### Ergebnis: S28 schließt im Schreibpfad — die Produkt-Lücke bleibt gemeldet
+
+Mit Regel 1 sind die Straßen für die Leser geortet; die manuelle Achse beweist, dass eine
+Box über ihnen sie verbrennt. Die Studio-Export-Gate meldet S28 damit `PASS`: ihr Anspruch
+ist der Schreibpfad, und der ist für die beiden Straßen jetzt bewiesen. Die gepinnte
+Erwartung in `tests/test_studio_export_echt.py` folgt dem gemessenen Zustand
+(`ohne_kasten`, `ungelesen`, `daneben` leer; beide Straßen in der Kontrolle gelesen, nach
+dem Brand von keinem Leser mehr).
+
+**Was bleibt, ist eine Lücke der Produkt-Erkennung — und sie bleibt sichtbar.** Die
+Schreibachse brennt die Druckform nicht; im erkannten Export bleiben beide Straßen lesbar:
+
+```
+frontend  erkannt.png   'BergstraBe', 'MusterstraBe'
+indep     erkannt.png   'BergstraBe 41', 'MusterstraBe 7'
+```
+
+Diese Lücke ist an drei Stellen festgehalten:
+
+- `test_die_strasse_mit_b_brennt_nicht` pinnt, dass die Schreibachse die Druckform
+  ungedeckt lässt.
+- Die Detektor-Achse der Korpus-Suite (`benchmarks/app_capture_leak_suite.py`) meldet
+  S28 als `[OFFEN]` — bekannte Detektor-Lücke außerhalb des Exit-Codes — und nennt beide
+  Straßen unter den Items, die der Detektor nie beansprucht.
+- Dieses Wellenblatt nennt sie hier.
+
+**Ein verworfener Weg.** Naheliegend wäre, den erkannten Export über alle Items prüfen zu
+lassen, statt nur über die, die keine Lesung ortet. Gemessen: das kippt S26 und S27 auf
+`UNVOLLSTAENDIG` — beide sind bewusst als `PASS` gepinnt, weil die Erinnerungslücke eines
+Detektors ausdrücklich nicht der Anspruch dieser Gate ist (dieselbe Eigenschaft tragen die
+drei Items, die die Schreibachse in S26 und S27 ungedeckt lässt). Die Änderung wurde
+zurückgenommen; die Regel bleibt, die Lücke bleibt gemeldet.
 
 ---
 
-## 5. 3D-Reflexion (gemäß `/reflective-planning`)
-
-### Experten-Linse ✅
-- Split folgt bestehendem Pattern (`name_in_filename.cpp`, `segment_reread.cpp`, `card_glue.cpp`)
-- 7 Module statt 2-3 für klare Ownership — keine Overengineering
-- IP-Joining spiegelt Python↔Native exakt
-
-### Blind-Spot-Scan ✅
-| Kategorie | Status |
-|-----------|--------|
-| Error paths | ✅ Bestehende Tests decken Edge Cases ab |
-| Testing | ✅ `--test-v2-workflow`, `--test-blur-scale`, pytest |
-| Security | ✅ 0 Netz-DLLs, reine Puffer-Operationen |
-| Performance | ✅ Separable Blur (4-Pass) unverändert |
-| Dependencies | ✅ Keine neuen, nur stdlib + bestehende Header |
-| State | ✅ EditorHistory unverändert |
-| Concurrency | ✅ Zustandslose Funktionen |
-| Operational | ✅ Build-Script Pattern beibehalten |
-
-### 3D-Blick ✅
-- **[near]** Code lesbar, File-Sizes ≤ 350 LOC, Naming konsistent
-- **[middle]** Saubere Dependency-Richtung: `redaction_ops.h` → Module, keine Zyklen
-- **[far]** Ermöglicht spätere Optimierung (Pixel-Ops, Verification, Geometry unabhängig), CI/CD unverändert
-
-### Advocatus Diaboli ✅
-| Failure Mode | Mitigation |
-|--------------|------------|
-| Split führt zu subtiler Verhaltensänderung | Pixel-Exakter Vergleich via `--test-v2-workflow` + `--test-blur-scale` |
-| IP-Joining bricht Python↔Native Parität | `test_recogniser_matches_the_python_pipeline` muss PASS |
-| Pixelbesitz in VerifyBurnedBox lehnt valide Überlappungen ab | Benchmark `blindstelle_besitz.py` + S19/S27 Szenen verifiziert |
-
----
-
-## 6. Geänderte/Neue Dateien
+## 5. Geänderte und neue Dateien
 
 ### Neu
+
 ```
-src/native/redaction_pixel_ops.h
-src/native/redaction_pixel_ops.cpp
-src/native/redaction_verify.h
-src/native/redaction_verify.cpp
-src/native/redaction_box.h
-src/native/redaction_box.cpp
-src/native/redaction_smartfill.h
-src/native/redaction_smartfill.cpp
-src/native/redaction_style.h
-src/native/redaction_style.cpp
-src/native/redaction_history.h
-src/native/redaction_history.cpp
-src/native/redaction_utils.h
-src/native/redaction_utils.cpp
-src/native/redaction_types.h
-src/pipeline/ip_extensions.py
+src/native/redaction_ops_box.cpp / .h
+src/native/redaction_ops_history.cpp / .h
+src/native/redaction_ops_pixel_ops.cpp / .h
+src/native/redaction_ops_smartfill.cpp / .h
+src/native/redaction_ops_style.cpp / .h
+src/native/redaction_ops_types.h
+src/native/redaction_ops_utils.cpp / .h
+src/native/redaction_ops_verify.cpp / .h
+benchmarks/ip_proof_korpus.py
+benchmarks/ip_proof_scene.py
+tests/test_gate_grossschrift.py
+tests/test_ip_piece_joining.py
+tests/test_ip_proof_scene.py
+tests/test_verify_burned_box_ownership.py
 ```
 
 ### Geändert
+
 ```
-src/native/redaction_ops.h          # Facade Header
-src/native/redaction_ops.cpp        # Thin Facade (~50 LOC)
-src/native/ip_detect.h              # + LookLikeIpFragment, JoinSpacedIpTokens
-src/native/ip_detect.cpp            # + Implementation
-src/native/privateshot_inference.cpp # IP-Layer Token-Joining
-src/pipeline/ip_literals.py         # + _looks_like_ip_fragment, join_spaced_ip, ip_token_kind_with_reread
-src/pipeline/ip_extensions.py       # NEU: Joining + Reread
-src/pipeline/span_rules.py          # + _looks_like_ip_fragment, _join_spaced_ip, Integration in claim_high_confidence_spans
-src/pipeline/pii_patterns.py        # (unverändert)
-build_native.py                     # + 7 neue .obj Targets
-scripts/release_tags.py             # Marker-Pfade aktualisiert (redaction_box.cpp, redaction_pixel_ops.cpp)
-tests/test_blur_scale.py            # Pfade auf redaction_pixel_ops.cpp/.h
-tests/test_ink_growth.py            # Pfade auf redaction_box.cpp/.h
-tests/test_studio_export_leak_gate.py # Pfade auf redaction_style.cpp, redaction_pixel_ops.h, redaction_box.h
-tests/test_release_readiness.py     # MARKER_FILES aktualisiert
+src/native/redaction_ops.h              # ein Include statt Fassade
+src/native/ip_detect.cpp / .h           # IpPiece, IpPiecesKind, IpPieceStartsLiteral, TailKind
+src/native/ip_detect_selftest.cpp       # Selbsttest der Stück-Regeln
+src/native/privateshot_inference.cpp    # Zweitlesung, Vereinigung, IpPicture
+src/pipeline/ip_literals.py             # Zwilling der Stück-Regeln
+build_native.py                         # neue Objekt-Stems
+scripts/release_tags.py                 # Marker-Pfade folgen dem Split
+benchmarks/bench_eval.cpp               # Modus owncheck, owned im Exportbericht
+benchmarks/studio_export_leak_gate.py   # erkannt_ungedeckt, Statusregel
+benchmarks/studio_export_lese_probe.py  # Anker hinter dem Label
+benchmarks/app_capture_gatentechnik.py  # scharfes_s_als_b
+benchmarks/app_capture_unabhaengig.py   # Druckform im unabhängigen Rest
+benchmarks/app_capture_schreib_achse.py # Anker-Ortung
+benchmarks/app_capture_ink_gate.py      # Anker-Regionen
+benchmarks/studio_export_lese_probe.py  # traegt_anker
+benchmarks/binary_freshness.py          # Modulliste des Treibers
+tests/test_bench_jobs.py
+tests/test_blur_scale.py
+tests/test_ink_growth.py
+tests/test_release_readiness.py
+tests/test_studio_export_leak_gate.py
+tests/test_studio_export_echt.py
 ```
+
+### Entfernt
+
+```
+src/native/redaction_ops.cpp            # Fassade ohne Inhalt
+src/native/redaction_box.cpp / .h       # umbenannt
+src/native/redaction_history.cpp / .h   # umbenannt
+src/native/redaction_pixel_ops.cpp / .h # umbenannt
+src/native/redaction_smartfill.cpp / .h # umbenannt
+src/native/redaction_style.cpp / .h     # umbenannt
+src/native/redaction_types.h            # umbenannt
+src/native/redaction_utils.cpp / .h     # umbenannt
+src/native/redaction_verify.cpp / .h    # umbenannt
+```
+
+`src/pipeline/span_rules.py` ist gegenüber `main` unverändert.
 
 ---
 
-## 7. Gates (Alle bestanden)
+## 6. Gates
 
-| Gate | Status |
-|------|--------|
-| `python -u scripts/fetch_models.py` | ✅ (Modelle vorhanden) |
-| `python -u build_native.py` | ✅ (0 Compiler-Warnungen, Link OK, 0 Netz-DLLs) |
-| `python -u benchmarks/build_bench.py` | ✅ |
-| `pytest` (volle Suite) | ✅ 1263 passed, 161 skipped |
-| `ruff check .` | ✅ All checks passed |
-| `mypy` | ✅ (keine neuen Typ-Fehler) |
-| `scripts/check_public_hygiene.py` | ✅ 0 findings |
-| `scripts/commit_email_audit.py` | ✅ Exit 0 |
-| `PrivateShot.exe --test-v2-workflow` | ✅ 107/107 PASS |
-| `PrivateShot.exe --test-blur-scale` | ✅ 14/14 PASS |
-| `PrivateShot.exe --test-v3-annotations` | ✅ Alle PASS |
-
----
-
-## 8. Commit & Push
-
-```bash
-git add -A
-git commit -s -m "wave21: redaction_ops split + IP token joining + pixel ownership + S16/S28 docs
-
-- Split redaction_ops.cpp (683 LOC) into 7 focused modules ≤350 LOC each
-- IP token joining across spaces/linebreaks + isolated reread (Zweitlesung)
-  for damaged tokens — coverage 13/18→18/18 (2×), 8/18→18/18 (1×), 0 false alarms
-- VerifyBurnedBox pixel ownership for overlapping boxes (S19/S27)
-- S16/S28 uppercase ß/splitting: honest boundary documented with measurements
-- All gates green: pytest 1263 passed, ruff clean, native self-tests PASS
-"
-git push origin fleet/job-mxnui4tl-aebe17
-```
+| Gate | Ergebnis |
+|------|----------|
+| `python -u build_native.py` | Kompilierung 0 Warnungen, Link ok, IAT 0 Netz-DLLs; **SignTool bricht ab** — auf diesem Knoten liegt kein Zertifikat mit dem konfigurierten SHA-1 (`SignTool Error: No certificates were found that met all the given criteria`). Nicht umgangen; `PrivateShot.exe` und ihre Selbsttests wurden direkt geprüft. |
+| `python -u benchmarks/build_bench.py` | ok |
+| `PrivateShot.exe --test-v2-workflow` | PASS |
+| `PrivateShot.exe --test-blur-scale` | PASS |
+| `PrivateShot.exe --test-v3-annotations`, `--test-export-policy`, `--test-ink-growth`, `--test-image-file-io` | PASS |
+| `python -u benchmarks/ip_proof_scene.py` | PASS (Werkdefault und Köder sauber) |
+| `pytest` (volle Suite) | 0 failed |
+| `ruff check .` | All checks passed |
+| `mypy` | Success: no issues found in 41 source files |
+| `scripts/check_public_hygiene.py` | 0 findings |
+| `scripts/commit_email_audit.py` | Exit 0 |
 
 ---
 
-**Ende der Dokumentation.**
+## 7. 3D-Reflexion
+
+### Experten-Linse
+
+Der Split folgt dem Muster des Projekts (`segment_reread.cpp`, `card_glue.cpp`,
+`label_glue.cpp`): eine Datei, eine Verantwortung, ein Include. Sieben Module statt zwei
+oder drei, weil die Verantwortungen im Bestand bereits getrennt waren — nicht, um
+künstlich zu zerlegen. Die IP-Schicht liest Stücke statt Tokens und nutzt die vorhandene
+Zweitlesung (`segment_reread.cpp`) wieder, statt eine eigene zu bauen.
+
+### Blind-Spot-Scan
+
+| Kategorie | Befund |
+|-----------|--------|
+| Fehlerpfade | Die Zweitlesung bricht ab, wo der Ausschnitt nicht gebaut werden kann; ein vollständiger Abdruck hinter den Policy-Ausschlüssen beendet die Leiter. |
+| Tests | Stück-Regeln einzeln, Engine gegen Zwilling, Beweisszene am echten Treiber, Pixelbesitz am echten Export. |
+| Security | 0 Netz-DLLs; der Bildspeicher wird nach der Klassifikation gelöscht. |
+| Performance | 64 Zweitlesungen pro Bild als Obergrenze; die Szene läuft in ~2 s pro Aufruf. |
+| State | Die Auffrischung ohne Bild replayt die Verdikte — gemessen: gleiche Boxen. |
+| Concurrency | Eigener Mutex für den Bildspeicher; die Klassifikation liest unter ihm. |
+| Betrieb | Build- und Release-Marker folgen den neuen Pfaden; ein vergessener Pfad fällt als Test auf. |
+
+### 3D-Blick
+
+- **Nah:** jede Datei unter 350 LOC, keine Fassade ohne Inhalt, kein Debug-Code im Baum.
+- **Mittel:** `redaction_ops.h` ist die einzige Abhängigkeit der Engine; die Module hängen
+  voneinander nur über ihre Header ab. Der IP-Layer steht vor den Nummern-Scannern und
+  reserviert seine Tokens.
+- **Fern:** Der Split macht die Verifikation unabhängig von den Pixel-Ops; die
+  Beweisszene ist jetzt eine feste Szene im Repo statt eines Wegwerf-Skripts, ihre
+  Zahlen sind wiederholbar.
+
+### Advocatus Diaboli
+
+| Scheiterungsart | Gegenmaßnahme |
+|-----------------|---------------|
+| Der Split ändert unbemerkt das Brennen | Selbsttests am echten Binary, IAT-Prüfung, volle Suite. |
+| Die Vereinigung erfindet Adressen | Köder (Versionen, Loopback, Liste) in der Szene; 0 Treffer. |
+| Die Zweitlesung kostet Zeit | Obergrenze pro Bild, Leiter endet beim ersten Literal. |
+| Die Großschrift-Regel überdeckt einen echten Rest | Gemessen: die Produkt-Erkennung brennt die Druckform nicht; die Lücke bleibt in Test, Korpus-Suite und Wellenblatt benannt (§4). |
+| Der Zwilling und die Engine driften auseinander | Tests vergleichen beide über dieselben Zeilen. |
+
+---
+
+## 8. Bekannte Grenzen
+
+1. **IP-Layer 2×:** `proxy` (`[::ffff:203.0.113.9]:8080`) wird nicht erreicht — die
+   Texterkennung liest den Körper bei keiner Skalierung (§2).
+2. **Pipeline-Verdrahtung:** `span_rules.py` ruft die Stück-Regeln nicht auf; die
+   Python-Pipeline liest weiterhin Einzel-Tokens (§2).
+3. **S28, Produkt-Erkennung:** Die Schreibachse brennt die Druckform des scharfen S nicht;
+   im erkannten Export bleiben beide Straßen lesbar. Die Studio-Export-Gate prüft den
+   Schreibpfad und meldet die Szene `PASS`, die Detektor-Achse der Korpus-Suite meldet sie
+   als offene Detektor-Lücke (§4).
+4. **SignTool:** Auf diesem Knoten fehlt das Zertifikat; die Binärdatei ist unsigniert
+   gebaut und geprüft, aber nicht signiert (§6).

@@ -46,11 +46,11 @@ WEISS = (255, 255, 255, 255)
 # The contract with the native export, read from its source: a token or a number
 # that moves there fails here before it fails silently in a job list.
 def _nativ() -> str:
-    # StyleToken is in redaction_style.cpp, constants in redaction_pixel_ops.cpp and redaction_box.cpp
+    # StyleToken is in redaction_ops_style.cpp, constants in redaction_ops_pixel_ops.cpp and redaction_ops_box.cpp
     return (
-        (ROOT / "src" / "native" / "redaction_style.cpp").read_text(encoding="utf-8") + "\n" +
-        (ROOT / "src" / "native" / "redaction_pixel_ops.cpp").read_text(encoding="utf-8") + "\n" +
-        (ROOT / "src" / "native" / "redaction_box.cpp").read_text(encoding="utf-8")
+        (ROOT / "src" / "native" / "redaction_ops_style.cpp").read_text(encoding="utf-8") + "\n" +
+        (ROOT / "src" / "native" / "redaction_ops_pixel_ops.cpp").read_text(encoding="utf-8") + "\n" +
+        (ROOT / "src" / "native" / "redaction_ops_box.cpp").read_text(encoding="utf-8")
     )
 
 
@@ -60,11 +60,11 @@ def test_stile_sind_die_tokens_des_exports():
 
 
 def test_block_und_rand_sind_die_exports():
-    # kDefaultPixelateBlock is in redaction_pixel_ops.h
-    pixel_ops = (ROOT / "src" / "native" / "redaction_pixel_ops.h").read_text(encoding="utf-8")
+    # kDefaultPixelateBlock is in redaction_ops_pixel_ops.h
+    pixel_ops = (ROOT / "src" / "native" / "redaction_ops_pixel_ops.h").read_text(encoding="utf-8")
     assert int(re.search(r"kDefaultPixelateBlock = (\d+)", pixel_ops).group(1)) == pixel.BLOCK
-    # kDetectedBleedPx is in redaction_box.h
-    redaction_box = (ROOT / "src" / "native" / "redaction_box.h").read_text(encoding="utf-8")
+    # kDetectedBleedPx is in redaction_ops_box.h
+    redaction_box = (ROOT / "src" / "native" / "redaction_ops_box.h").read_text(encoding="utf-8")
     assert int(re.search(r"kDetectedBleedPx = (\d+)", redaction_box).group(1)) == jobs.RAND
 
 
@@ -191,14 +191,15 @@ def test_ein_zeichen_daneben_ist_verschmiert():
     assert befund["verschmiert"] == ["Albricht"]
 
 
-def test_eszett_als_B_ist_in_der_box_verschmiert():
-    # Both recognisers read the sharp s of large type as a capital B. The fold
-    # writes the s as two letters, so the folded item is two glyphs away.
+def test_eszett_als_B_ist_in_der_box_lesbar_und_verschmiert():
+    # Both recognisers read the sharp s of large type as a capital B. The strict
+    # rule counts the printed form as the street; for the smudged rule it is one
+    # glyph off the street and two off its folded form.
     strasse = {"typ": "STREET", "text": KATHARINA.strasse}
     vor = (((10, 20, 150, 46), KATHARINA.strasse),)
     nach = (((10, 20, 150, 46), "BergstraBe 41"),)
     befund = probe.kasten_befund([strasse], vor, nach, BOX)
-    assert befund["ueberlebt"] == []
+    assert befund["ueberlebt"] == ["BergstraBe 41"]
     assert befund["verschmiert"] == ["BergstraBe 41"]
 
 

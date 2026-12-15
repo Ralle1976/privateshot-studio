@@ -25,7 +25,8 @@ What counts as a readable rest of an item - the same rules for both readers:
 
   strict     `app_capture_unabhaengig.unabhaengiger_rest`: a line over the item's
              control line that carries one of its significant words (or a 6+ digit
-             run of a 12+ digit item), a measured part at its own box.
+             run of a 12+ digit item), a measured part at its own box. A sharp s the
+             reader prints as a capital B carries its word.
   smudged    `mbert_pass.fuzzy_treffer`: a word at least half inside a burned box
              that is a piece of an expected form, or one glyph off it. Blur and
              pixelate smear ink instead of deleting it, and a smeared word is read
@@ -34,7 +35,8 @@ What counts as a readable rest of an item - the same rules for both readers:
              sharp s as two letters, and a recogniser's capital B for it is one
              glyph off the street and two off its folded form.
   anchored   a key the front-end only reads up to its provider prefix: a line that
-             starts with the prefix again.
+             prints the prefix again - at its start, as the front-end reads the key,
+             or behind the label in front of it, as a line reader prints it.
 
 The control is the strict rule run source against source: `unabhaengiger_rest`
 with the pre-image on both sides returns the control lines themselves, the
@@ -51,11 +53,11 @@ words with letters off (`liest_wie`). Over an
 export it is evidence for the report; over the source readings it says whether
 the gate's own boxes cover the item (`studio_export_jobs.ungedeckt`).
 
-The strict rule is exact on purpose, and it has a measured blind spot: both
-recognisers read the sharp s of large type as a capital B ("BergstraBe 41"),
-which no fold turns into the item. Such an item gets no control, and with no
-control no box; where it stays readable, outside every box, `aehnlich` names the
-line and leaves the verdict alone. Inside a box the smudged rule still has it.
+The strict rule is exact on purpose, with one printed form it counts as the word:
+both recognisers read the sharp s of large type as a capital B ("BergstraBe 41"),
+which no fold turns into the item. Without that form the item gets no control, and
+with no control no box - two streets of the zoomed table had none. The smudged
+rule has it inside a box all the same.
 """
 from __future__ import annotations
 
@@ -157,6 +159,15 @@ def liest_wie(zeile: str, eintrag: dict) -> bool:
     return any(aehnlich(zeile, form) for form in (text, *item_wort_normen(eintrag)))
 
 
+def traegt_anker(zeile: str, anker: str) -> bool:
+    """The line prints the key's provider prefix again, as a word of its own.
+
+    The front-end reads the key as one token. A line reader prints the label in
+    front of it ("Artefakt-Schluessel: ghp_...") and read the key all the same.
+    """
+    return any(praefix_treffer(wort, anker) for wort in re.findall(r"[\w@.+-]+", zeile))
+
+
 def ausserhalb(eintraege: list[dict], lese_nach: Lesung, boxen: list[Kasten]) -> list[tuple[str, str]]:
     """The lines outside every box that read like an item, as (item, line)."""
     return [(str(eintrag["text"]), zeile) for kasten, zeile in lese_nach if not in_kasten(kasten, boxen)
@@ -189,10 +200,10 @@ def kasten_befund(eintraege: list[dict], lese_vor: Lesung, lese_nach: Lesung, bo
     for eintrag in eintraege:
         anker = eintrag.get("praefix_anker")
         if anker:
-            if not any(praefix_treffer(zeile, anker) for _k, zeile in lese_vor):
+            if not any(traegt_anker(zeile, anker) for _k, zeile in lese_vor):
                 continue
             gelesen.append(str(eintrag["text"]))
-            ueberlebt += [zeile for _k, zeile in innerhalb if praefix_treffer(zeile, anker)]
+            ueberlebt += [zeile for _k, zeile in innerhalb if traegt_anker(zeile, anker)]
             continue
         if not unabhaengiger_rest(eintrag, lese_vor, lese_vor):
             continue

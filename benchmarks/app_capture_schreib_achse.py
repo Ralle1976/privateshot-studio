@@ -49,6 +49,7 @@ from PIL import Image
 from testkorpus.daten import Erwartungen
 
 from src.pipeline.fragment_anchor import fragment_regionen
+from src.pipeline.key_rescue import praefix_treffer
 from src.pipeline.memory_guard import SecurePixelBuffer
 from src.pipeline.ocr_engine import OCRToken, Stage1LayoutOCREngine
 from src.pipeline.redactor import RedactionPipeline
@@ -76,6 +77,17 @@ def brennplan(tokens_vor: list[OCRToken], items: list[dict]) -> dict:
     Python companion path, the Studio-export gate (`studio_export_leak_gate.py`)
     hands the same regions to the native export - a detector that is correct on
     this scene hands over exactly these boxes.
+
+    An anchored key is located by the product's own rule (`praefix_treffer`): the
+    front-end cuts large type into pieces and prints a glyph of the prefix wrong,
+    "ghR_" for "ghp_", and one confused glyph still proves it saw the key.
+
+    The word comparison stays the strict one on purpose. A street the recogniser
+    prints with a capital B for its sharp s gets no carrier here, although the
+    independent reading counts it as the word: burned as that printed form alone,
+    the house number beside it stays, is read again as another token, and the
+    survivor rule - which knows no position - files it as a leak (`testkorpus`
+    S28). That is the front-end's recall gap, reported, not repaired here.
     """
     gelesen_normen: set[str] = set()
     verbrannte_wort_normen: set[str] = set()
@@ -87,7 +99,7 @@ def brennplan(tokens_vor: list[OCRToken], items: list[dict]) -> dict:
     for eintrag in items:
         anker = eintrag.get("praefix_anker")
         if anker:
-            if any(t.text.startswith(anker) for t in tokens_vor):
+            if any(praefix_treffer(t.text, anker) for t in tokens_vor):
                 anker_items.append(eintrag)
             else:
                 ungedeckt.append(str(eintrag["text"]))

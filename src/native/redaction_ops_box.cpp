@@ -1,8 +1,8 @@
-#include "redaction_box.h"
-#include "redaction_style.h"
-#include "redaction_pixel_ops.h"
-#include "redaction_smartfill.h"
-#include "redaction_utils.h"
+#include "redaction_ops_box.h"
+#include "redaction_ops_style.h"
+#include "redaction_ops_pixel_ops.h"
+#include "redaction_ops_smartfill.h"
+#include "redaction_ops_utils.h"
 
 #include <algorithm>
 #include <vector>

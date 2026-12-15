@@ -1,4 +1,4 @@
-#include "redaction_utils.h"
+#include "redaction_ops_utils.h"
 
 namespace privateshot {
 namespace v2 {

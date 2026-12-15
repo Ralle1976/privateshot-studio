@@ -2,7 +2,7 @@
 
 // Style token conversion and manual box detection.
 
-#include "redaction_types.h"
+#include "redaction_ops_types.h"
 #include "privateshot_inference.h"
 
 #include <string>

@@ -29,8 +29,8 @@ from src.pipeline.ocr_engine import Stage1LayoutOCREngine
 ECHTE = "S21_Zugangsdialog.png"
 FOLIE = "S26_Praesentation_Folie.png"
 # The video call and the zoomed table. Both recognisers read the sharp s of large type
-# as a capital B: no reader locates two streets of the table, no box is drawn over them,
-# and their lines stay readable beside every box - unproven, never clean.
+# as a capital B ("BergstraBe 41"); the gate counts that printed form as the street, so
+# the two streets of the zoomed table are located, boxed and burned like any other item.
 KONFERENZ = "S27_Videokonferenz.png"
 ZOOM_TABELLE = "S28_Tabelle_gezoomt.png"
 
@@ -88,14 +88,20 @@ def test_der_blur_der_folie_traegt_den_namen_nicht_mehr(echte_kette, tmp_path, m
 @pytest.mark.parametrize("name", [KONFERENZ, ZOOM_TABELLE])
 def test_export_grosser_schriften(name, echte_kette, tmp_path, monkeypatch):
     """The video call and the zoomed table through the real export: neither reader reads an
-    item inside any box, not at 1x, not at 3x, not in a stretched blur crop."""
+    item inside any box, not at 1x, not at 3x, not in a stretched blur crop.
+
+    Both recognisers print the sharp s of large type as a capital B ("BergstraBe 41"). The
+    gate counts that printed form as the street, so the two streets of the zoomed table are
+    located, boxed and burned like every other item - this gate's claim is the write path.
+    What the product's own detection does not burn is not this gate's claim: the write axis
+    leaves the printed form uncovered (test_die_strasse_mit_b_brennt_nicht), and the corpus
+    suite's detector axis reports the scene as an open detector gap."""
     bericht = _messe(name, echte_kette, tmp_path, monkeypatch)
     _sauber(bericht)
+    assert bericht["status"] == "PASS", bericht
+    assert (bericht["ohne_kasten"], bericht["ungelesen"], bericht["daneben"]) == ([], [], [])
     if name == ZOOM_TABELLE:
-        assert bericht["status"] == "UNVOLLSTAENDIG", bericht
-        assert bericht["ohne_kasten"] == [KATHARINA.strasse, ANJA.strasse]
-        assert sorted(bericht["daneben"]) == [
-            ("frontend", KATHARINA.strasse, "BergstraBe"), ("frontend", ANJA.strasse, "MusterstraBe"),
-            ("indep", KATHARINA.strasse, "BergstraBe 41"), ("indep", ANJA.strasse, "MusterstraBe 7")]
-    else:
-        assert bericht["status"] == "PASS", bericht
+        # Both streets are read before the burn - the control - and not after it.
+        for e in bericht["exporte"]:
+            for leser_name, b in e["leser"].items():
+                assert {KATHARINA.strasse, ANJA.strasse} <= set(b["gelesen"]), (e["job"], leser_name)

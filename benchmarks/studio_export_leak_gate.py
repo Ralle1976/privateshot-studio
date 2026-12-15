@@ -46,15 +46,18 @@ unproven item is never a clean one. The same holds where another line carries th
 item and draws the box - the surname inside its mailbox - and no reading says
 where its own line lies (`indirekt_geortet`), or where both misread that line and
 it lies beside every box (`daneben`). (Both Python recognisers read the sharp s
-of a 26 px street as a capital B, "BergstraBe 41"; no rule of the gate calls that
-the item, so two streets of the zoomed table have no box.) The detected export
-names what a reader still reads of such an item outside every box.
+of a 26 px street as a capital B, "BergstraBe 41"; the gate counts that printed
+form as the street, or two streets of the zoomed table have no box.) The detected
+export names what a reader still reads of such an item outside every box.
 
 Two things are reported and never turn the verdict:
 
-  native verify   `VerifyBurnedBox` judges every box alone. It refuses a box that a
-                  later one overlaps (the later box's flat fill in it - order, not
-                  ink) and blur boxes over the product's contrast limit.
+  native verify   `VerifyBurnedBoxes` judges every box over the pixels it still owns: the
+                  export burns its boxes in order, and where a later one covers an earlier
+                  one the covered pixels are the later box's to answer for. It refuses a
+                  box whose own pixels fail their property and blur boxes over the
+                  product's contrast limit. `owned` is the share of a box that is still
+                  its own.
   blur amplitude  how much of the grey range of its source a blur box still
                   carries. A number without a threshold: the same share is
                   nothing to read in one scene and a readable name in another.

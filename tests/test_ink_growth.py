@@ -99,18 +99,18 @@ def test_the_vertical_growth_does_not_chain_over_text_lines() -> None:
     Dense UI type leaves only one to three blank pixels between lines, so the
     chain swallowed the line below - and with it a name the user wanted to keep.
     """
-    source = (NATIVE / "redaction_box.cpp").read_text(encoding="utf-8", errors="replace")
+    source = (NATIVE / "redaction_ops_box.cpp").read_text(encoding="utf-8", errors="replace")
     body = source.split("void GrowBoxToInk(", 1)[1].split("\n}\n", 1)[0]
     vertical = body.split("// Vertical:", 1)[1]
     assert "kInkVerticalMarginPx" in vertical, "the vertical growth has no fixed margin"
     assert "kInkGrowGapPx" not in vertical, "the vertical growth still tolerates gaps and chains over lines"
-    header = (NATIVE / "redaction_box.h").read_text(encoding="utf-8", errors="replace")
+    header = (NATIVE / "redaction_ops_box.h").read_text(encoding="utf-8", errors="replace")
     assert "constexpr int kInkVerticalMarginPx = 2;" in header
 
 
 def test_the_growth_only_touches_detected_regions() -> None:
     """A manual box is the user's own drawing and must stay exactly as drawn."""
-    source = (NATIVE / "redaction_box.cpp").read_text(encoding="utf-8", errors="replace")
+    source = (NATIVE / "redaction_ops_box.cpp").read_text(encoding="utf-8", errors="replace")
     body = source.split("std::vector<Box> BuildEffectBoxes(", 1)[1]
     assert "if (!IsManualBox(r) && !r.sub_token)" in body
     grow_at = body.index("GrowBoxToInk(b, src, img_w, img_h)")
@@ -124,7 +124,7 @@ def test_a_sub_token_region_keeps_its_pixel_anchors() -> None:
     The bleed and the growth would eat the separator and the file name around it,
     so a sub-token region is burned exactly as it was found.
     """
-    source = (NATIVE / "redaction_box.cpp").read_text(encoding="utf-8", errors="replace")
+    source = (NATIVE / "redaction_ops_box.cpp").read_text(encoding="utf-8", errors="replace")
     body = source.split("std::vector<Box> BuildEffectBoxes(", 1)[1]
     assert "r.sub_token" in body
     header = (NATIVE / "privateshot_inference.h").read_text(encoding="utf-8", errors="replace")
@@ -133,5 +133,5 @@ def test_a_sub_token_region_keeps_its_pixel_anchors() -> None:
 
 def test_the_growth_gap_is_smaller_than_a_word_gap() -> None:
     """A real word gap is wider than the tolerance, so the next word is never swallowed."""
-    header = (NATIVE / "redaction_box.h").read_text(encoding="utf-8", errors="replace")
+    header = (NATIVE / "redaction_ops_box.h").read_text(encoding="utf-8", errors="replace")
     assert "constexpr int kInkGrowGapPx = 3;" in header

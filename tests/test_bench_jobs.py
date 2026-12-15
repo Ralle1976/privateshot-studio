@@ -23,7 +23,7 @@ WEISS, SCHWARZ = (255, 255, 255, 255), (0, 0, 0, 255)
 TINTE = (25, 25, 25, 255)
 STILE = ("BLACKOUT", "PIXELATE", "BLUR", "smartfill")
 BERICHT = {"ok": True, "w": 40, "h": 30, "out_w": 40, "out_h": 30,
-           "boxes": [{"x": 5, "y": 5, "w": 10, "h": 10, "style": "BLACKOUT", "verify": True, "why": ""}]}
+           "boxes": [{"x": 5, "y": 5, "w": 10, "h": 10, "style": "BLACKOUT", "verify": True, "why": "", "owned": 1}]}
 
 
 def _lauf(jobs: Path) -> subprocess.CompletedProcess[str]:
@@ -62,10 +62,12 @@ def test_unknown_job_mode_is_skipped(tmp_path: Path) -> None:
     like a clean run."""
     jobs = tmp_path / "jobs.tsv"
     out = tmp_path / "never.json"
-    jobs.write_text(f"img@63\t{tmp_path / 'scene.png'}\t{out}\n", encoding="utf-8")
+    # 'img@<mask>' became a real mode with the image proof of the IP layer; a mask on any
+    # other word is still no mode.
+    jobs.write_text(f"pic@63\t{tmp_path / 'scene.png'}\t{out}\n", encoding="utf-8")
     res = _lauf(jobs)
     assert res.returncode == 0, res.stderr
-    assert "unknown mode 'img@63'" in res.stderr
+    assert "unknown mode 'pic@63'" in res.stderr
     assert not out.exists()
 
 

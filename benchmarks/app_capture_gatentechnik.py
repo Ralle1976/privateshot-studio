@@ -29,6 +29,13 @@ Three match tolerances live here, and they are deliberately not the same:
 
 The stricter rule finds more potential false alarms. None of the three may be
 replaced by another without measuring the gate verdicts again.
+
+Narrower than all three, `scharfes_s_als_b`: both recognisers read the sharp s of
+large type as a capital B ("BergstraBe 41" for "Bergstraße 41"), and no fold turns
+the one into the other. Only a word that carries the glyph has such a printed
+form, so nothing else is matched through it. The independent reading counts it as
+the word - as the control, and as the rest it still reads. The write axis keeps
+the strict comparison (`app_capture_schreib_achse.brennplan`).
 """
 
 from __future__ import annotations
@@ -36,7 +43,7 @@ from __future__ import annotations
 import re
 import sys
 from pathlib import Path
-from typing import Any, List
+from typing import Any, Iterator, List
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -81,22 +88,43 @@ def _text(obj: Any) -> str:
     return str(obj["text"]) if isinstance(obj, dict) else str(obj.text)
 
 
-def item_wort_normen(eintrag: dict) -> List[str]:
-    """The significant words of an item, in order.
+def _bedeutende_woerter(eintrag: dict) -> Iterator[str]:
+    """The significant words of an item.
 
     Stop words and name particles are left out - a generic word like "von" would
     otherwise match every occurrence of it in the scene and turn an innocent
     survivor into a false alarm.
     """
-    normen: List[str] = []
     for wort in str(eintrag["text"]).split():
         if len(wort) < MIN_WORT:
             continue
         gefalten = fold_german(wort.lower())
         if gefalten in UI_STOPWORDS or gefalten in NAME_PARTICLES:
             continue
-        normen.append(norm(wort))
-    return normen
+        yield wort
+
+
+def item_wort_normen(eintrag: dict) -> List[str]:
+    """The significant words of an item, in order."""
+    return [norm(wort) for wort in _bedeutende_woerter(eintrag)]
+
+
+def scharfes_s_als_b(eintrag: dict) -> dict[str, str]:
+    """The words of the item with a sharp s as a recogniser prints them: with a
+    capital B for it.
+
+    Maps the norm of the printed form to the norm of the word - "bergstrabe" to
+    "bergstrasse". Both recognisers read the sharp s of large type that way
+    ("BergstraBe 41"), and no fold turns the one into the other: the street would
+    have no carrier although the reader demonstrably reads it. The printed form
+    stands in for its word in both directions of a rule - as the control that the
+    reader reads the item, and as the rest it still reads of it.
+    """
+    formen: dict[str, str] = {}
+    for wort in _bedeutende_woerter(eintrag):
+        if "ß" in wort:
+            formen.setdefault(norm(wort.replace("ß", "b")), norm(wort))
+    return formen
 
 
 def item_normen(eintrag: dict) -> set:

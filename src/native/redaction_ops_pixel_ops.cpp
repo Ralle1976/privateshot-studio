@@ -1,4 +1,4 @@
-#include "redaction_pixel_ops.h"
+#include "redaction_ops_pixel_ops.h"
 
 #include <algorithm>
 #include <cstring>

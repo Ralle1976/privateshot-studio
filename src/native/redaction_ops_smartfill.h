@@ -2,7 +2,7 @@
 
 // SmartFill border sampling: robust per-channel median from a 2px ring outside the box.
 
-#include "redaction_types.h"
+#include "redaction_ops_types.h"
 
 #include <cstdint>
 #include <vector>

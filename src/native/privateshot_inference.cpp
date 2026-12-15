@@ -59,6 +59,42 @@ namespace privateshot {
 
 namespace {
 
+// What the opt-in IP layer keeps of the last recognised picture: its pixels and the tokens the
+// recognition printed, from the recognition until the first classification of exactly these tokens -
+// after it only the verdicts of the second readings, per stretch of tokens. The product classifies
+// the tokens of a picture without handing the picture over (ClassifyTokens(tokens) right after
+// ExtractTokensFromBGRA), so the second reading takes its pixels from here.
+struct IpPicture {
+    std::vector<uint8_t> bgra;
+    std::vector<PS_Token> tokens;
+    int w = 0;
+    int h = 0;
+    // Key: position, size and printed text of every token of the stretch. Value: "IPv4" or "IPv6".
+    std::unordered_map<std::string, std::string> verdicts;
+};
+
+// Marks two token lists as the same recognition: same count, and position, size and text per token.
+bool IpSameTokens(const std::vector<PS_Token>& a, const std::vector<PS_Token>& b) {
+    if (a.empty() || a.size() != b.size()) return false;
+    for (size_t i = 0; i < a.size(); ++i) {
+        if (a[i].x != b[i].x || a[i].y != b[i].y || a[i].w != b[i].w || a[i].h != b[i].h ||
+            a[i].text != b[i].text) return false;
+    }
+    return true;
+}
+
+// True while a second reading recognises a crop of a picture: a crop is not a recognised picture,
+// and it is read under the lock of the classification.
+thread_local bool t_reading_crop = false;
+
+// Sets t_reading_crop for its lifetime.
+struct CropReading {
+    CropReading() { t_reading_crop = true; }
+    ~CropReading() { t_reading_crop = false; }
+    CropReading(const CropReading&) = delete;
+    CropReading& operator=(const CropReading&) = delete;
+};
+
 static const char* kClassLabels[12] = {
     "NONE",
     "SAFE_FIRST_NAME_ONLY",
@@ -2468,6 +2504,10 @@ struct InferenceEngine::Impl {
     std::mutex state_mu;
     // Opt-in IP protection layer (off by default). Atomic so a toggle never races a running scan.
     std::atomic<bool> ip_protection_enabled{false};
+    // The IP layer's memory of the last recognised picture (IpPicture). Its own mutex, so that a
+    // recognition on another thread never waits for a running classification.
+    std::mutex ip_picture_mu;
+    IpPicture ip_picture;
     // Keyed name fingerprints (hash scheme 2): HMAC-SHA-256 under a random per-installation key that is stored only
     // DPAPI-wrapped for this Windows user. Without the key a copied heuristics file cannot be tested against a name list.
     mutable std::vector<uint8_t> hash_key;
@@ -4258,72 +4298,322 @@ std::vector<PS_Region> InferenceEngine::ClassifyTokensInternal(
     // forced type is never claimed by them, so an address can not end up being reported as a phone number.
     // ===================================================================================================
     if (impl_->ip_protection_enabled.load()) {
-        // Precompute line tokens for joining
-        std::unordered_map<int, std::vector<std::string>> line_clean_tokens;
-        for (size_t i = 0; i < n; ++i) {
-            line_clean_tokens[tokens[i].line_id].push_back(clean_words[i]);
-        }
-        for (size_t i = 0; i < n; ++i) {
-            if (!meta[i].forced_type.empty()) continue;
-            // The word printed right in front of the token on its line: a bare quad behind a word
-            // that ends in "version" ('Version 2.3.4.5') is a software version, not an address.
-            const std::vector<int>& row = lines[tokens[i].line_id];
-            const size_t col = static_cast<size_t>(std::find(row.begin(), row.end(), static_cast<int>(i)) - row.begin());
-            const std::string kind = IpTokenKind(clean_words[i], tokens[i].text,
-                                                 col > 0 ? low_words[row[col - 1]] : std::string());
-            if (kind.empty()) {
-                // Try joining with adjacent tokens on the same line
-                const auto& line_tokens = line_clean_tokens[tokens[i].line_id];
-                // Find position of this token in line_tokens
-                size_t token_idx = 0;
-                for (size_t idx = 0; idx < line_tokens.size(); ++idx) {
-                    if (line_tokens[idx] == clean_words[i] && idx <= col) {
-                        token_idx = idx;
-                    }
+        // Up to 0.9 of a sign: pieces of one word; up to 2.2: the neighbourhood a space reaches.
+        constexpr float kIpTouch = 0.9f;
+        constexpr float kIpSpace = 2.2f;
+        constexpr int kMaxIpRereads = 64;          // second readings per picture
+        constexpr size_t kMaxIpPieces = 8;
+        const IpDetectPolicy ip_policy;
+        // Rows of this layer. The recognition can cut a printed row into two lines: a sign it
+        // saw as two bars ('listen = '), or the rest of a literal behind a piece it could not
+        // read ('[2001:db8' / '::1]:443'). Lines whose bands lie over each other by half at
+        // least and that share a stretch of the page are one row here, read from left to right;
+        // what lies side by side stays two rows.
+        std::vector<std::vector<int>> ip_zeilen;
+        std::vector<int> ip_zeile_von(n, -1);
+        {
+            struct Band { int x0 = INT_MAX, y0 = INT_MAX, x1 = INT_MIN, y1 = INT_MIN; };
+            std::vector<Band> baender;
+            for (int lid : ordered_lids) {
+                Band b;
+                for (int t : lines[lid]) {
+                    b.x0 = std::min(b.x0, tokens[t].x);
+                    b.y0 = std::min(b.y0, tokens[t].y);
+                    b.x1 = std::max(b.x1, tokens[t].x2());
+                    b.y1 = std::max(b.y1, tokens[t].y2());
                 }
-                // Look ahead up to 5 tokens (IPv6 can be longer)
-                for (size_t window_size = 2; window_size <= std::min<size_t>(6, line_tokens.size() - token_idx); ++window_size) {
-                    std::vector<std::string> window(line_tokens.begin() + token_idx,
-                                                    line_tokens.begin() + token_idx + window_size);
-                    // Check if all tokens in window look like IP fragments
-                    bool all_fragments = true;
-                    for (const auto& t : window) {
-                        if (!LooksLikeIpFragment(t)) {
-                            all_fragments = false;
-                            break;
-                        }
-                    }
-                    if (!all_fragments) continue;
-                    std::string joined;
-                    for (const auto& t : window) joined += t;
-                    std::string joined_kind = IpLiteralKind(joined);
-                    if (!joined_kind.empty()) {
-                        meta[i].forced_type = "IP_ADDRESS";
-                        meta[i].reason = (joined_kind == "IPv6") ? "IP-Adresse (IPv6-Literal)" : "IP-Adresse (IPv4-Literal)";
-                        // Also mark the joined tokens as forced
-                        size_t consumed = 0;
-                        for (size_t j = token_idx; j < line_tokens.size() && consumed < window_size; ++j) {
-                            if (line_tokens[j] == window[consumed]) {
-                                // Find the token index in the global array
-                                for (size_t k = 0; k < n; ++k) {
-                                    if (tokens[k].line_id == tokens[i].line_id &&
-                                        clean_words[k] == line_tokens[j] &&
-                                        meta[k].forced_type.empty()) {
-                                        meta[k].forced_type = "IP_ADDRESS";
-                                        meta[k].reason = meta[i].reason;
-                                        ++consumed;
-                                        break;
-                                    }
-                                }
-                            }
-                        }
+                size_t ziel = ip_zeilen.size();
+                for (size_t r = 0; r < ip_zeilen.size(); ++r) {
+                    const Band& a = baender[r];
+                    const int ueber = std::min(a.y1, b.y1) - std::max(a.y0, b.y0);
+                    const int flach = std::min(a.y1 - a.y0, b.y1 - b.y0);
+                    if (flach > 0 && 2 * ueber >= flach && b.x0 < a.x1 && a.x0 < b.x1) {
+                        ziel = r;
                         break;
                     }
                 }
-                continue;
+                if (ziel == ip_zeilen.size()) {
+                    ip_zeilen.emplace_back();
+                    baender.push_back(b);
+                }
+                Band& a = baender[ziel];
+                a.x0 = std::min(a.x0, b.x0);
+                a.y0 = std::min(a.y0, b.y0);
+                a.x1 = std::max(a.x1, b.x1);
+                a.y1 = std::max(a.y1, b.y1);
+                for (int t : lines[lid]) {
+                    ip_zeilen[ziel].push_back(t);
+                    ip_zeile_von[t] = static_cast<int>(ziel);
+                }
             }
+            for (std::vector<int>& z : ip_zeilen) {
+                std::sort(z.begin(), z.end(), [&](int l, int r) { return tokens[l].x < tokens[r].x; });
+            }
+        }
+        // The word printed right in front of the token on its row: a bare quad behind a word
+        // that ends in "version" ('Version 2.3.4.5') is a software version, not an address.
+        auto ip_cue = [&](int i) -> std::string {
+            const std::vector<int>& row = ip_zeilen[ip_zeile_von[i]];
+            const size_t col = static_cast<size_t>(std::find(row.begin(), row.end(), i) - row.begin());
+            return col > 0 ? low_words[row[col - 1]] : std::string();
+        };
+        auto ip_mark = [&](const std::vector<int>& span, const std::string& kind) {
+            meta[span[0]].forced_type = "IP_ADDRESS";
+            meta[span[0]].reason = (kind == "IPv6") ? "IP-Adresse (IPv6-Literal)" : "IP-Adresse (IPv4-Literal)";
+            meta[span[0]].span_tokens = span;
+            for (size_t k = 1; k < span.size(); ++k) meta[span[k]].forced_type = "NONE";
+        };
+        // Every token as printed, without the signs around it: a piece of a literal keeps the dot
+        // and the colon ('192.', '2.5:'), which the token cleaner takes away.
+        std::vector<std::string> ip_text(n);
+        for (size_t i = 0; i < n; ++i) ip_text[i] = IpPiece(tokens[i].text);
+        // The width of one sign of a line, from its words of four signs and more; a space is
+        // wider than the gap the recognition leaves inside a word.
+        auto ip_pitch = [&](const std::vector<int>& row) -> float {
+            std::vector<float> breiten;
+            for (int t : row) {
+                if (IsInkToken(tokens[t])) continue;
+                const size_t zeichen = static_cast<size_t>(std::count_if(tokens[t].text.begin(), tokens[t].text.end(),
+                    [](char c) { return (c & 0xC0) != 0x80; }));
+                if (zeichen >= 4) breiten.push_back((tokens[t].w + 1.0f) / static_cast<float>(zeichen));
+            }
+            if (breiten.empty()) return 0.85f * static_cast<float>(med_h);
+            std::nth_element(breiten.begin(), breiten.begin() + breiten.size() / 2, breiten.end());
+            return breiten[breiten.size() / 2];
+        };
+        // Where the recognition may have cut a literal: behind a dot, a colon, an '@', a bracket
+        // or a slash, or in front of a dot, a colon, a closing bracket or a slash.
+        auto ip_cut = [](const std::string& vor, const std::string& nach) -> bool {
+            const std::string kVor = ".:@[/\\", kNach = ".:]/\\";
+            return (!vor.empty() && kVor.find(vor.back()) != std::string::npos) ||
+                   (!nach.empty() && kNach.find(nach.front()) != std::string::npos);
+        };
+
+        // Second reading. A stretch of a line the first reading could not read - ink it printed no
+        // text for (a whole address at 1x), or pieces that start a literal and do not make one -
+        // is read again, alone and magnified (segment_reread.cpp). What that reading prints
+        // decides; is it no literal either, the first reading stands. It needs the picture - handed
+        // over with the tokens, or kept by the recognition for exactly these tokens (IpPicture).
+        // A small print comes out differently at every magnification (a slashed zero as 'O' at
+        // one step and as '@' at the next), so the stretch goes through a short ladder of them
+        // from unmagnified up, and the first step that prints a literal ends it. The step of 0 is
+        // no magnification: a large print that the recognition can not read at its size comes
+        // back empty or cut there and magnified ('http://:[' without the literal behind it), and
+        // whole reduced to the size of a small one - so it is read once more at 13 px, between
+        // its own size and the first magnification.
+        constexpr float kIpLadder[] = {1.0f, 0.0f, 1.3f, 1.6f, 2.5f};
+        constexpr float kIpRereadMaxHeight = 44.0f;   // print of 2x, magnified further, comes back empty
+        constexpr float kIpGrossdruck = 24.0f;        // above this a stretch is a large print (a print of 2x)
+        constexpr float kIpKleindruck = 13.0f;        // the print size the large one is reduced to
+        IpDetectPolicy ip_any;                        // the same grammar without the exclusions
+        ip_any.exclude_version_like = ip_any.exclude_version_context = ip_any.exclude_loopback = false;
+        int ip_rereads = 0;
+        // What the recognition kept is taken here: its pixels live until the end of this
+        // classification, and the verdicts stand in for them from here on. A classification without
+        // pixels (a refresh of the editor) replays them, so its regions stay the same.
+        IpPicture ip_speicher;
+        {
+            std::lock_guard<std::mutex> ip_lock(impl_->ip_picture_mu);
+            if (IpSameTokens(raw_tokens, impl_->ip_picture.tokens)) ip_speicher = std::move(impl_->ip_picture);
+        }
+        const std::vector<uint8_t>* ip_bild = bgra;
+        int ip_breite = img_w, ip_hoehe = img_h;
+        if (ip_bild == nullptr && !ip_speicher.bgra.empty()) {
+            ip_bild = &ip_speicher.bgra;
+            ip_breite = ip_speicher.w;
+            ip_hoehe = ip_speicher.h;
+        }
+        for (const std::vector<int>& row : ip_zeilen) {
+            const float pitch = ip_pitch(row);
+            for (size_t p = 0; p < row.size() && ip_rereads < kMaxIpRereads; ++p) {
+                if (!meta[row[p]].forced_type.empty()) continue;
+                size_t e = p;
+                while (e + 1 < row.size() && meta[row[e + 1]].forced_type.empty() &&
+                       static_cast<float>(tokens[row[e + 1]].x - tokens[row[e]].x2()) <= kIpTouch * pitch) ++e;
+                // A candidate is a stretch with unreadable ink (2.5 signs wide at least), with a
+                // piece that starts a literal, or with three cuts behind a dot or a colon or in
+                // front of one ('192.', '@.', '2', '.5CPreferred'): a literal the recognition cut
+                // to pieces. The crop starts at the first piece that starts a literal and at the
+                // dotted pieces in front of it, or - with ink in front of them - with the stretch.
+                bool ink = false, starts = false;
+                int schnitte = 0;
+                size_t ab = p;
+                for (size_t q = p; q <= e; ++q) {
+                    const PS_Token& t = tokens[row[q]];
+                    if (IsInkToken(t)) ink = ink || 2.5f * static_cast<float>(t.h) <= t.w;
+                    else {
+                        if (q > p && ip_cut(ip_text[row[q - 1]], ip_text[row[q]])) ++schnitte;
+                        if (!starts && IpPieceStartsLiteral(ip_text[row[q]])) {
+                            starts = true;
+                            ab = q;
+                            while (ab > p && !ip_text[row[ab - 1]].empty() &&
+                                   (ip_text[row[ab - 1]].back() == '.' || ip_text[row[ab - 1]].back() == ':')) --ab;
+                            if (ink) ab = p;
+                        }
+                    }
+                }
+                std::vector<int> abschnitt(row.begin() + ab, row.begin() + e + 1);
+                std::vector<std::string> stuecke;
+                for (int t : abschnitt) stuecke.push_back(ip_text[t]);
+                // A literal that runs over the end of the line is completed by the line-break pass
+                // below; reading the last piece of the line again can not reach its rest.
+                const bool zeilenende = abschnitt.back() == row.back() && IpPieceStartsLiteral(ip_text[abschnitt.back()]);
+                if (abschnitt.size() > 24 || (!ink && !starts && schnitte < 3) ||
+                    (!ink && (zeilenende || !IpPiecesKind(stuecke, ip_cue(abschnitt[0]), ip_policy).empty()))) {
+                    p = e;
+                    continue;
+                }
+                int links = tokens[abschnitt[0]].x, rechts = tokens[abschnitt[0]].x2();
+                int oben = tokens[abschnitt[0]].y, unten = tokens[abschnitt[0]].y2();
+                for (int t : abschnitt) {
+                    links = std::min(links, tokens[t].x);
+                    rechts = std::max(rechts, tokens[t].x2());
+                    oben = std::min(oben, tokens[t].y);
+                    unten = std::max(unten, tokens[t].y2());
+                }
+                const int hoehe = unten - oben;
+                std::vector<float> ip_skalen;
+                for (const float stufe : kIpLadder) {
+                    float s = stufe;
+                    if (stufe <= 0.0f) {   // the reduced print: from a large print only
+                        if (static_cast<float>(hoehe) <= kIpGrossdruck) continue;
+                        s = kIpKleindruck / static_cast<float>(hoehe);
+                    } else {
+                        s = std::min(stufe, kIpRereadMaxHeight / static_cast<float>(hoehe));
+                    }
+                    if (ip_skalen.empty() || std::fabs(s - ip_skalen.back()) > 0.05f) ip_skalen.push_back(s);
+                }
+                // What a refresh of the same tokens finds again: position, size and printed
+                // text of every token of the stretch.
+                std::string ip_schluessel;
+                for (int t : abschnitt) {
+                    ip_schluessel += std::to_string(tokens[t].x) + " " + std::to_string(tokens[t].y) + " " +
+                                     std::to_string(tokens[t].w) + " " + std::to_string(tokens[t].h) + " " +
+                                     tokens[t].text + "\x1f";
+                }
+                // The verdict of one reading: the kind of the literal (the longest run of the
+                // reading that is one), "-" for a complete shape that only the exclusions keep
+                // from being an address (the loopback of a local log, a version behind its word -
+                // no step will change that), and "" for no complete shape (the next step).
+                auto ip_urteil = [&](const std::vector<std::string>& worte) -> std::string {
+                    size_t von = 0, bis = 0;
+                    std::string art, form;
+                    for (size_t x = 0; x < worte.size(); ++x) {
+                        for (size_t y = worte.size(); y > x && y - x > bis - von; --y) {
+                            const std::vector<std::string> lauf(worte.begin() + x, worte.begin() + y);
+                            // The word in front of the run as the token cleaner leaves it: a label
+                            // keeps its colon in a piece ('Version:').
+                            const std::string cue = x > 0 ? ToLower(CleanWord(worte[x - 1])) : ip_cue(abschnitt[0]);
+                            const std::string kind = IpPiecesKind(lauf, cue, ip_policy);
+                            if (!kind.empty()) { von = x; bis = y; art = kind; break; }
+                            if (form.empty()) form = IpPiecesKind(lauf, cue, ip_any);
+                        }
+                    }
+                    if (!art.empty()) return art;
+                    return form.empty() ? "" : "-";
+                };
+                std::string ip_art;
+                const auto ip_alt = ip_speicher.verdicts.find(ip_schluessel);
+                if (ip_alt != ip_speicher.verdicts.end()) ip_art = ip_alt->second;
+                for (size_t versuch = 0; ip_bild != nullptr && ip_alt == ip_speicher.verdicts.end() &&
+                                         versuch < ip_skalen.size() && ip_rereads < kMaxIpRereads; ++versuch) {
+                    const float scale = ip_skalen[versuch];
+                    ++ip_rereads;
+                    std::vector<uint8_t> ausschnitt;
+                    int bw = 0, bh = 0;
+                    if (!privateshot::reread::BuildIsolatedCrop(*ip_bild, ip_breite, ip_hoehe, links, rechts, oben,
+                                                                hoehe, scale, ausschnitt, bw, bh)) break;
+                    std::vector<PS_Token> gelesen;
+                    {
+                        const CropReading im_ausschnitt;
+                        gelesen = ExtractTokensFromBGRA(ausschnitt, bw, bh);
+                    }
+                    std::sort(gelesen.begin(), gelesen.end(), [](const PS_Token& a, const PS_Token& b) { return a.x < b.x; });
+                    stuecke.clear();
+                    bool unlesbar = gelesen.empty();
+                    for (const PS_Token& t : gelesen) {
+                        unlesbar = unlesbar || IsInkToken(t);
+                        stuecke.push_back(IpPiece(t.text));
+                    }
+                    if (unlesbar) continue;
+                    ip_art = ip_urteil(stuecke);
+                    if (!ip_art.empty()) break;
+                }
+                if (!ip_art.empty() && ip_art != "-") {
+                    ip_speicher.verdicts[ip_schluessel] = ip_art;
+                    ip_mark(abschnitt, ip_art);
+                }
+                p = e;
+            }
+        }
+
+        // Pieces of one literal on one line ('192.', 'O.', '2.5' -> 192.0.2.5). A piece continues
+        // the one in front of it where a literal can be cut, without a space in between; over a
+        // space only behind a piece that already starts a literal, so the items of a numbered list
+        // ('10. 20. 30. 40') are not read as one number. The longest run that is a literal wins.
+        for (const std::vector<int>& row : ip_zeilen) {
+            const float pitch = ip_pitch(row);
+            for (size_t p = 0; p < row.size(); ++p) {
+                if (!meta[row[p]].forced_type.empty() || IsInkToken(tokens[row[p]])) continue;
+                std::vector<std::string> lauf(1, ip_text[row[p]]);
+                size_t best = p;
+                std::string art;
+                for (size_t q = p + 1; q < row.size() && q <= p + kMaxIpPieces; ++q) {
+                    const PS_Token& t = tokens[row[q]];
+                    if (!meta[row[q]].forced_type.empty() || IsInkToken(t) || ip_text[row[q]].empty()) break;
+                    const float gap = static_cast<float>(t.x - tokens[row[q - 1]].x2());
+                    if (gap > kIpSpace * pitch || !ip_cut(lauf.back(), ip_text[row[q]])) break;
+                    if (gap > kIpTouch * pitch && !IpPieceStartsLiteral(lauf.back())) break;
+                    lauf.push_back(ip_text[row[q]]);
+                    const std::string kind = IpPiecesKind(lauf, ip_cue(row[p]), ip_policy);
+                    if (!kind.empty()) { best = q; art = kind; }
+                }
+                if (best > p) ip_mark(std::vector<int>(row.begin() + p, row.begin() + best + 1), art);
+            }
+        }
+
+        // A literal printed over the end of the line ('... admin@198.51.100.' / '7 -i ...',
+        // '[2001:db8::1]:' / '443'): the last piece of a line that starts a literal is continued
+        // with the first piece of the next line, when that line starts below the start of this one.
+        // It runs before the single tokens: a piece that is a literal on its own ('[2001:db8::1]:')
+        // must not be claimed without its rest.
+        // The rest has to be a rest: where the literal can be cut between the two pieces, and
+        // where the last piece is no literal yet. A URL at the end of a line is one
+        // ('https://192.0.2.5/admin'), and the first word of the next line - the prompt of a
+        // terminal, the label of a table - is no part of its host.
+        for (size_t li = 0; li + 1 < ip_zeilen.size(); ++li) {
+            const std::vector<int>& vor = ip_zeilen[li];
+            const std::vector<int>& nach = ip_zeilen[li + 1];
+            if (vor.empty() || nach.empty()) continue;
+            const int a = vor.back(), b = nach.front();
+            if (!meta[a].forced_type.empty() || !meta[b].forced_type.empty() || IsInkToken(tokens[b])) continue;
+            if (!IpPieceStartsLiteral(ip_text[a])) continue;
+            if (!ip_cut(ip_text[a], ip_text[b]) || !IpPiecesKind({ip_text[a]}, ip_cue(a), ip_policy).empty()) continue;
+            const float h = static_cast<float>(tokens[a].h);
+            const float dy = static_cast<float>(tokens[b].y - tokens[a].y2());
+            if (dy < -0.5f * h || dy > 1.2f * h) continue;
+            if (static_cast<float>(tokens[b].x - tokens[vor.front()].x) > kIpSpace * ip_pitch(vor)) continue;
+            const std::string kind = IpPiecesKind({ip_text[a], ip_text[b]}, ip_cue(a), ip_policy);
+            if (!kind.empty()) ip_mark({a, b}, kind);
+        }
+
+        // One token, as before the pieces were read.
+        for (size_t i = 0; i < n; ++i) {
+            if (!meta[i].forced_type.empty()) continue;
+            const std::string kind = IpTokenKind(clean_words[i], tokens[i].text, ip_cue(static_cast<int>(i)), ip_policy);
+            if (kind.empty()) continue;
             meta[i].forced_type = "IP_ADDRESS";
             meta[i].reason = (kind == "IPv6") ? "IP-Adresse (IPv6-Literal)" : "IP-Adresse (IPv4-Literal)";
+        }
+
+        // The pixels are not needed any more: what stays is the verdict per stretch, for the next
+        // classification of the same tokens. It goes back only into a slot that is still free - a
+        // recognition of another picture meanwhile has filled it with its own.
+        if (!ip_speicher.tokens.empty()) {
+            ip_speicher.bgra.clear();
+            ip_speicher.bgra.shrink_to_fit();
+            std::lock_guard<std::mutex> ip_lock(impl_->ip_picture_mu);
+            if (impl_->ip_picture.tokens.empty()) impl_->ip_picture = std::move(ip_speicher);
         }
     }
 
@@ -7955,6 +8245,7 @@ std::vector<PS_Region> InferenceEngine::ClassifyTokensInternal(
                 const privateshot::reread::CropReader leser =
                     [this, bgra, img_w, img_h](const std::vector<uint8_t>& crop, int cw, int ch) {
                         std::string text;
+                        const CropReading im_ausschnitt;
                         for (const PS_Token& t : ExtractTokensFromBGRA(crop, cw, ch)) text += t.text;
                         return text;
                     };
@@ -9118,6 +9409,25 @@ void AppendUnreadableInkTokens(const std::vector<uint8_t>& bgra, int w, int h, s
 
 } // namespace
 
+namespace {
+
+// Keeps a recognised picture for the second reading of the IP layer (IpPicture). Never the crop of
+// a second reading, and nothing without tokens. The copy is made in front of the lock, so a
+// classification that runs meanwhile is not held up by it.
+void KeepIpPicture(IpPicture& slot, std::mutex& mu, const std::vector<uint8_t>& bgra, int w, int h,
+                   const std::vector<PS_Token>& tokens) {
+    if (t_reading_crop || tokens.empty()) return;
+    IpPicture frisch;
+    frisch.bgra = bgra;
+    frisch.tokens = tokens;
+    frisch.w = w;
+    frisch.h = h;
+    std::lock_guard<std::mutex> lock(mu);
+    slot = std::move(frisch);
+}
+
+} // namespace
+
 std::vector<PS_Token> InferenceEngine::ExtractTokensFromBGRA(const std::vector<uint8_t>& bgra, int w, int h) {
     if (w <= 0 || h <= 0 || bgra.size() < static_cast<size_t>(w) * static_cast<size_t>(h) * 4) {
         return {};
@@ -9140,6 +9450,8 @@ std::vector<PS_Token> InferenceEngine::ExtractTokensFromBGRA(const std::vector<u
     if (!winrt_tokens.empty()) {
         AppendUnreadableInkTokens(bgra, w, h, winrt_tokens);
         AnnotateSeparatorBars(bgra, w, h, winrt_tokens);
+        // Kept only while the opt-in layer is on, and only until its first classification.
+        if (impl_->ip_protection_enabled.load()) KeepIpPicture(impl_->ip_picture, impl_->ip_picture_mu, bgra, w, h, winrt_tokens);
         return winrt_tokens;
     }
 
@@ -9512,6 +9824,7 @@ std::vector<PS_Token> InferenceEngine::ExtractTokensFromBGRA(const std::vector<u
         merged[i].id = static_cast<int>(i);
     }
     AnnotateSeparatorBars(bgra, w, h, merged);
+    if (impl_->ip_protection_enabled.load()) KeepIpPicture(impl_->ip_picture, impl_->ip_picture_mu, bgra, w, h, merged);
     return merged;
 }
 
@@ -10607,6 +10920,11 @@ unsigned InferenceEngine::CategoryOfType(const std::string& t) {
 
 void InferenceEngine::SetIpProtectionEnabled(bool enabled) {
     impl_->ip_protection_enabled.store(enabled);
+    if (!enabled) {
+        std::lock_guard<std::mutex> lock(impl_->ip_picture_mu);
+        impl_->ip_picture.bgra.clear();
+        impl_->ip_picture.bgra.shrink_to_fit();
+    }
 }
 
 bool InferenceEngine::IpProtectionEnabled() const {

@@ -4,12 +4,19 @@
 //   mode "img": load PNG/JPG via GDI+ -> ExtractTokensFromBGRA (Windows.Media.Ocr) -> ClassifyTokens
 //   mode "tok": read token TSV (x y w h line block text) -> ClassifyTokens
 //   mode "tok@<mask>[@<mask>]": like tok, then ApplyCategoryPolicy with each layer mask in turn
+//   mode "img@<mask>[@<mask>]": like tok@ over a picture, and the picture is handed to the classifier
+//                 too (the engine's AnalyzeBGRA path): the second readings that need pixels run here.
+//   mode "imgtok@<mask>[@<mask>]": the product's call - the picture is recognised, and its tokens
+//                 are classified right after that without the picture being handed over (file guard,
+//                 editor). Plain "img" keeps classifying the tokens alone, with the IP layer off.
 //   mode "need": read token TSV -> ClassifyTokens -> AssessDeepScanNeed (automatic deep-scan trigger decision)
 //   mode "learn": read token TSV + "<input>.marks" (one manual box per line: comma-separated token ids)
 //                 -> LearnFromUserRegionsAndSave. Requires PRIVATESHOT_HEURISTICS_PATH (never touches the real AppData DB).
 //   mode "export": load PNG -> v3::RenderFinalStudioExport over the regions of "<output>.regions"
 //                 (one per line: x y w h data_type style) -> writes <output.png> and "<output>.json"
 //                 with the burned boxes exactly as the export saw them.
+//   mode "owncheck": no input; the proof of VerifyBurnedBoxes over overlapping and tampered
+//                 boxes -> writes <output.json> ({"ok", "checks"}), exit 5 when one fails.
 // Output JSON contains tokens + regions. User heuristics (AppData) are NOT loaded (deterministic).
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -201,6 +208,90 @@ static bool SaveBgraPng(const std::wstring& path, const std::vector<uint8_t>& bg
     return false;
 }
 
+// The proof that the verdict over one box follows pixel ownership and nothing else: a sheet of
+// noise, a box, a later box over its right half, and a tampered pixel on either side of the edge.
+static int OwnershipSelfCheck(const std::string& out) {
+    const int w = 60, h = 40;
+    std::vector<uint8_t> src(static_cast<size_t>(w) * h * 4);
+    for (size_t i = 0; i < src.size(); i += 4) {
+        src[i] = static_cast<uint8_t>(i * 7u);
+        src[i + 1] = static_cast<uint8_t>(i * 3u + 11u);
+        src[i + 2] = static_cast<uint8_t>(i * 5u + 29u);
+        src[i + 3] = 255;
+    }
+    const auto at = [&](int x, int y) { return (static_cast<size_t>(y) * w + x) * 4; };
+    const v2::Box pixelate{4, 4, 40, 32, v2::RedactionStyle::Pixelate, 0};
+    const v2::Box blackout{24, 4, 28, 32, v2::RedactionStyle::Blackout, 0};
+    const v2::Box blur{4, 4, 40, 32, v2::RedactionStyle::Blur, 0};
+    const v2::Box smartfill{4, 4, 40, 32, v2::RedactionStyle::SmartFill, 0};
+    const v2::Box inside{26, 6, 10, 10, v2::RedactionStyle::Blur, 0};  // lies entirely under `blackout`
+    const std::vector<v2::Box> luecke{pixelate, blackout, inside};
+    std::vector<uint8_t> burned;
+    v2::RenderRedactedCopy(src, w, h, luecke, burned);
+    std::vector<v2::BoxVerdict> v = v2::VerifyBurnedBoxes(src, burned, w, h, luecke);
+
+    std::vector<std::pair<std::string, bool>> pruefungen;
+    pruefungen.emplace_back("a covered box passes", v[0].ok && v[1].ok && v[2].ok);
+    pruefungen.emplace_back("the pixelate box owns its left half", v[0].owned > 0.45f && v[0].owned < 0.55f);
+    pruefungen.emplace_back("the blackout box owns all but the box inside it", v[1].owned > 0.85f && v[1].owned < 0.95f);
+    pruefungen.emplace_back("the last box owns everything it covers", v[2].owned == 1.0f);
+
+    burned[at(10, 20)] ^= 0xFF;  // a pixel of the pixelate box's own
+    v = v2::VerifyBurnedBoxes(src, burned, w, h, luecke);
+    pruefungen.emplace_back("a broken pixel of the pixelate box refuses that box alone",
+                            !v[0].ok && v[0].why == "pixelate block is not constant" && v[1].ok);
+    burned[at(10, 20)] ^= 0xFF;
+    burned[at(40, 20)] ^= 0xFF;  // a pixel the blackout box took from the pixelate box
+    v = v2::VerifyBurnedBoxes(src, burned, w, h, luecke);
+    pruefungen.emplace_back("the same pixel refuses the box that owns it, not the one it was taken from",
+                            v[0].ok && !v[1].ok && v[1].why == "blackout pixel is not exactly opaque black");
+
+    v = v2::VerifyBurnedBoxes(src, burned, w, h, {pixelate, blackout, blackout});
+    pruefungen.emplace_back("a box another one burned over completely passes and owns nothing",
+                            v[1].ok && v[1].owned == 0.0f);
+
+    // The single-box signature: the box is alone, so it owns every pixel inside it.
+    std::vector<uint8_t> solo;
+    v2::RenderRedactedCopy(src, w, h, {pixelate}, solo);
+    std::string why;
+    pruefungen.emplace_back("a box alone passes the single-box signature",
+                            v2::VerifyBurnedBox(src, solo, w, h, pixelate, why) && why.empty());
+    solo[at(10, 20)] ^= 0xFF;
+    pruefungen.emplace_back("a box alone is still refused for a broken pixel",
+                            !v2::VerifyBurnedBox(src, solo, w, h, pixelate, why) && why == "pixelate block is not constant");
+
+    const std::vector<v2::Box> with_black{blur, blackout};
+    v2::RenderRedactedCopy(src, w, h, with_black, burned);
+    v = v2::VerifyBurnedBoxes(src, burned, w, h, with_black);
+    pruefungen.emplace_back("the edge to the box that covers it is not the blur box's contrast", v[0].ok);
+    burned[at(10, 20)] = 255; burned[at(10, 20) + 1] = 255; burned[at(10, 20) + 2] = 255;
+    v = v2::VerifyBurnedBoxes(src, burned, w, h, with_black);
+    pruefungen.emplace_back("contrast between two pixels of the blur box refuses it",
+                            !v[0].ok && v[0].why.rfind("blur box still carries local contrast", 0) == 0);
+
+    const std::vector<v2::Box> with_fill{smartfill, blackout};
+    v2::RenderRedactedCopy(src, w, h, with_fill, burned);
+    v = v2::VerifyBurnedBoxes(src, burned, w, h, with_fill);
+    pruefungen.emplace_back("the smartfill box passes beside its covering box", v[0].ok);
+    burned[at(10, 20)] ^= 0x5A;
+    v = v2::VerifyBurnedBoxes(src, burned, w, h, with_fill);
+    pruefungen.emplace_back("a pixel off the fill colour refuses the smartfill box",
+                            !v[0].ok && v[0].why == "smartfill pixel does not match constant opaque target color");
+
+    std::ofstream o(out, std::ios::binary);
+    o << "{\"ok\":" << (std::all_of(pruefungen.begin(), pruefungen.end(),
+                                    [](const auto& p) { return p.second; })
+                            ? "true"
+                            : "false")
+      << ",\"checks\":[";
+    for (size_t i = 0; i < pruefungen.size(); ++i) {
+        o << (i ? "," : "") << "{\"name\":\"" << JsonEsc(pruefungen[i].first) << "\",\"ok\":" << (pruefungen[i].second ? "true" : "false")
+          << "}";
+    }
+    o << "]}\n";
+    return std::any_of(pruefungen.begin(), pruefungen.end(), [](const auto& p) { return !p.second; }) ? 1 : 0;
+}
+
 int main(int argc, char** argv) {
     if (argc < 2) { std::cerr << "usage: bench_eval jobs.tsv\n"; return 1; }
     InferenceEngine eng;
@@ -224,11 +315,18 @@ int main(int argc, char** argv) {
         size_t a = line.find('\t'), b = line.find('\t', a + 1);
         if (a == std::string::npos || b == std::string::npos) continue;
         std::string mode = line.substr(0, a), in = line.substr(a + 1, b - a - 1), out = line.substr(b + 1);
-        // The layer mask belongs to "tok" alone. Without this check 'img@63' is not an image job
-        // but a PNG handed to the token reader, which ends the process instead of the job.
+        // A layer mask belongs to "tok@", "img@" and "imgtok@" alone. Without this check an unknown 'pic@63' is
+        // a PNG handed to the token reader, which ends the process instead of the job.
         if (mode != "learn" && mode != "img" && mode != "s1dump_img" && mode != "s1dump_tok" && mode != "tok" &&
-            mode != "need" && mode != "export" && mode.rfind("tok@", 0) != 0) {
+            mode != "need" && mode != "export" && mode != "owncheck" && mode.rfind("tok@", 0) != 0 &&
+            mode.rfind("img@", 0) != 0 && mode.rfind("imgtok@", 0) != 0) {
             std::cerr << "unknown mode '" << mode << "', line skipped: " << line << "\n";
+            continue;
+        }
+        if (mode == "owncheck") {
+            const int fehler = OwnershipSelfCheck(out);
+            std::cerr << "owncheck " << (fehler ? "FAILED " : "passed ") << out << "\n";
+            if (fehler) return 5;
             continue;
         }
         std::vector<PS_Token> toks;
@@ -285,18 +383,20 @@ int main(int argc, char** argv) {
             }
             const std::vector<v2::Box> boxes = v2::BuildEffectBoxes(regs, w, h, bgra);
             std::vector<uint8_t> exported; int ow = 0, oh = 0;
-            const bool ok = v3::RenderFinalStudioExport(bgra, w, h, regs, {}, v3::CropRect{}, exported, ow, oh) &&
+            // The verified list is the burned list: both are `boxes`, in the order the export applies them.
+            const bool ok = v3::RenderFinalStudioExport(bgra, w, h, boxes, {}, v3::CropRect{}, exported, ow, oh) &&
                             SaveBgraPng(Utf8ToW(out), exported, ow, oh);
+            const std::vector<v2::BoxVerdict> urteile = ok ? v2::VerifyBurnedBoxes(bgra, exported, w, h, boxes)
+                                                           : std::vector<v2::BoxVerdict>(boxes.size());
             std::ofstream o(Utf8ToW(out + ".json"), std::ios::binary);
             o << "{\"ok\":" << (ok ? "true" : "false") << ",\"w\":" << w << ",\"h\":" << h << ",\"out_w\":" << ow
               << ",\"out_h\":" << oh << ",\"boxes\":[";
             for (size_t i = 0; i < boxes.size(); ++i) {
                 const auto& b = boxes[i];
-                std::string why;
-                const bool verify = ok && v2::VerifyBurnedBox(bgra, exported, w, h, b, why);
+                const auto& v = urteile[i];
                 o << (i ? "," : "") << "{\"x\":" << b.x << ",\"y\":" << b.y << ",\"w\":" << b.w << ",\"h\":" << b.h
-                  << ",\"style\":\"" << v2::StyleToken(b.style) << "\",\"verify\":" << (verify ? "true" : "false")
-                  << ",\"why\":\"" << JsonEsc(why) << "\"}";
+                  << ",\"style\":\"" << v2::StyleToken(b.style) << "\",\"verify\":" << (v.ok ? "true" : "false")
+                  << ",\"why\":\"" << JsonEsc(v.why) << "\",\"owned\":" << v.owned << "}";
             }
             o << "]}\n";
             if (!ok) { std::cerr << "export failed " << out << "\n"; return 2; }
@@ -304,8 +404,25 @@ int main(int argc, char** argv) {
             continue;
         }
         auto t0 = std::chrono::steady_clock::now();
-        if (mode == "img" || mode == "s1dump_img") {
-            std::vector<uint8_t> bgra; int w = 0, h = 0;
+        std::vector<uint8_t> bgra; int w = 0, h = 0;
+        const bool hat_bild = mode == "img" || mode == "s1dump_img" || mode.rfind("img@", 0) == 0 ||
+                              mode.rfind("imgtok@", 0) == 0;
+        // The IP layer is gated in the detector itself, so the job mask decides it before the
+        // recognition and the classification - the same way the app switches the layer on, and in
+        // front of the recognition because of "imgtok@": the recognition keeps its picture for the layer.
+        unsigned job_mask = 0;
+        const size_t maske_ab = mode.rfind("imgtok@", 0) == 0 ? 7 : 4;
+        const bool has_mask = mode.rfind("tok@", 0) == 0 || mode.rfind("img@", 0) == 0 ||
+                              mode.rfind("imgtok@", 0) == 0;
+        if (has_mask) {
+            std::stringstream ms(mode.substr(maske_ab));
+            std::string item;
+            if (std::getline(ms, item, '@')) {
+                job_mask = static_cast<unsigned>(std::stoul(item));
+            }
+        }
+        eng.SetIpProtectionEnabled(has_mask && (job_mask & PS_CAT_IP) != 0);
+        if (hat_bild) {
             if (!LoadImageBGRA(Utf8ToW(in), bgra, w, h)) { std::cerr << "load fail " << in << "\n"; continue; }
             toks = eng.ExtractTokensFromBGRA(bgra, w, h);
         } else {
@@ -340,24 +457,39 @@ int main(int argc, char** argv) {
             std::cerr << "s1dump " << out << " toks=" << toks.size() << " samples=" << samples.size() << "\n";
             continue;
         }
-        // The IP layer is gated in the detector itself, so the job mask decides it before the tokens
-        // are classified - the same way the app switches the layer on.
-        unsigned job_mask = 0;
-        bool has_mask = false;
-        if (mode.rfind("tok@", 0) == 0) {
-            std::stringstream ms(mode.substr(4));
-            std::string item;
-            if (std::getline(ms, item, '@')) {
-                job_mask = static_cast<unsigned>(std::stoul(item));
-                has_mask = true;
-            }
-        }
-        eng.SetIpProtectionEnabled(has_mask && (job_mask & PS_CAT_IP) != 0);
-        auto regs = eng.ClassifyTokens(toks);
+        // Only "img@" carries pixels into the classification; "imgtok@" and "img" classify the tokens alone.
+        auto regs = hat_bild && mode.rfind("img@", 0) == 0 ? eng.ClassifyTokens(toks, &bgra, w, h)
+                                                           : eng.ClassifyTokens(toks);
         if (has_mask) {
-            std::stringstream ms(mode.substr(4));
+            std::stringstream ms(mode.substr(maske_ab));
             std::string item;
             while (std::getline(ms, item, '@')) InferenceEngine::ApplyCategoryPolicy(regs, static_cast<unsigned>(std::stoul(item)));
+        }
+        // "imgtok@" measures the refresh of the editor too: the same tokens classified once more
+        // without a picture. Its redactions must be the same - the regions of the second readings
+        // would otherwise vanish behind a settings change.
+        int ip_wieder = -1;
+        bool ip_gleich = false;
+        if (mode.rfind("imgtok@", 0) == 0) {
+            std::vector<PS_Region> erneut = eng.ClassifyTokens(toks);
+            if (has_mask) {
+                std::stringstream ms(mode.substr(maske_ab));
+                std::string item;
+                while (std::getline(ms, item, '@')) InferenceEngine::ApplyCategoryPolicy(erneut, static_cast<unsigned>(std::stoul(item)));
+            }
+            auto abzug = [](const std::vector<PS_Region>& r) {
+                std::vector<std::string> zeilen;
+                for (const PS_Region& x : r) {
+                    if (x.action != "REDACT") continue;
+                    zeilen.push_back(x.data_type + " " + std::to_string(x.x) + " " + std::to_string(x.y) + " " +
+                                     std::to_string(x.w) + " " + std::to_string(x.h));
+                }
+                return zeilen;
+            };
+            const std::vector<std::string> vor = abzug(regs), nach = abzug(erneut);
+            ip_wieder = static_cast<int>(std::count_if(nach.begin(), nach.end(),
+                                                       [](const std::string& z) { return z.rfind("IP_ADDRESS", 0) == 0; }));
+            ip_gleich = vor == nach;
         }
         if (mode == "need") {
             PS_DeepScanNeed need = eng.AssessDeepScanNeed(toks, regs);
@@ -376,7 +508,9 @@ int main(int argc, char** argv) {
             if (i) o << ",";
             o << "[" << t.x << "," << t.y << "," << t.w << "," << t.h << "," << t.line_id << "," << t.block_id << ",\"" << JsonEsc(t.text) << "\"]";
         }
-        o << "],\"regions\":[";
+        const std::string auffrischung = ip_wieder < 0 ? "null" : "{\"ip_regions\":" + std::to_string(ip_wieder) +
+                                                                               ",\"same\":" + (ip_gleich ? "true" : "false") + "}";
+        o << "],\"refresh\":" << auffrischung << ",\"regions\":[";
         for (size_t i = 0; i < regs.size(); ++i) {
             const auto& r = regs[i];
             if (i) o << ",";

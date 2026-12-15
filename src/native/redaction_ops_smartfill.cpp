@@ -1,5 +1,5 @@
-#include "redaction_smartfill.h"
-#include "redaction_box.h"
+#include "redaction_ops_smartfill.h"
+#include "redaction_ops_box.h"
 
 #include <algorithm>
 #include <vector>

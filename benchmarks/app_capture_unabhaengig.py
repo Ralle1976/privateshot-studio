@@ -37,6 +37,7 @@ from app_capture_gatentechnik import (
     item_wort_normen,
     item_ziffern,
     norm,
+    scharfes_s_als_b,
     traeger_einseitig,
     traeger_ohne_laengenschutz,
     ueberlappt,
@@ -86,9 +87,11 @@ def unabhaengiger_rest(eintrag: dict, lese_vor: Lesung, lese_nach: Lesung) -> Li
     A measured part (`teil`) is judged at its own box instead: a line over the box
     must carry the part. A word item is judged by its significant words: a read
     word carries an expected word when it is that word or - from six characters
-    up - contains it, the rule the shipped-engine gate searches with. A 6+ digit
-    run of a 12+ digit item counts as well. No carrier composition and no word
-    order: an independent reading has no token boxes to compose from.
+    up - contains it, the rule the shipped-engine gate searches with. A sharp s the
+    reader prints as a capital B carries its word all the same
+    (`scharfes_s_als_b`). A 6+ digit run of a 12+ digit item counts as well. No
+    carrier composition and no word order: an independent reading has no token
+    boxes to compose from.
 
     A line that is the item as a whole carries all of its words. The recogniser
     splits a long token with a gap - the 28 px mailbox of a video caption comes
@@ -106,8 +109,11 @@ def unabhaengiger_rest(eintrag: dict, lese_vor: Lesung, lese_nach: Lesung) -> Li
         """What a read line carries of the item."""
         if teil:
             return {text} if traeger_ohne_laengenschutz({"text": zeile}, text) else set()
-        getragen = {norm(wort) for stueck in zeile.split() for wort in ziel
+        stuecke = zeile.split()
+        getragen = {norm(wort) for stueck in stuecke for wort in ziel
                     if traeger_einseitig({"text": stueck}, wort)}
+        getragen |= {wort for druckform, wort in scharfes_s_als_b(eintrag).items()
+                     if any(traeger_einseitig({"text": stueck}, druckform) for stueck in stuecke)}
         if norm(zeile) == norm(text):
             getragen |= set(ziel)
         # A long number is read as its groups before the burn and as a digit run

@@ -3,9 +3,12 @@
 The layer is off by default; `ip_token_kind` is called only while it is on (span_rules.py), so a
 plain scan never invents an online identifier out of a version number. Both engines follow the
 same syntax rules for the same literals: a port, the bracketed form, a URL, a path behind the
-host, a login, the network path. The native engine is stricter by policy (IpDetectPolicy): it
-leaves version-shaped quads and loopback addresses out, which this twin reports as addresses.
+host, a login, the network path, and pieces of one literal that the text recognition printed
+apart (ip_pieces_kind, ip_joined_runs). The native engine is stricter by policy (IpDetectPolicy):
+it leaves version-shaped quads and loopback addresses out, which this twin reports as addresses.
+The Python pipeline calls the piece rules nowhere yet; tests compare them with the engine.
 """
+
 from __future__ import annotations
 
 import ipaddress
@@ -13,7 +16,7 @@ import re
 import string
 from typing import Optional
 
-from src.pipeline.pii_patterns import CLEAN_STRIP_CHARS, fold_german
+from src.pipeline.pii_patterns import CLEAN_STRIP_CHARS, clean_word, fold_german
 
 # Signs the text recognition read for a zero inside a digit group of a literal; the set comes from
 # the probe described in src/native/ip_detect.cpp (ZeroLookalikeLength). Each counts as a zero
@@ -113,7 +116,13 @@ def ip_address_kind(text: str) -> Optional[str]:
         # The host stands right behind the scheme, without the userinfo ("user:pw@") and without
         # everything from the first slash, "?" or "#" on.
         authority = re.split(r"[/#?]", candidate[scheme + 3 :], maxsplit=1)[0]
-        return ip_address_kind(authority.rpartition("@")[2])
+        # What stands behind the last '@' is the host only when it is a literal: a zero the text
+        # recognition read as '@' is no login ("https://192.@.2.5/admin"), and then the whole
+        # authority stays the host.
+        _login, at, host = authority.rpartition("@")
+        if not at or ip_address_kind(host.strip()) is None:
+            host = authority
+        return ip_address_kind(host)
     host, colon, port = candidate.partition(":")
     if _is_quad(host):
         if colon and not _is_port(port):
@@ -124,21 +133,8 @@ def ip_address_kind(text: str) -> Optional[str]:
     return "IPv6" if _is_ipv6(candidate) else None
 
 
-def _looks_like_ip_fragment(text: str) -> bool:
-    """Check if a token looks like an IP fragment (octets, hextets, dots, colons).
-
-    This is used for joining adjacent tokens that form a complete IP address
-    when combined (e.g., "192.0" + "2.5" -> "192.0.2.5").
-    """
-    if not text:
-        return False
-    # Allow digits, dots, colons, and zero lookalikes
-    allowed = set(string.digits + ".:") | set(ZERO_LOOKALIKES)
-    return all(ch in allowed for ch in text)
-
-
 # Marks the native token cleaner (CleanWord in privateshot_inference.cpp) trims from every word
-# while clean_word() keeps them: around the literal ("„192.0.2.5"") and on the word in front of a
+# while clean_word() keeps them: around the literal ("„192.0.2.5“") and on the word in front of a
 # quad, which ends in "version" without them.
 NATIVE_EDGE_MARKS = "/+*#~" + "…„“”‘’‚«»▸▾►▼•·├└─│–—"
 
@@ -221,7 +217,7 @@ def ip_token_kind(clean: str, raw_text: str, before: str = "") -> Optional[str]:
     # misread stays misread ('versiøn@2.3.4.5' is an address in both engines).
     before = fold_german(before)
     # The native token cleaner trims a leading slash and the marks of NATIVE_EDGE_MARKS;
-    # clean_word() keeps both ("//192.0.2.5/admin", "„192.0.2.5"").
+    # clean_word() keeps both ("//192.0.2.5/admin", "„192.0.2.5“").
     text = clean.lstrip("/")
     for candidate in (text, text.strip(NATIVE_EDGE_MARKS), ip_candidate(raw_text)):
         kind = _host_kind(candidate, before)
@@ -256,95 +252,109 @@ def ip_token_kind(clean: str, raw_text: str, before: str = "") -> Optional[str]:
     return None
 
 
-def ip_token_kind_with_reread(
-    clean: str,
-    raw_text: str,
-    before: str,
-    line_tokens: list[str],
-    token_idx: int,
-    reread_fn=None,
-    bgra=None,
-    img_w=0,
-    img_h=0,
-    token_x=0,
-    token_y=0,
-    token_w=0,
-    token_h=0,
-) -> Optional[str]:
-    """Extended IP token kind that supports:
-
-    1. Token joining: adjacent tokens across spaces/linebreaks that form a complete IP.
-    2. Zweitlesung (isolated reread): when a token has unreadable characters (U+FFFD or
-       zero-lookalikes in suspicious positions), attempt an isolated reread of the
-       token's crop using segment_reread logic.
-
-    Args:
-        clean: clean_word() output for this token
-        raw_text: printed text of this token
-        before: word before this token on the same line
-        line_tokens: all clean tokens on the same line
-        token_idx: index of this token in line_tokens
-        reread_fn: optional callback (crop_bgra, w, h) -> text for isolated reread
-        bgra, img_w, img_h, token_x, token_y, token_w, token_h: image data for reread
-
-    Returns:
-        "IPv4"/"IPv6" if address detected, None otherwise.
-    """
-    # First try the standard single-token check
-    kind = ip_token_kind(clean, raw_text, before)
-    if kind is not None:
-        return kind
-
-    # Try joining with adjacent tokens on the same line
-    # Look back up to 2 tokens and forward up to 2 tokens
-    max_window = 3
-    start = max(0, token_idx - max_window + 1)
-    end = min(len(line_tokens), token_idx + max_window)
-    window = line_tokens[start:end]
-
-    # Find position of our token in the window
-    rel_idx = token_idx - start
-
-    # Try windows that include our token
-    for ws in range(2, min(len(window), 5) + 1):
-        for w_start in range(max(0, rel_idx - ws + 1), min(rel_idx + 1, len(window) - ws + 1)):
-            w_end = w_start + ws
-            candidate_tokens = window[w_start:w_end]
-            # Check if all tokens in window look like IP fragments
-            if not all(_looks_like_ip_fragment(t) for t in candidate_tokens):
-                continue
-            joined = "".join(candidate_tokens)
-            kind = ip_address_kind(joined)
-            if kind is not None:
-                return kind
-
-    # Try Zweitlesung (isolated reread) for tokens with unreadable chars
-    if reread_fn is not None and bgra is not None:
-        # Check if token has U+FFFD or suspicious zero-lookalikes
-        has_unreadable = "\ufffd" in raw_text or any(
-            ch in ZERO_LOOKALIKES for ch in raw_text
-        )
-        if has_unreadable:
-            # Try isolated reread at 1x and 2x scale
-            for scale in (1.0, 2.0):
-                # Build a crop around the token (similar to segment_reread)
-                # This is a simplified version - the full crop builder is in segment_reread
-                x0 = max(0, token_x - 20)
-                y0 = max(0, token_y - 2)
-                x1 = min(img_w, token_x + token_w + 20)
-                y1 = min(img_h, token_y + token_h + 2)
-                if x1 > x0 and y1 > y0:
-                    crop_w = x1 - x0
-                    crop_h = y1 - y0
-                    # Extract crop
-                    crop = bgra[y0:y1, x0:x1].copy()
-                    if scale != 1.0:
-                        import cv2
-                        crop = cv2.resize(crop, (int(crop_w * scale), int(crop_h * scale)),
-                                         interpolation=cv2.INTER_LINEAR)
-                    reread_text = reread_fn(crop, crop.shape[1], crop.shape[0])
-                    if reread_text:
-                        kind = ip_token_kind(reread_text, reread_text, before)
-                        if kind is not None:
-                            return kind
+def _login_tail_kind(text: str) -> Optional[str]:
+    """The rest of the verdict over a word that names no host at its start: the host of a login and
+    of a Windows network path, read as ip_token_kind() reads them (TailKind in ip_detect.cpp)."""
+    if "://" not in text:
+        for at, sign in enumerate(text):
+            if sign == "@" and at > 0:
+                kind = _login_kind(text[at + 1 :], text[:at].lower())
+                if kind is not None:
+                    return kind
+    if text.startswith("\\\\"):
+        host, _sep, _tail = text[2:].partition("\\")
+        return _host_kind(host, "")
     return None
+
+
+# What a line prints around a piece of a literal. The dot, the colon, the brackets and the slashes
+# stay: they are part of the literal, and the token cleaner would take the ones at its end away.
+PIECE_AROUND = " \t\r\n,;!?(){}\"'<>|+*#~"
+
+
+def ip_piece(raw: str) -> str:
+    """One token as a piece of a literal: its printed text without the signs around it
+    (' 2.5: ' -> '2.5:', '(192.' -> '192.')."""
+    return raw.strip(PIECE_AROUND)
+
+
+def ip_pieces_kind(pieces: list[str], before: str = "") -> Optional[str]:
+    """The verdict over pieces of one literal that the text recognition printed apart
+    ("192.", "@.", "2", ".5(Preferred)" -> "IPv4"): read as one word, by the host it names, by a
+    login and by a network path. `before` is the word printed in front of the first piece. Where
+    the recognition cut the gap marker of an IPv6 literal in two ("db8::" + ":1"), the colons that
+    meet are one "::" - three colons in a row are in no literal."""
+    text = ""
+    for raw in pieces:
+        piece = ip_piece(raw)
+        colons = len(text) - len(text.rstrip(":")) + len(piece) - len(piece.lstrip(":"))
+        if colons > 2:
+            piece = piece[colons - 2 :]
+        text += piece
+    kind = _host_kind(text, fold_german(before))
+    return kind if kind is not None else _login_tail_kind(text)
+
+
+def ip_piece_starts_literal(piece: str) -> bool:
+    """Where a piece starts a literal, as the engine reads it before it joins pieces over a space or
+    the end of a line: a URL, a login ("admin@" has two letters in front of its "@", "1@" - read for
+    "10." - has none), or a piece that ends in a dot or a colon behind two digit groups
+    ("198.51.100.", "2001:db8:"). The item of a numbered list ("10.") starts none."""
+    if "://" in piece:
+        return True
+    if piece.endswith("@"):
+        return sum(ch in string.ascii_letters for ch in piece[:-1]) >= 2
+    if not piece.endswith((".", ":")):
+        return False
+    return len(re.findall(r"(?<![0-9])[0-9]", piece)) >= 2
+
+
+_CUT_BEFORE = ".:@[/\\"
+_CUT_AFTER = ".:]/\\"
+
+
+def ip_cut(before: str, after: str) -> bool:
+    """Where the text recognition may have cut a literal: behind a dot, a colon, an "@", a bracket
+    or a slash, or in front of a dot, a colon, a closing bracket or a slash."""
+    return bool(before and before[-1] in _CUT_BEFORE) or bool(after and after[0] in _CUT_AFTER)
+
+
+# What lies between two pieces of a line: nothing wider than a sign's breadth (pieces of one
+# word), a space, or more than a space reaches.
+IP_TOUCH, IP_SPACE, IP_FAR = 0, 1, 2
+IP_MAX_RUN = 9   # pieces one run counts at most
+
+
+def ip_joined_runs(pieces: list[str], gaps: list[int], before: str = "") -> list[tuple[int, int, str]]:
+    """The literals the engine joins over the pieces of one line, from left to right: (first, last,
+    kind) of the pieces of each. `pieces` are the tokens of the line as ip_piece() leaves them,
+    `gaps[i]` what lies between piece i - 1 and piece i (IP_TOUCH, IP_SPACE, IP_FAR) and `before`
+    the word printed in front of the first piece; a run that starts later takes the piece in front
+    of it as the word in front. A run continues where a literal can be cut (ip_cut()) without a
+    space in between; over a space only behind a piece that starts a literal
+    (ip_piece_starts_literal()), so the items of a numbered list are not read as one number. The
+    longest run that is a literal wins, and the pieces of a run found are not read a second time.
+
+    This is the pass over what the first recognition printed. Reading a stretch again that stayed
+    unreadable needs the text recognition itself and stays with the engine (segment_reread.cpp).
+    """
+    found: list[tuple[int, int, str]] = []
+    p = 0
+    while p < len(pieces):
+        best = p
+        kind: Optional[str] = None
+        for q in range(p + 1, min(len(pieces), p + IP_MAX_RUN)):
+            if not pieces[q] or gaps[q] == IP_FAR or not ip_cut(pieces[q - 1], pieces[q]):
+                break
+            if gaps[q] == IP_SPACE and not ip_piece_starts_literal(pieces[q - 1]):
+                break
+            cue = before if p == 0 else clean_word(pieces[p - 1])
+            run_kind = ip_pieces_kind(pieces[p : q + 1], cue)
+            if run_kind is not None:
+                best, kind = q, run_kind
+        if kind is None:
+            p += 1
+        else:
+            found.append((p, best, kind))
+            p = best + 1
+    return found

@@ -1,6 +1,6 @@
-#include "redaction_history.h"
-#include "redaction_style.h"
-#include "redaction_utils.h"
+#include "redaction_ops_history.h"
+#include "redaction_ops_style.h"
+#include "redaction_ops_utils.h"
 
 #include <vector>
 

@@ -64,7 +64,7 @@ def test_the_native_blur_scale_selftest_passes(blur_scale_output: str) -> None:
 
 
 def _source() -> str:
-    return (NATIVE / "redaction_pixel_ops.cpp").read_text(encoding="utf-8", errors="replace")
+    return (NATIVE / "redaction_ops_pixel_ops.cpp").read_text(encoding="utf-8", errors="replace")
 
 
 def test_the_burn_reads_the_radius_from_the_height_of_its_box() -> None:
@@ -87,7 +87,7 @@ def test_the_default_radius_grows_one_pixel_per_two_of_box_height() -> None:
     body = source.split("int BlurRadius(int strength, int box_height) {", 1)[1].split("\n}\n", 1)[0]
     assert "if (strength <= 0) return std::max(kDefaultBlurRadius, box_height / kBlurHeightPerRadiusPx);" in body
     assert "return std::max(3, std::min(24, strength));" in body, "an explicit strength is no longer the radius"
-    header = (NATIVE / "redaction_pixel_ops.h").read_text(encoding="utf-8", errors="replace")
+    header = (NATIVE / "redaction_ops_pixel_ops.h").read_text(encoding="utf-8", errors="replace")
     assert "int BlurRadius(int strength, int box_height);" in header
 
 

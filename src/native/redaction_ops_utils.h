@@ -2,7 +2,7 @@
 
 // Common utilities for redaction operations.
 
-#include "redaction_types.h"
+#include "redaction_ops_types.h"
 #include "privateshot_inference.h"
 
 #include <vector>

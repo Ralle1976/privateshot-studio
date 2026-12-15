@@ -18,13 +18,6 @@ namespace {
 
 constexpr int kIpv6Groups = 8;
 
-bool AllDigits(const std::string& s) {
-    for (char c : s) {
-        if (!std::isdigit(static_cast<unsigned char>(c))) return false;
-    }
-    return true;
-}
-
 // A zero that the text recognition read as another sign. A probe of the Windows text recognition
 // (14 December 2026, 12 to 32 px, light and dark sheets) read 'e', 'ø' and 'Ø' in Consolas, '@'
 // in Cascadia Mono, and 'o' and 'O' in Courier New, Segoe UI and Calibri. Inside a digit group of
@@ -315,6 +308,32 @@ std::string LoginKind(const std::string& rest, const std::string& cue, const IpD
     return HostKind(rest.substr(0, host_end), cue, policy);
 }
 
+// The rest of the verdict over a word that names no host at its start: the host of a login and of
+// a Windows network path.
+std::string TailKind(const std::string& text, const IpDetectPolicy& policy) {
+    // "user@192.0.2.5", "root@203.0.113.5:/etc/config", "user@192.0.2.5:~$": ssh and scp name
+    // their host behind the login, and a shell prompt prints it the same way. The '@' separates
+    // the two, and the login is the cue word of a bare quad ('version@2.3.4.5'). Every '@' of the
+    // word except one at its start is tried in turn: in Cascadia Mono the text recognition reads
+    // a zero as '@' ('user@2@3.@.113.5'), so the separator can be the first of several. A URL is
+    // not read here: IpTokenKind takes its host without the userinfo.
+    if (text.find("://") == std::string::npos) {
+        size_t at = text.find('@');
+        for (; at != std::string::npos; at = text.find('@', at + 1)) {
+            if (at == 0) continue;
+            const std::string kind = LoginKind(text.substr(at + 1), text.substr(0, at), policy);
+            if (!kind.empty()) return kind;
+        }
+    }
+    // "\\\\server\\share": Windows prints a share as a network path. The host follows the two
+    // backslashes up to the next one, and no word is printed in front of it.
+    if (text.rfind("\\\\", 0) == 0) {
+        const size_t end = text.find('\\', 2);
+        return HostKind(text.substr(2, end == std::string::npos ? std::string::npos : end - 2), "", policy);
+    }
+    return {};
+}
+
 } // namespace
 
 bool IsVersionLikeDottedQuad(const std::string& text) {
@@ -362,27 +381,7 @@ std::string IpTokenKind(const std::string& clean_word, const std::string& raw_te
         const std::string kind = HostKind(clean_word.substr(start), clean_word.substr(0, start - 1), policy);
         if (!kind.empty()) return kind;
     }
-    // "user@192.0.2.5", "root@203.0.113.5:/etc/config", "user@192.0.2.5:~$": ssh and scp name
-    // their host behind the login, and a shell prompt prints it the same way. The '@' separates
-    // the two, and the login is the cue word of a bare quad ('version@2.3.4.5'). Every '@' of the
-    // word except one at its start is tried in turn: in Cascadia Mono the text recognition reads
-    // a zero as '@' ('user@2@3.@.113.5'), so the separator can be the first of several. A URL
-    // stays with the rule above, which reads its host without the userinfo.
-    if (clean_word.find("://") == std::string::npos) {
-        size_t at = clean_word.find('@');
-        for (; at != std::string::npos; at = clean_word.find('@', at + 1)) {
-            if (at == 0) continue;
-            const std::string kind = LoginKind(clean_word.substr(at + 1), clean_word.substr(0, at), policy);
-            if (!kind.empty()) return kind;
-        }
-    }
-    // "\\\\server\\share": Windows prints a share as a network path. The host follows the two
-    // backslashes up to the next one, and no word is printed in front of it.
-    if (clean_word.rfind("\\\\", 0) == 0) {
-        const size_t end = clean_word.find('\\', 2);
-        return HostKind(clean_word.substr(2, end == std::string::npos ? std::string::npos : end - 2), "", policy);
-    }
-    return {};
+    return TailKind(clean_word, policy);
 }
 
 std::string IpLiteralCandidate(const std::string& raw) {
@@ -430,7 +429,8 @@ std::string IpLiteralKind(const std::string& text, const IpDetectPolicy& policy)
         const size_t length = (end == std::string::npos) ? std::string::npos : end - authority;
         std::string host = text.substr(authority, length);
         const size_t at = host.rfind('@');
-        if (at != std::string::npos) host.erase(0, at + 1);
+        // A zero read as '@' is no login ('https://192.@.2.5/admin'): the whole authority stays the host.
+        if (at != std::string::npos && !IpLiteralKind(TrimSpace(host.substr(at + 1)), policy).empty()) host.erase(0, at + 1);
         return IpLiteralKind(TrimSpace(host), policy);
     }
 
@@ -452,38 +452,46 @@ std::string IpLiteralKind(const std::string& text, const IpDetectPolicy& policy)
     return QuadKind(host, policy);
 }
 
-// Internal helpers for token joining and reread (in privateshot namespace,
-// not in anonymous namespace, so they can be used by public API functions)
-
-bool LooksLikeIpFragment(const std::string& text) {
-    if (text.empty()) return false;
-    static const std::string allowed = "0123456789.:eoO@\xC3\xB8\xC3\x98";
-    for (unsigned char c : text) {
-        if (allowed.find(c) == std::string::npos) return false;
-    }
-    return true;
+std::string IpPiece(const std::string& raw) {
+    // What a line prints around a piece. The dot, the colon, the brackets and the slashes stay:
+    // they are part of the literal, and the token cleaner would take the ones at the end away.
+    static const std::string kAround = " \t\r\n,;!?(){}\"'<>|+*#~";
+    const size_t begin = raw.find_first_not_of(kAround);
+    if (begin == std::string::npos) return {};
+    return raw.substr(begin, raw.find_last_not_of(kAround) - begin + 1);
 }
 
-std::string JoinSpacedIpTokens(const std::vector<std::string>& tokens) {
-    if (tokens.size() < 2) return {};
-    for (size_t window_size = 2; window_size <= std::min<size_t>(tokens.size(), 6); ++window_size) {
-        std::vector<std::string> window(tokens.begin(), tokens.begin() + window_size);
-        bool all_fragments = true;
-        for (const auto& t : window) {
-            if (!LooksLikeIpFragment(t)) {
-                all_fragments = false;
-                break;
-            }
-        }
-        if (!all_fragments) continue;
-        std::string joined;
-        for (const auto& t : window) joined += t;
-        std::string kind = IpLiteralKind(joined);
-        if (!kind.empty()) {
-            return joined;
-        }
+std::string IpPiecesKind(const std::vector<std::string>& pieces, const std::string& cue,
+                         const IpDetectPolicy& policy) {
+    std::string text;
+    for (const std::string& raw : pieces) {
+        std::string piece = IpPiece(raw);
+        // Colons that meet where the recognition cut the gap marker of an IPv6 literal in two
+        // ('db8::' + ':1') are one "::": three colons in a row are in no literal.
+        size_t vor = 0, nach = 0;
+        while (vor < text.size() && text[text.size() - 1 - vor] == ':') ++vor;
+        while (nach < piece.size() && piece[nach] == ':') ++nach;
+        if (vor + nach > 2) piece.erase(0, vor + nach - 2);
+        text += piece;
     }
-    return {};
+    const std::string kind = HostKind(text, cue, policy);
+    return !kind.empty() ? kind : TailKind(text, policy);
 }
 
+bool IpPieceStartsLiteral(const std::string& piece) {
+    if (piece.empty()) return false;
+    if (piece.find("://") != std::string::npos) return true;
+    if (piece.back() == '@') {   // a login has letters in front of its '@' ('admin@'); '1@' (for '10.') has none
+        int letters = 0;
+        for (size_t i = 0; i + 1 < piece.size(); ++i) letters += std::isalpha(static_cast<unsigned char>(piece[i])) != 0;
+        return letters >= 2;
+    }
+    if (piece.back() != '.' && piece.back() != ':') return false;
+    int groups = 0;
+    for (size_t i = 0; i < piece.size(); ++i) {
+        const bool digit = std::isdigit(static_cast<unsigned char>(piece[i])) != 0;
+        groups += digit && (i == 0 || !std::isdigit(static_cast<unsigned char>(piece[i - 1])));
+    }
+    return groups >= 2;
+}
 } // namespace privateshot

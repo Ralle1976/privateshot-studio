@@ -3,7 +3,7 @@
 // Box geometry for redaction: building effect boxes from regions, growing over ink,
 // clipping to image bounds, and rendering the final redacted copy.
 
-#include "redaction_types.h"
+#include "redaction_ops_types.h"
 #include "privateshot_inference.h"
 
 #include <vector>

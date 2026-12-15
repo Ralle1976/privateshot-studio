@@ -326,6 +326,57 @@ int RunIpDetectSelfTest() {
         std::fprintf(stderr, "[FAIL] IpTokenKind lookalike in the last group and behind a login\n");
         return 19;
     }
+    // Pieces of one literal that the text recognition printed apart are read as one word, each
+    // piece without the signs around it and with its dot and its colon: '192.', '@.', '2',
+    // '.5(Preferred)'. A label printed in front of the literal is not read as part of it, a login
+    // and a network path are read from the pieces as from one word, and a bare quad behind a word
+    // that ends in 'version' stays a version. Where the recognition cut the gap marker of an IPv6
+    // literal in two ('db8::' + ':1'), the colons that meet are one "::". A remark in brackets
+    // printed without a space behind the literal stays on its last piece ('.5(Preferred'): the
+    // verdict cuts it where it judges the host.
+    if (IpPiece(" .5(Preferred) ") != ".5(Preferred" ||
+        IpPiece(" 2.5: ") != "2.5:" ||
+        IpPiece("(192.") != "192." ||
+        IpPiece(" , ") != "" ||
+        IpPiecesKind({"192.", "@.", "2", ".5(Preferred)"}, "") != "IPv4" ||
+        IpPiecesKind({"192.", "@.", " 2.5:", "8443"}, "") != "IPv4" ||
+        IpPiecesKind({"198.51.100.", "7:8443"}, "") != "IPv4" ||
+        IpPiecesKind({"2001:", "db8:", ":", "1"}, "") != "IPv6" ||
+        IpPiecesKind({"2@@1:db8::", "::", ":1"}, "") != "IPv6" ||
+        IpPiecesKind({"admin@", "198.51.100.7"}, "") != "IPv4" ||
+        IpPiecesKind({"root@", "203.0.113.5:", "etc", "config"}, "") != "IPv4" ||
+        IpPiecesKind({"pkg@", "1.2.3.4"}, "") != "" ||
+        IpPiecesKind({"\\\\192.0.2.5\\", "share"}, "") != "IPv4" ||
+        IpPiecesKind({"https:", "//192.0.2.5/admin"}, "") != "IPv4" ||
+        IpPiecesKind({"Host:", "192.0.2.5"}, "") != "" ||
+        IpPiecesKind({"Version", "2.3.4.5"}, "") != "" ||
+        IpPiecesKind({"2.Ø.3.4"}, "version") != "" ||
+        IpPiecesKind({"2.Ø.3.4"}, "server") != "IPv4" ||
+        IpPiecesKind({"2.Ø.3.4:443"}, "version") != "IPv4") {
+        std::fprintf(stderr, "[FAIL] IpPiecesKind pieces of one literal\n");
+        return 20;
+    }
+    // Where a piece starts a literal: the engine joins pieces over a space and over the end of a
+    // line only behind such a piece. A URL; a login with two letters in front of its '@'; a piece
+    // that ends in a dot or a colon behind two digit groups. The item of a numbered list ('10.')
+    // starts none, and neither does a URL the recognition cut behind its scheme ('https:' +
+    // '//192.0.2.5/admin'): a scheme alone reads like a label ('Version:'), and those pieces are
+    // joined only where they touch. In a URL the text behind the last '@' is the host only when it
+    // is a literal: a zero the recognition read as '@' is no login.
+    if (IpPieceStartsLiteral("https:") || IpPieceStartsLiteral("//192.") ||
+        !IpPieceStartsLiteral("admin@") || IpPieceStartsLiteral("1@") || IpPieceStartsLiteral("@") ||
+        IpPieceStartsLiteral("a@") || IpPieceStartsLiteral("admin") ||
+        !IpPieceStartsLiteral("198.51.100.") || !IpPieceStartsLiteral("2001:db8::") ||
+        !IpPieceStartsLiteral("2.5:") || IpPieceStartsLiteral("192.") || IpPieceStartsLiteral("10.") ||
+        IpPieceStartsLiteral("db8:") || IpPieceStartsLiteral("Version:") || IpPieceStartsLiteral("") ||
+        IpLiteralKind("https://192.@.2.5/admin") != "IPv4" ||
+        IpLiteralKind("https://user:pw@192.0.2.5/") != "IPv4" ||
+        IpLiteralKind("https://user@[2001:db8::1]:443/") != "IPv6" ||
+        IpLiteralKind("https://pkg@1.2.3.4/") != "" ||
+        IpLiteralKind("https://user@127.0.0.1/") != "") {
+        std::fprintf(stderr, "[FAIL] IpPieceStartsLiteral and the '@' of a URL\n");
+        return 21;
+    }
     return 0;
 }
 

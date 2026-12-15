@@ -30,8 +30,8 @@ import release_tags as rt
 MARKER_FILES = {
     "src/native/export_policy.cpp": ("PromoteOpenDoubtsToRedact",),
     "src/native/main_win32.cpp": ("ResolveExportDoubts",),
-    "src/native/redaction_box.cpp": ("GrowBoxToInk",),
-    "src/native/redaction_pixel_ops.cpp": ("BlurRadius",),
+    "src/native/redaction_ops_box.cpp": ("GrowBoxToInk",),
+    "src/native/redaction_ops_pixel_ops.cpp": ("BlurRadius",),
     "src/native/ip_detect.cpp": ("IpLiteralKind",),
 }
 

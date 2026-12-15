@@ -1,4 +1,4 @@
-#include "redaction_style.h"
+#include "redaction_ops_style.h"
 
 #include <algorithm>
 #include <cctype>
