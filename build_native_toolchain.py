@@ -122,6 +122,28 @@ def run_tool(cmd: list[str], env: dict[str, str], cwd: Path) -> None:
         raise RuntimeError(f"Command failed ({res.returncode}): {cmd[0]}")
 
 
+# HasPrivateKey only reports that a certificate carries key provider info; it stays
+# True when the key container itself is gone. signtool then drops the certificate at
+# its private-key filter with "No certificates were found that met all the given
+# criteria" and the build dies at its first sign step. Only a test signature proves
+# the key is usable.
+_TEST_KEY_SIGNATURE_PS = (
+    "function Test-KeyUsable($cert) { "
+    "  try { "
+    "    $rsa = [System.Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPrivateKey($cert); "
+    "    if ($null -eq $rsa) { return $false }; "
+    "    $null = $rsa.SignData([byte[]](1,2,3), [System.Security.Cryptography.HashAlgorithmName]::SHA256, "
+    "[System.Security.Cryptography.RSASignaturePadding]::Pkcs1); "
+    "    return $true "
+    "  } catch { return $false } "
+    "} "
+)
+
+# Windows PowerShell queries every drive at startup and blocks while one is
+# unresponsive, so waiting for it without a limit looks like a hung build.
+_POWERSHELL_TIMEOUT_SECONDS = 180
+
+
 def ensure_sha256_code_signing(build_dir: Path) -> tuple[str, str]:
     """Returns ('pfx', pfx_path) or ('thumbprint', sha1_hex) for local SHA-256 Authenticode signing.
 
@@ -141,11 +163,13 @@ def ensure_sha256_code_signing(build_dir: Path) -> tuple[str, str]:
     trust_cert = os.environ.get("PRIVATESHOT_TRUST_CERT", "").strip() == "1"
     ps_script = (
         "$ErrorActionPreference = 'Stop'; "
-        "$scope = 'CURRENTUSER'; "
+        + _TEST_KEY_SIGNATURE_PS
+        + "$scope = 'CURRENTUSER'; "
         "$existing = Get-ChildItem Cert:\\CurrentUser\\My -ErrorAction SilentlyContinue | "
         "Where-Object { $_.HasPrivateKey -and $_.Subject -like '*PrivateShot Offline Security*' "
         "-and ($_.EnhancedKeyUsageList | Where-Object { $_.ObjectId -eq '1.3.6.1.5.5.7.3.3' }) "
         "-and $_.NotAfter -gt (Get-Date).AddDays(7) } | "
+        "Where-Object { Test-KeyUsable $_ } | "
         "Sort-Object NotAfter -Descending | Select-Object -First 1; "
         "if (-not $existing) { "
         "  try { "
@@ -158,12 +182,14 @@ def ensure_sha256_code_signing(build_dir: Path) -> tuple[str, str]:
         "      -KeyUsage DigitalSignature "
         "      -CertStoreLocation 'Cert:\\CurrentUser\\My' "
         "      -NotAfter (Get-Date).AddYears(5); "
+        "    if (-not (Test-KeyUsable $existing)) { throw 'new CURRENTUSER code signing key cannot sign' }; "
         "  } catch { "
         "    $scope = 'LOCALMACHINE'; "
         "    $existing = Get-ChildItem Cert:\\LocalMachine\\My -ErrorAction SilentlyContinue | "
         "    Where-Object { $_.HasPrivateKey -and $_.Subject -like '*PrivateShot Offline Security*' "
         "    -and ($_.EnhancedKeyUsageList | Where-Object { $_.ObjectId -eq '1.3.6.1.5.5.7.3.3' }) "
         "    -and $_.NotAfter -gt (Get-Date).AddDays(7) } | "
+        "    Where-Object { Test-KeyUsable $_ } | "
         "    Sort-Object NotAfter -Descending | Select-Object -First 1; "
         "    if (-not $existing) { "
         "      $existing = New-SelfSignedCertificate "
@@ -175,6 +201,7 @@ def ensure_sha256_code_signing(build_dir: Path) -> tuple[str, str]:
         "        -KeyUsage DigitalSignature "
         "        -CertStoreLocation 'Cert:\\LocalMachine\\My' "
         "        -NotAfter (Get-Date).AddYears(5); "
+        "      if (-not (Test-KeyUsable $existing)) { throw 'new LOCALMACHINE code signing key cannot sign' }; "
         "    } "
         "  } "
         "} "
@@ -196,14 +223,22 @@ def ensure_sha256_code_signing(build_dir: Path) -> tuple[str, str]:
     # Paths travel as environment variables (no quote injection from user profile paths).
     ps_env["PRIVATESHOT_CER_OUT"] = str(cer_out)
     ps_env["PRIVATESHOT_TRUST_CERT"] = "1" if trust_cert else "0"
-    res = subprocess.run(
-        [ps_exe, "-NoProfile", "-NonInteractive", "-Command", ps_script],
-        capture_output=True,
-        text=True,
-        errors="replace",
-        check=False,
-        env=ps_env,
-    )
+    try:
+        res = subprocess.run(
+            [ps_exe, "-NoProfile", "-NonInteractive", "-Command", ps_script],
+            capture_output=True,
+            text=True,
+            errors="replace",
+            check=False,
+            env=ps_env,
+            timeout=_POWERSHELL_TIMEOUT_SECONDS,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise RuntimeError(
+            "Code-signing cert setup: Windows PowerShell did not answer within "
+            f"{_POWERSHELL_TIMEOUT_SECONDS} seconds. It queries every drive at startup and blocks while one "
+            "is unresponsive; check for a stuck or disconnected drive, then rebuild."
+        ) from exc
     if res.returncode != 0:
         raise RuntimeError(
             f"Code-signing cert setup failed ({res.returncode}):\n"
