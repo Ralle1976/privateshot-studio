@@ -4,13 +4,12 @@ All rules are layout-gated (same line/block, small horizontal gap) so that unrel
 columns are never merged. High-precision patterns additionally force the region type,
 because a downstream ONNX gate must not be able to veto a regex that already matched.
 """
-
 from __future__ import annotations
 
 import re
-from typing import Dict, List
+from typing import Dict, List, Optional
 
-from src.pipeline.ip_literals import ip_token_kind
+from src.pipeline.ip_literals import ZERO_LOOKALIKES, ip_address_kind, ip_token_kind
 from src.pipeline.name_heuristics import is_name_shape
 from src.pipeline.pii_patterns import (
     CLEAN_STRIP_CHARS,
@@ -124,6 +123,32 @@ def _gap_joinable(tokens, idxs: List[int]) -> bool:
     return all(0 <= _gap(tokens, a, b) <= MAX_JOIN_GAP_PX for a, b in zip(idxs, idxs[1:]))
 
 
+def _looks_like_ip_fragment(text: str) -> bool:
+    """Check if a token looks like an IP fragment (octets, hextets, dots, colons)."""
+    if not text:
+        return False
+    allowed = set("0123456789.:") | set(ZERO_LOOKALIKES)
+    return all(ch in allowed for ch in text)
+
+
+def _join_spaced_ip(tokens_list: list[str]) -> Optional[tuple[str, int]]:
+    """Join adjacent tokens that form an IPv4/IPv6 literal.
+
+    Returns (joined_text, tokens_consumed) or None if no valid IP found.
+    """
+    if len(tokens_list) < 2:
+        return None
+    for window_size in range(2, min(len(tokens_list), 6) + 1):
+        window = tokens_list[:window_size]
+        if not all(_looks_like_ip_fragment(t) for t in window):
+            continue
+        joined = "".join(window)
+        kind = ip_address_kind(joined)
+        if kind is not None:
+            return joined, window_size
+    return None
+
+
 def _force(meta_map: dict, idxs: List[int], type_name: str, reason: str) -> None:
     for k in idxs:
         meta_map[k]["forced_type"] = type_name
@@ -148,14 +173,41 @@ def claim_high_confidence_spans(ctx, enable_ip_address: bool = False) -> set[int
             # IPv4/IPv6 literals (online identifiers under GDPR Art. 4(1)).
             # The layer is opt-in: with it off, an address in a build log stays
             # untouched - the same factory default the native engine ships.
-            if enable_ip_address and ip_token_kind(
-                cw, tokens[i].text,
-                clean[idxs[pos - 1]] if pos > 0 else "",
-            ):
-                _force(meta, [i], "IP_ADDRESS", "IP address literal")
-                reserved.add(i)
-                pos += 1
-                continue
+            if enable_ip_address:
+                # First try single token
+                kind = ip_token_kind(
+                    cw, tokens[i].text,
+                    clean[idxs[pos - 1]] if pos > 0 else "",
+                )
+                if kind:
+                    _force(meta, [i], "IP_ADDRESS", "IP address literal")
+                    reserved.add(i)
+                    pos += 1
+                    continue
+                # Then try joining with adjacent tokens on the same line
+                # Look ahead up to 5 tokens (IPv6 can be longer)
+                for window_size in range(2, min(6, len(idxs) - pos) + 1):
+                    window = idxs[pos:pos + window_size]
+                    # Check if all tokens in window are on same line/block and within gap
+                    same_line = all(tokens[window[0]].line_id == tokens[k].line_id and
+                                    tokens[window[0]].block_id == tokens[k].block_id
+                                    for k in window)
+                    gaps_ok = all(0 <= _gap(tokens, a, b) <= MAX_JOIN_GAP_PX
+                                  for a, b in zip(window, window[1:]))
+                    if not (same_line and gaps_ok):
+                        continue
+                    # Join and validate
+                    joined = "".join(clean[k] for k in window)
+                    kind = ip_address_kind(joined)
+                    if kind:
+                        _force(meta, window, "IP_ADDRESS", "IP address literal (joined)")
+                        reserved.update(window)
+                        pos += window_size
+                        break
+                else:
+                    pos += 1
+                    continue
+                break
 
             if RE_VAT_ID.match(cw.upper()):
                 _force(meta, [i], "SSN_TAX_ID", "VAT identification number")

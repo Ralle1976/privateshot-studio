@@ -46,7 +46,12 @@ WEISS = (255, 255, 255, 255)
 # The contract with the native export, read from its source: a token or a number
 # that moves there fails here before it fails silently in a job list.
 def _nativ() -> str:
-    return (ROOT / "src" / "native" / "redaction_ops.cpp").read_text(encoding="utf-8")
+    # StyleToken is in redaction_style.cpp, constants in redaction_pixel_ops.cpp and redaction_box.cpp
+    return (
+        (ROOT / "src" / "native" / "redaction_style.cpp").read_text(encoding="utf-8") + "\n" +
+        (ROOT / "src" / "native" / "redaction_pixel_ops.cpp").read_text(encoding="utf-8") + "\n" +
+        (ROOT / "src" / "native" / "redaction_box.cpp").read_text(encoding="utf-8")
+    )
 
 
 def test_stile_sind_die_tokens_des_exports():
@@ -54,9 +59,13 @@ def test_stile_sind_die_tokens_des_exports():
     assert set(re.findall(r'return "(\w+)"', rumpf)) == set(jobs.STILE)
 
 
-def test_block_und_rand_sind_die_des_exports():
-    assert int(re.search(r"kDefaultPixelateBlock = (\d+)", _nativ()).group(1)) == pixel.BLOCK
-    assert int(re.search(r"kDetectedBleedPx = (\d+)", _nativ()).group(1)) == jobs.RAND
+def test_block_und_rand_sind_die_exports():
+    # kDefaultPixelateBlock is in redaction_pixel_ops.h
+    pixel_ops = (ROOT / "src" / "native" / "redaction_pixel_ops.h").read_text(encoding="utf-8")
+    assert int(re.search(r"kDefaultPixelateBlock = (\d+)", pixel_ops).group(1)) == pixel.BLOCK
+    # kDetectedBleedPx is in redaction_box.h
+    redaction_box = (ROOT / "src" / "native" / "redaction_box.h").read_text(encoding="utf-8")
+    assert int(re.search(r"kDetectedBleedPx = (\d+)", redaction_box).group(1)) == jobs.RAND
 
 
 # Jobs: which boxes an export gets.

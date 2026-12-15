@@ -33,10 +33,10 @@ PRIVACY_CAPABILITIES: list[tuple[str, tuple[tuple[str, str], ...]]] = [
         ("src/native/main_win32.cpp", "ResolveExportDoubts"),
     )),
     ("ink growth over the burned ink", (
-        ("src/native/redaction_ops.cpp", "GrowBoxToInk"),
+        ("src/native/redaction_box.cpp", "GrowBoxToInk"),
     )),
     ("blur radius follows the box", (
-        ("src/native/redaction_ops.cpp", "BlurRadius(b.strength, b.h)"),
+        ("src/native/redaction_pixel_ops.cpp", "BlurRadius"),
     )),
     ("opt-in IP address layer", (
         ("src/native/ip_detect.cpp", "IpLiteralKind"),

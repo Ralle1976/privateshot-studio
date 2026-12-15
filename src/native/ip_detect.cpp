@@ -451,4 +451,39 @@ std::string IpLiteralKind(const std::string& text, const IpDetectPolicy& policy)
     if (!SplitHostPort(text, host, port)) return {};
     return QuadKind(host, policy);
 }
+
+// Internal helpers for token joining and reread (in privateshot namespace,
+// not in anonymous namespace, so they can be used by public API functions)
+
+bool LooksLikeIpFragment(const std::string& text) {
+    if (text.empty()) return false;
+    static const std::string allowed = "0123456789.:eoO@\xC3\xB8\xC3\x98";
+    for (unsigned char c : text) {
+        if (allowed.find(c) == std::string::npos) return false;
+    }
+    return true;
+}
+
+std::string JoinSpacedIpTokens(const std::vector<std::string>& tokens) {
+    if (tokens.size() < 2) return {};
+    for (size_t window_size = 2; window_size <= std::min<size_t>(tokens.size(), 6); ++window_size) {
+        std::vector<std::string> window(tokens.begin(), tokens.begin() + window_size);
+        bool all_fragments = true;
+        for (const auto& t : window) {
+            if (!LooksLikeIpFragment(t)) {
+                all_fragments = false;
+                break;
+            }
+        }
+        if (!all_fragments) continue;
+        std::string joined;
+        for (const auto& t : window) joined += t;
+        std::string kind = IpLiteralKind(joined);
+        if (!kind.empty()) {
+            return joined;
+        }
+    }
+    return {};
+}
+
 } // namespace privateshot

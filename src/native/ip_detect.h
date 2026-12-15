@@ -9,6 +9,7 @@
 #pragma once
 
 #include <string>
+#include <vector>
 
 namespace privateshot {
 
@@ -59,5 +60,13 @@ std::string IpTokenKind(const std::string& clean_word, const std::string& raw_te
 
 // Self-test of the recogniser: returns 0 when every expectation holds.
 int RunIpDetectSelfTest();
+
+// Joins adjacent tokens that form an IPv4/IPv6 literal across spaces/linebreaks.
+// Returns empty string if no valid IP found in the joined text.
+// The joined text is validated with IpLiteralKind.
+std::string JoinSpacedIpTokens(const std::vector<std::string>& tokens);
+
+// Checks if a token looks like an IP fragment (digits, dots, colons, zero-lookalikes).
+bool LooksLikeIpFragment(const std::string& text);
 
 } // namespace privateshot

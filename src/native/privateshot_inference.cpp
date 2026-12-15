@@ -4258,6 +4258,11 @@ std::vector<PS_Region> InferenceEngine::ClassifyTokensInternal(
     // forced type is never claimed by them, so an address can not end up being reported as a phone number.
     // ===================================================================================================
     if (impl_->ip_protection_enabled.load()) {
+        // Precompute line tokens for joining
+        std::unordered_map<int, std::vector<std::string>> line_clean_tokens;
+        for (size_t i = 0; i < n; ++i) {
+            line_clean_tokens[tokens[i].line_id].push_back(clean_words[i]);
+        }
         for (size_t i = 0; i < n; ++i) {
             if (!meta[i].forced_type.empty()) continue;
             // The word printed right in front of the token on its line: a bare quad behind a word
@@ -4266,7 +4271,57 @@ std::vector<PS_Region> InferenceEngine::ClassifyTokensInternal(
             const size_t col = static_cast<size_t>(std::find(row.begin(), row.end(), static_cast<int>(i)) - row.begin());
             const std::string kind = IpTokenKind(clean_words[i], tokens[i].text,
                                                  col > 0 ? low_words[row[col - 1]] : std::string());
-            if (kind.empty()) continue;
+            if (kind.empty()) {
+                // Try joining with adjacent tokens on the same line
+                const auto& line_tokens = line_clean_tokens[tokens[i].line_id];
+                // Find position of this token in line_tokens
+                size_t token_idx = 0;
+                for (size_t idx = 0; idx < line_tokens.size(); ++idx) {
+                    if (line_tokens[idx] == clean_words[i] && idx <= col) {
+                        token_idx = idx;
+                    }
+                }
+                // Look ahead up to 5 tokens (IPv6 can be longer)
+                for (size_t window_size = 2; window_size <= std::min<size_t>(6, line_tokens.size() - token_idx); ++window_size) {
+                    std::vector<std::string> window(line_tokens.begin() + token_idx,
+                                                    line_tokens.begin() + token_idx + window_size);
+                    // Check if all tokens in window look like IP fragments
+                    bool all_fragments = true;
+                    for (const auto& t : window) {
+                        if (!LooksLikeIpFragment(t)) {
+                            all_fragments = false;
+                            break;
+                        }
+                    }
+                    if (!all_fragments) continue;
+                    std::string joined;
+                    for (const auto& t : window) joined += t;
+                    std::string joined_kind = IpLiteralKind(joined);
+                    if (!joined_kind.empty()) {
+                        meta[i].forced_type = "IP_ADDRESS";
+                        meta[i].reason = (joined_kind == "IPv6") ? "IP-Adresse (IPv6-Literal)" : "IP-Adresse (IPv4-Literal)";
+                        // Also mark the joined tokens as forced
+                        size_t consumed = 0;
+                        for (size_t j = token_idx; j < line_tokens.size() && consumed < window_size; ++j) {
+                            if (line_tokens[j] == window[consumed]) {
+                                // Find the token index in the global array
+                                for (size_t k = 0; k < n; ++k) {
+                                    if (tokens[k].line_id == tokens[i].line_id &&
+                                        clean_words[k] == line_tokens[j] &&
+                                        meta[k].forced_type.empty()) {
+                                        meta[k].forced_type = "IP_ADDRESS";
+                                        meta[k].reason = meta[i].reason;
+                                        ++consumed;
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                        break;
+                    }
+                }
+                continue;
+            }
             meta[i].forced_type = "IP_ADDRESS";
             meta[i].reason = (kind == "IPv6") ? "IP-Adresse (IPv6-Literal)" : "IP-Adresse (IPv4-Literal)";
         }
