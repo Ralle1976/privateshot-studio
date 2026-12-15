@@ -6,10 +6,11 @@ PrivateShot Studio speichert nur reine UI-Präferenzen und Schutzmasken-Bits —
 
 ## 1. Schutzebenen & Profile (`F4` oder Kopfzeile *„Schutz ▾“*)
 
-### Drei Schnellprofile
-1. **Komplettschutz — Alle 6 Standard-Ebenen (Standard / Extern):** Aktiviert alle 6 Standard-Kategorien für externe Weitergabe, Tickets und Dokus.
+### Vier Schnellprofile (`F4`)
+1. **Komplettschutz — Alle 6 Standard-Ebenen (Standard / Extern):** Aktiviert alle 6 Standard-Kategorien für externe Weitergabe, Tickets und Dokus (`g_cat_mask == PS_CAT_ALL`).
 2. **Intern — Namen, Finanzen & Eigene Codes (3/6):** Schützt Personennamen, Finanzen/IBAN/Secrets und eigene gelernte Muster; lässt interne E-Mails/Adressen frei.
 3. **Minimal — Nur Personennamen (1/6):** Maskiert ausschließlich erkannte Personennamen.
+4. **Profil: Server-/Log-Analyse — Alle 6 Ebenen + IP-Adressen (`3063`):** Aktiviert alle 6 Standard-Ebenen gemeinsam mit der Opt-in-Schicht `IP_ADDRESS` per 1-Klick für Terminal-, Nginx- und Incident-Logs. Das Werks-Default bleibt weiterhin bei **Aus** für `IP_ADDRESS`.
 
 ### Die 6 Standard-Ebenen + 1 Opt-in-Ebene
 | Bit / Ebene | Inhalt | Ab Werk |
@@ -69,7 +70,9 @@ PrivateShot Studio speichert nur reine UI-Präferenzen und Schutzmasken-Bits —
 | `F11` / `Strg+Shift+D` | Schnell-PNG speichern & Roh-RAM nullen |
 | `Strg+Z` / `Strg+Y` | Rückgängig / Wiederholen (bis 50 Schritte) |
 | `Strg+D` | Ausgewählte Annotation duplizieren |
-| `Entf` / `Backspace` | Ausgewählte Annotation löschen |
+| `Tab` / `Shift+Tab` | Im Editor zwischen offenen `▲ REVIEW`-Prüffällen springen (Rapid Doubt Review) |
+| `Entf` / `Backspace` | Ausgewählte Annotation löschen; sonst fokussierten `▲ REVIEW`-Prüffall als `SAFE` freigeben |
+| `Leertaste` (halten) | Hold-to-Compare: Original vorübergehend ungeschwärzt prüfen (mit rotem Warnbanner) |
 | `1` / `2` / `3` / `4` | Masken-Stil: Schwärzen / Pixelig / Blur / Smart-Fill |
 | `V / M / A / R / H / P / T / N / I / G / C` | Alle 11 Studio-Werkzeuge direkt wählen |
-| `Enter` / `Esc` | Zuschnitt anwenden (`C`) bzw. aktives Popover / Auswahl aufheben |
+| `Enter` / `Esc` | Zuschnitt anwenden (`C`) bzw. fokussierten `REVIEW`-Fall schwärzen / Fokus & Popover schließen |

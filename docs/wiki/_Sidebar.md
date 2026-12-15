@@ -4,6 +4,7 @@
 - [Anleitung (Deutsch)](Anleitung-Deutsch.md)
 - [Oberfläche & Werkzeuge](Oberflaeche-und-Werkzeuge.md)
 - [Einstellungen & Schutzebenen](Einstellungen-und-Schutzebenen.md)
+- [Erklärvideos & Handbuch](Erklaervideos-und-Handbuch.md)
 - [Sicherheit & DSGVO-Prüfung](Security-and-GDPR-Verification.md)
 - [LFM-3 & Wissens-Hub](Optional-LFM3-and-Knowledge-Hub.md)
 - [Architektur & Code-Map](Architecture-and-Code-Map.md)

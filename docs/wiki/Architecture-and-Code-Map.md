@@ -1,6 +1,6 @@
 # Architecture & Code Map (Contributor Guide)
 
-This page maps the repository (`main` @ Waves 16–20 + opt-in IP layer) so contributors can locate modules, hard invariants, and current refactoring boundaries without guessing.
+This page maps the repository (`main` @ Waves 16–22 + opt-in IP layer) so contributors can locate modules, hard invariants, and current refactoring boundaries without guessing.
 
 ---
 
@@ -24,6 +24,7 @@ This page maps the repository (`main` @ Waves 16–20 + opt-in IP layer) so cont
 | `scroll_capture*.cpp` & `scroll_stitch*.cpp` | Vertical RAM-only scroll capture pill & row-signature stitcher (25% overlap, static header/footer stripping, 12k-row / 64 MP cap) | modular | `--test-scroll-capture`, `--test-scroll-stitch` |
 | `image_file_io.h/.cpp` & `image_orientation.h/.cpp` | Shared WIC/GDI+ decoder for PNG/JPEG/BMP/GIF/TIFF/WebP (12k px / 64 MP / 96 MB limit, EXIF orientation, alpha-over-white, zero path leakage) | modular | `--test-image-file-io` |
 | `quick_export.h/.cpp`, `v2_ui.h/.cpp`, `export_policy.h/.cpp` | Export naming templates (`%Y %m %d %H %M %S %n`), `CF_DIB` + `PNG` clipboard hand-off excluding cloud/history, unified export doubt policy (`Yes`/`No`/`Cancel`) | modular | `--test-v2-workflow`, `--test-export-policy` |
+| `session_tray.h/.cpp` & `session_tray_selftest.h/.cpp` | Wave 22 RAM-bounded Multi-Capture Session-Tray (`<= 5 slots`, `min(256 MiB, 15% ullAvailPhys)`, `< 512 MiB` 1-slot fallback), redacted-only thumbnails, deterministic eviction + `SecureZeroAndVerify`, Rapid-Review focus helper (`FindNextReviewIndex`) | `<= 334` / modular | `--test-session-tray`, `--render-tray-proof`, `tests/test_session_tray.py` |
 
 ### Inference, PII Detection & File Guard
 | File(s) | Responsibility | Lines (approx.) | Test Entrypoint |
@@ -36,13 +37,13 @@ This page maps the repository (`main` @ Waves 16–20 + opt-in IP layer) so cont
 | `diag_pipe.h/.cpp` | Opt-in (`diag_pipe=0` default) local Named Pipe with `PIPE_REJECT_REMOTE_CLIENTS`, user-only SDDL DACL, DPAPI 256-bit token | ~2,362 | `--test-diag-pipe` |
 | `installer_main.cpp` | User-space SHA-256-signed installer/uninstaller (no admin required) | ~795 | `tests/test_privateshot_suite.py` |
 
-### Wave 18 App-Shell Modularization (`main_win32.cpp` + 21 `win32_*.h` parts)
-Since Wave 18 (`99321b0`), the Win32 shell is split across `main_win32.cpp` (~512 lines: include order, `ResolveExportDoubts`, `wmain`) and 21 cohesive `win32_*.h` parts compiled into one translation unit (verified line-for-line by `scripts/app_shell_diff.py` and `tests/test_app_shell_rules.py`):
+### Wave 18 / Wave 22 App-Shell Modularization (`main_win32.cpp` + 23 `win32_*.h` parts)
+Since Wave 18 (`99321b0`, extended in Wave 22), the Win32 shell is split across `main_win32.cpp` (~540 lines: include order, Per-Monitor-DPI initialization for UI selftests, `ResolveExportDoubts`, `wmain`) and 23 cohesive `win32_*.h` parts compiled into one translation unit (verified line-for-line by `scripts/app_shell_diff.py` and `tests/test_native_unit_split.py`):
 - **State & Preferences:** `win32_app_state.h`, `win32_theme_prefs.h`, `win32_draw_helpers.h`
 - **Capture & File Entry:** `win32_capture.h`, `win32_countdown.h`, `win32_monitor_picker.h`, `win32_image_file_open.h`, `win32_edge_sliders.h`, `win32_delay_dialog.h`
-- **Editor & Actions:** `win32_editor_layout.h`, `win32_studio_actions.h`, `win32_action_dispatch.h`, `win32_main_window_paint.h`, `win32_menus_dialogs.h`, `win32_wndproc.h`
+- **Editor & Actions:** `win32_editor_layout.h`, `win32_studio_actions.h`, `win32_action_dispatch.h`, `win32_session_tray.h`, `win32_main_window_paint.h`, `win32_menus_dialogs.h`, `win32_wndproc.h`
 - **Learning, DeepScan & Diag:** `win32_learning_ui.h`, `win32_lfm_deepscan.h`, `win32_diag_pipe.h`
-- **CLI Self-Tests & Proof Harnesses:** `win32_cli_selftests.h`, `win32_cli_devtools.h`, `win32_proofs.h`, `capture_proof*.cpp`, `capture_scene.*`, `selftest_desktop.h`
+- **CLI Self-Tests & Proof Harnesses:** `win32_cli_selftests.h`, `win32_cli_devtools.h`, `win32_proofs.h`, `win32_tray_proof.h`, `capture_proof*.cpp`, `capture_scene.*`, `selftest_desktop.h`
 
 ---
 

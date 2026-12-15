@@ -64,3 +64,15 @@ Für lange Scroll-Captures (bis 12.000 px Höhe) und feine Textprüfung:
 - **Deuteranopie / Grün-Schwäche** (Okabe-Ito Zinnober / Kobaltblau / Grau)
 - **Tritanopie / Blau-Gelb-Schwäche** (Karminrot / Tief-Petrol / Graphit)
 - **Monochrom / Hochkontrast** (reine Kontraststufen + Schraffur/Muster)
+
+---
+
+## 5. Multi-Capture RAM-Ablage (Session-Tray), Rapid-Doubt-Review & Hold-to-Compare
+
+Seit Wave 22 hält PrivateShot Studio mehrere Screenshots einer Arbeitssitzung verlustfrei und ohne Datenträger-Spuren im Arbeitsspeicher:
+
+- **Kein Clutter bei 0 oder 1 Aufnahme (`0 px`):** Solange höchstens eine Aufnahme geöffnet ist, bleibt der untere Filmstreifen komplett ausgeblendet — Canvas-Fläche, Scrollbars und Statusleiste ändern sich um kein Pixel.
+- **Dynamischer Filmstreifen ab 2 Aufnahmen (`64 px`):** Zeigt je Slot ein **streng aus der bereits gebrannten Vorschau erzeugtes Thumbnail** (`96×44 px`, niemals Roh-PII), Zeitstempel + Herkunftskürzel, `■` / `▲` / `✓`-Statusabzeichen, ein Einzel-Schließen-`×` sowie rechts den Live-Zähler (`RAM: N/5 • X MB`) und den Sofort-Löschbutton **`Alle nullen`**.
+- **Dynamisches RAM-Budget (`GlobalMemoryStatusEx`):** Begrenzt auf maximal **5 Slots** und höchstens das Minimum aus **256 MiB** oder **15 % des aktuell freien physischen RAMs**. Sinkt `ullAvailPhys` unter **512 MiB** (oder sprengt ein großes 64-MP-Scrollbild das Budget), schaltet PrivateShot automatisch in den klassischen 1-Slot-Modus mit sofortiger `0x00`-Nullung zurück. Bei Slot-Verdrängung (zuerst älteste bereits exportierte Slots), `×`, Export oder Programmende werden sowohl `raw_bgra` als auch `thumb_bgra` per `RtlSecureZeroMemory` genullt.
+- **Tastatur-geführter Rapid-Doubt-Review (`Tab` / `Shift+Tab`, `Enter`, `Entf`):** `Tab` springt im Editor mit Cyan-Fokusrahmen und kompakter Aktionspille (`Enter: Schwärzen | Entf: Frei`) gezielt zum nächsten gelben `▲ REVIEW`-Prüffall und zentriert ihn im Zoom-Viewport; `Enter` schwärzt ihn (außer bei aktivem `Crop`-Entwurf) und `Entf` / `Backspace` gibt ihn als `SAFE` frei (sofern keine Vektor-Annotation ausgewählt ist).
+- **Hold-to-Compare (`Leertaste` halten):** Zeigt während des Haltens temporär das ungeschwärzte Original im Canvas gemeinsam mit der roten Warnpille `⚠ ORIGINAL-VORSCHAU (ungeschwärzt) — Leertaste loslassen`; Loslassen, Fokusverlust, `Esc` und jeder Exportpfad beenden die Vorschau sofort.
