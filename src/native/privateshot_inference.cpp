@@ -362,6 +362,18 @@ bool EndsWithUtf8CommaOrLowQuote(const std::string& s) {
 int CountUtf8Letters(const std::string& w);
 bool StartsWithUpperAlpha(const std::string& w);
 
+// A recogniser prints the sharp s of large type as a capital B ("BergstraBe 41" for
+// "Bergstraße 41"), and the fold does not turn the one into the other. The street rule
+// reads that printed form as its word: the glyph carries two bowls, and a capital inside
+// a lowercase word is no German spelling. One glyph, no more - a second character beside
+// it, or a lowercase b, is left as read.
+std::string StreetWordAsPrinted(const std::string& cw, const std::string& lw) {
+    static const char kPrinted[] = "straBe";
+    const size_t n = sizeof(kPrinted) - 1;
+    if (cw.size() < n || cw.compare(cw.size() - n, n, kPrinted) != 0) return lw;
+    return ToLower(cw.substr(0, cw.size() - n) + "strasse");
+}
+
 std::string CleanWord(const std::string& s) {
     std::string out = s;
     auto is_trim_ascii = [](char c) {
@@ -5434,13 +5446,14 @@ std::vector<PS_Region> InferenceEngine::ClassifyTokensInternal(
             }
 
             // German Street Address: "...straße 12", "...str. 12", or "Berliner Str. 4" / "Main St. 10"
+            const std::string street_lw = StreetWordAsPrinted(cw, lw);
             auto ends_with = [&](const char* suf) {
                 size_t sl = std::strlen(suf);
-                return lw.size() >= sl + 2 && lw.compare(lw.size() - sl, sl, suf) == 0;
+                return street_lw.size() >= sl + 2 && street_lw.compare(street_lw.size() - sl, sl, suf) == 0;
             };
             bool has_dot = (tokens[i].text.find('.') != std::string::npos);
-            bool is_de_street_word = (lw.size() >= 7 && (ends_with("strasse") || ends_with("platz") || ends_with("allee") || ends_with("gasse"))) ||
-                                     (lw.size() >= 6 && IsTitleCase(cw) && (ends_with("weg") || ends_with("ring") || ends_with("damm") ||
+            bool is_de_street_word = (street_lw.size() >= 7 && (ends_with("strasse") || ends_with("platz") || ends_with("allee") || ends_with("gasse"))) ||
+                                     (street_lw.size() >= 6 && IsTitleCase(cw) && (ends_with("weg") || ends_with("ring") || ends_with("damm") ||
                                       ends_with("ufer") || ends_with("promenade") || ends_with("chaussee") || ends_with("steig") || ends_with("pfad") ||
                                       ends_with("berg") || ends_with("hof") || ends_with("graben") || ends_with("hain") ||
                                       ends_with("horst") || ends_with("stieg") || ends_with("wall") ||

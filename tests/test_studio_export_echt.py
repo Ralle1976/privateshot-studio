@@ -93,9 +93,11 @@ def test_export_grosser_schriften(name, echte_kette, tmp_path, monkeypatch):
     Both recognisers print the sharp s of large type as a capital B ("BergstraBe 41"). The
     gate counts that printed form as the street, so the two streets of the zoomed table are
     located, boxed and burned like every other item - this gate's claim is the write path.
-    What the product's own detection does not burn is not this gate's claim: the write axis
-    leaves the printed form uncovered (test_die_strasse_mit_b_brennt_nicht), and the corpus
-    suite's detector axis reports the scene as an open detector gap."""
+    What the product's own detection leaves is not this gate's claim: its street rule reads
+    the printed form as the street with its house number (tests/test_strasse_scharfes_s.py),
+    the write axis of the reference burns a carrier only under the strict comparison
+    (test_die_strasse_mit_b_brennt_nicht), and the corpus suite's detector axis still
+    reports the scene as an open detector gap."""
     bericht = _messe(name, echte_kette, tmp_path, monkeypatch)
     _sauber(bericht)
     assert bericht["status"] == "PASS", bericht

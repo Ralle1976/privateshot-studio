@@ -238,8 +238,28 @@ def join_spaced_iban(words: Sequence[str], max_groups: int = 8) -> Optional[Tupl
     return best
 
 
+# How a recogniser prints the sharp s of large type: as a capital B ("BergstraBe 41"
+# for "Bergstraße 41"). No fold turns the one into the other, so the street rule would
+# not know the word.
+_PRINTED_SHARP_S = "straBe"
+
+
+def street_word_as_printed(word: str) -> str:
+    """A street word as the recogniser printed it, read as its word.
+
+    Mirror of `StreetWordAsPrinted` in src/native/privateshot_inference.cpp: a word
+    that ends in the printed form is returned with the ending "strasse". The glyph
+    carries two bowls and a capital inside a lowercase word is no German spelling, so
+    this one printed form stands for its word - one glyph, no more: a second character
+    beside it, or a lowercase b, is left as read.
+    """
+    if word.endswith(_PRINTED_SHARP_S):
+        return word[: -len(_PRINTED_SHARP_S)] + "strasse"
+    return word
+
+
 def is_de_street_name(word: str) -> bool:
-    low = word.lower()
+    low = street_word_as_printed(word).lower()
     return any(low.endswith(suffix) and len(low) > len(suffix) + 2 for suffix in DE_STREET_SUFFIXES)
 
 

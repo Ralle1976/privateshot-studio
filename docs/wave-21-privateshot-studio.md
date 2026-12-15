@@ -374,5 +374,10 @@ Zweitlesung (`segment_reread.cpp`) wieder, statt eine eigene zu bauen.
    im erkannten Export bleiben beide Straßen lesbar. Die Studio-Export-Gate prüft den
    Schreibpfad und meldet die Szene `PASS`, die Detektor-Achse der Korpus-Suite meldet sie
    als offene Detektor-Lücke (§4).
+   *Nachtrag 15.12.2026:* Die Straßenregel der nativen Engine liest die Druckform jetzt als
+   ihr Wort (`StreetWordAsPrinted`, Zwilling `street_word_as_printed`). Am Binary gemessen
+   verbrennt die Fallback-Lesung des Produkts beide Straßen mit ihrer Hausnummer
+   (`tests/test_strasse_scharfes_s.py`, CHANGELOG unter `[Unreleased]`). Die Schreibachse
+   und die Detektor-Achse gelten unverändert.
 4. **SignTool:** Auf diesem Knoten fehlt das Zertifikat; die Binärdatei ist unsigniert
    gebaut und geprüft, aber nicht signiert (§6).
