@@ -152,8 +152,10 @@ void OpenThemeMenu(HWND hwnd) {
 }
 
 void AppendProtectionLayersMenuItems(HMENU hMenu) {
-    const bool core_all = (g_cat_mask & PS_CAT_ALL) == PS_CAT_ALL;
+    const bool core_all = (g_cat_mask == PS_CAT_ALL);
+    const bool server_log_all = (g_cat_mask == (PS_CAT_ALL | PS_CAT_IP));
     AppendMenuW(hMenu, MF_STRING | (core_all ? MF_CHECKED : 0), 3060, L"Profil: Komplettschutz \u2014 Alle 6 Ebenen (Standard / Extern)");
+    AppendMenuW(hMenu, MF_STRING | (server_log_all ? MF_CHECKED : 0), 3063, L"Profil: Server-/Log-Analyse \u2014 Alle 6 Ebenen + IP-Adressen");
     AppendMenuW(hMenu, MF_STRING | ((g_cat_mask & PS_CAT_ALL) == PS_PROFILE_INTERNAL ? MF_CHECKED : 0), 3061, L"Profil: Intern \u2014 Namen, Finanzen & Eigene Codes (3/6)");
     AppendMenuW(hMenu, MF_STRING | ((g_cat_mask & PS_CAT_ALL) == PS_PROFILE_NAMES_ONLY ? MF_CHECKED : 0), 3062, L"Profil: Minimal \u2014 Nur Personennamen (1/6)");
     AppendMenuW(hMenu, MF_SEPARATOR, 0, nullptr);
@@ -173,13 +175,14 @@ void AppendProtectionLayersMenuItems(HMENU hMenu) {
 }
 
 bool HandleProtectionMenuCommand(HWND hwnd, int cmd) {
-    if (!((cmd >= 3050 && cmd <= 3056) || (cmd >= 3060 && cmd <= 3062))) return false;
+    if (!((cmd >= 3050 && cmd <= 3056) || (cmd >= 3060 && cmd <= 3063))) return false;
     const unsigned prev_mask = g_cat_mask;
     // The IP layer is orthogonal to the six standard layers: switching a profile keeps the user's choice.
     const unsigned ip_bit = g_cat_mask & PS_CAT_IP;
     if (cmd == 3060) g_cat_mask = PS_CAT_ALL | ip_bit;
     else if (cmd == 3061) g_cat_mask = PS_PROFILE_INTERNAL | ip_bit;
     else if (cmd == 3062) g_cat_mask = PS_PROFILE_NAMES_ONLY | ip_bit;
+    else if (cmd == 3063) g_cat_mask = PS_CAT_ALL | PS_CAT_IP;
     else if (cmd == 3056) g_cat_mask ^= PS_CAT_IP;
     else {
         static const unsigned bits[6] = { PS_CAT_NAMES, PS_CAT_PHONE, PS_CAT_EMAIL, PS_CAT_FINANCE, PS_CAT_ADDRESS, PS_CAT_CUSTOM };
@@ -187,8 +190,8 @@ bool HandleProtectionMenuCommand(HWND hwnd, int cmd) {
     }
     SaveUiPreferences();
     ApplyActivePolicy();
-    // Switching the IP layer changes what is detected, so the current findings have to be recomputed.
-    if (cmd == 3056 && g_app && !g_app->last_tokens.empty()) {
+    // Changing the IP bit alters what tokens are classified, so recompute current findings cleanly.
+    if (((prev_mask ^ g_cat_mask) & PS_CAT_IP) != 0 && g_app && !g_app->last_tokens.empty()) {
         std::vector<PS_Region> old_regs = g_app->regions;
         std::vector<PS_Region> refreshed = g_app->engine.ClassifyTokens(g_app->last_tokens);
         InferenceEngine::ApplyCategoryPolicy(refreshed, g_cat_mask);
@@ -197,6 +200,7 @@ bool HandleProtectionMenuCommand(HWND hwnd, int cmd) {
         g_app->initial_regions = g_app->regions;
         ApplyActivePolicy();
     }
+    if (g_app) g_app->studio.MarkPreviewDirty();
     bool has_img = g_app && !g_app->raw_zeroed && !g_app->raw_bgra.empty() && g_app->img_w > 0 && g_app->img_h > 0;
     if (has_img && ((g_cat_mask & ~prev_mask) & (PS_CAT_NAMES | PS_CAT_PHONE)) != 0) {
         MaybeAutoTriggerLfmFallback(hwnd);

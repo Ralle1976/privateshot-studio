@@ -63,6 +63,7 @@ void FinishScreenCapture(HWND owner_hwnd, bool adopted) {
     RestoreOwnerWindow(owner_hwnd);
     if (adopted && !g_app->raw_zeroed && !g_app->raw_bgra.empty()) {
         g_app->last_ms = AdoptImageIntoEditor(true, g_app->img_screen_x, g_app->img_screen_y);
+        RegisterNewActiveTraySlot(L"Monitor");
     }
     g_app->snipping_active = false;
     InvalidateRect(owner_hwnd, nullptr, FALSE);
@@ -108,6 +109,7 @@ bool RunInteractiveSnipOverlay(HWND owner_hwnd, int delay_ms, RECT* out_region =
             OffsetRect(out_region, vx, vy);
         } else {
             CommitPendingLearning(owner_hwnd);
+            CommitActiveEditorToTraySlot();
             AdoptScreenGrab(frozen, vw, picked.rect, vx, vy);
             adopted = true;
         }
@@ -129,11 +131,13 @@ bool RunInteractiveSnipOverlay(HWND owner_hwnd, int delay_ms, RECT* out_region =
 // Adopts the strip of a scroll capture. It is taller than the screen, so it
 // has no place on it and enters the editor the way a file does.
 void AdoptScrollStrip(scrollcap::ScrollCaptureResult& result) {
+    CommitActiveEditorToTraySlot();
     InferenceEngine::SecureZeroAndVerify(g_app->raw_bgra);
     g_app->raw_bgra = std::move(result.bgra);
     g_app->img_w = result.width;
     g_app->img_h = result.height;
     g_app->last_ms = AdoptImageIntoEditor(false, 0, 0);
+    RegisterNewActiveTraySlot(L"Scroll");
 }
 
 // Ends a scroll capture: main window back, the strip in the editor or a line

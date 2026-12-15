@@ -35,6 +35,8 @@
 #include "export_policy.h"
 #include "annotation_ops.h"
 #include "studio_ui.h"
+#include "session_tray.h"
+#include "session_tray_selftest.h"
 #include "dialogs_ui.h"
 #include "v2_ui.h"
 #include "ui_text.h"
@@ -142,6 +144,7 @@ std::wstring ExportPrivacyClaim(ExportDoubts doubts) {
 
 #include "win32_studio_actions.h"
 #include "win32_action_dispatch.h"
+#include "win32_session_tray.h"
 #include "win32_main_window_paint.h"
 #include "win32_edge_sliders.h"
 #include "win32_diag_pipe.h"
@@ -149,6 +152,7 @@ std::wstring ExportPrivacyClaim(ExportDoubts doubts) {
 #include "win32_cli_selftests.h"
 #include "win32_cli_devtools.h"
 #include "win32_proofs.h"
+#include "win32_tray_proof.h"
 
 int wmain(int argc, wchar_t** argv) {
     bool cli_enable_diag_pipe = false;
@@ -314,6 +318,28 @@ int wmain(int argc, wchar_t** argv) {
             TerminateProcess(GetCurrentProcess(), static_cast<UINT>(proof_rc));
             return proof_rc;
         }
+        if (wcscmp(argv[i], L"--render-tray-proof") == 0 && i + 1 < argc) {
+            int tray_proof_rc = RunRenderTrayProof(argv[i + 1]);
+            std::cout.flush();
+            std::cerr.flush();
+            std::fflush(nullptr);
+            TerminateProcess(GetCurrentProcess(), static_cast<UINT>(tray_proof_rc));
+            return tray_proof_rc;
+        }
+        if (wcscmp(argv[i], L"--test-session-tray") == 0) {
+            ULONG_PTR gdip_tok = 0;
+            Gdiplus::GdiplusStartupInput gdip_in;
+            bool gdip_ok = (Gdiplus::GdiplusStartup(&gdip_tok, &gdip_in, nullptr) == Gdiplus::Ok);
+            int tray_rc = privateshot::tray::RunSessionTraySelfTest();
+            if (gdip_ok && gdip_tok) {
+                Gdiplus::GdiplusShutdown(gdip_tok);
+            }
+            std::cout.flush();
+            std::cerr.flush();
+            std::fflush(nullptr);
+            TerminateProcess(GetCurrentProcess(), static_cast<UINT>(tray_rc));
+            return tray_rc;
+        }
         if (wcscmp(argv[i], L"--render-capture-proof") == 0 && i + 1 < argc) {
             int capture_rc = RunRenderCaptureProof(argv[i + 1]);
             std::cout.flush();
@@ -385,6 +411,7 @@ int wmain(int argc, wchar_t** argv) {
             return io_rc;
         }
         if (wcscmp(argv[i], L"--test-window-capture") == 0) {
+            EnablePerMonitorDpiAwareness();
             int winpick_rc = privateshot::winpick::RunWindowCaptureSelfTest();
             std::cout.flush();
             std::cerr.flush();
@@ -393,6 +420,7 @@ int wmain(int argc, wchar_t** argv) {
             return winpick_rc;
         }
         if (wcscmp(argv[i], L"--test-snip-overlay") == 0) {
+            EnablePerMonitorDpiAwareness();
             ULONG_PTR gdip_tok = 0;
             Gdiplus::GdiplusStartupInput gdip_in;
             bool gdip_ok = (Gdiplus::GdiplusStartup(&gdip_tok, &gdip_in, nullptr) == Gdiplus::Ok);

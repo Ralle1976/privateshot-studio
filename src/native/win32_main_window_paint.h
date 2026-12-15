@@ -64,11 +64,12 @@ void PaintMainWindow(HWND hwnd, HDC hdc, int cw, int ch) {
                 FillRoundRect(gr, ox + 3.0f, oy + 5.0f, static_cast<float>(dw), static_cast<float>(dh), 4.0f,
                               Gdiplus::Color(g_app->dark_mode ? 115 : 42, 0, 0, 0));
 
-                // WYSIWYG composited studio preview (burned redactions + vector annotations)
-                const bool have_preview = v3::EnsureStudioPreviewBuffer(
+                // WYSIWYG composited studio preview (or temporary unredacted Hold-to-Compare via Space)
+                const bool peek_active = g_app->studio.compare_peek_active && !g_guard_ui.IsGuardTabActive();
+                const bool have_preview = !peek_active && v3::EnsureStudioPreviewBuffer(
                     g_app->studio, g_app->raw_bgra, g_app->img_w, g_app->img_h, g_app->regions
                 );
-                const auto& disp_buf = have_preview ? g_app->studio.preview_bgra : g_app->raw_bgra;
+                const auto& disp_buf = (peek_active || !have_preview) ? g_app->raw_bgra : g_app->studio.preview_bgra;
                 Gdiplus::Bitmap bmp(g_app->img_w, g_app->img_h, g_app->img_w * 4, PixelFormat32bppARGB,
                                     const_cast<uint8_t*>(disp_buf.data()));
                 gr.DrawImage(&bmp, static_cast<int>(std::round(ox)), static_cast<int>(std::round(oy)), dw, dh);
@@ -123,8 +124,10 @@ void PaintMainWindow(HWND hwnd, HDC hdc, int cw, int ch) {
                             gr.DrawString(tag, -1, &ftag, tr, &sfT, &tagFg);
                         }
                     } else if (r.action == "REVIEW") {
-                        Gdiplus::SolidBrush fb(Gdiplus::Color(is_hov ? 96 : 52, vR, vG, vB));
-                        Gdiplus::Pen pen(Gdiplus::Color(255, vR, vG, vB), is_hov ? 2.4f : 1.8f);
+                        const bool is_focused = (static_cast<int>(i) == g_app->studio.focused_review_idx);
+                        const int fill_alpha = peek_active ? 10 : (is_focused ? 84 : (is_hov ? 96 : 52));
+                        Gdiplus::SolidBrush fb(Gdiplus::Color(static_cast<BYTE>(fill_alpha), vR, vG, vB));
+                        Gdiplus::Pen pen(Gdiplus::Color(255, vR, vG, vB), (is_hov || is_focused) ? 2.4f : 1.8f);
                         pen.SetDashStyle(Gdiplus::DashStyleDash);
                         gr.FillRectangle(&fb, rx, ry, rw, rh);
                         gr.DrawRectangle(&pen, rx, ry, rw, rh);
@@ -133,6 +136,25 @@ void PaintMainWindow(HWND hwnd, HDC hdc, int cw, int ch) {
                             Gdiplus::SolidBrush trBr(Gdiplus::Color(255, vR, vG, vB));
                             gr.FillPolygon(&trBr, tri, 3);
                             gr.DrawPolygon(&haloPen, tri, 3);
+                        }
+                        if (is_focused) {
+                            Gdiplus::Pen focusPen(Gdiplus::Color(st_theme.accent_cyan), 2.8f);
+                            gr.DrawRectangle(&focusPen, rx - 3.0f, ry - 3.0f, rw + 6.0f, rh + 6.0f);
+                            const float pill_w = 216.0f;
+                            const float pill_h = 20.0f;
+                            const float px0 = std::max(lo.canvas_rect.X + 8.0f,
+                                                       std::min(rx, lo.canvas_rect.X + lo.canvas_rect.Width - pill_w - 8.0f));
+                            const float py0 = (ry - pill_h - 6.0f >= lo.canvas_rect.Y + 4.0f)
+                                ? (ry - pill_h - 6.0f) : (ry + rh + 6.0f);
+                            FillRoundRect(gr, px0, py0, pill_w, pill_h, 5.0f, Gdiplus::Color(242, 15, 23, 42));
+                            DrawRoundRect(gr, px0, py0, pill_w, pill_h, 5.0f, Gdiplus::Color(st_theme.accent_cyan), 1.3f);
+                            Gdiplus::Font fFoc(&ff, 10.2f, Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
+                            Gdiplus::SolidBrush focFg(Gdiplus::Color(0xFFFFFFFFu));
+                            Gdiplus::StringFormat sfFoc;
+                            sfFoc.SetAlignment(Gdiplus::StringAlignmentCenter);
+                            sfFoc.SetLineAlignment(Gdiplus::StringAlignmentCenter);
+                            ui::DrawText(gr, L"Enter: Schw\u00E4rzen  |  Entf: Frei", fFoc,
+                                         Gdiplus::RectF(px0 + 4.0f, py0, pill_w - 8.0f, pill_h), &sfFoc, &focFg);
                         }
                     } else if (r.action == "SAFE" && g_app->show_safe) {
                         Gdiplus::SolidBrush fb(Gdiplus::Color(is_hov ? 56 : 24, sR, sG, sB));
@@ -211,6 +233,25 @@ void PaintMainWindow(HWND hwnd, HDC hdc, int cw, int ch) {
 
                 // Live 9x9 Pipette Magnifier Loupe (clipped inside canvas well)
                 v3::PaintPipetteLoupe(gr, lo, g_app->studio, st_theme, disp_buf, g_app->img_w, g_app->img_h);
+
+                // Prominent non-export warning pill while Hold-to-Compare (Space) is active
+                if (peek_active) {
+                    const float pw = std::min(lo.canvas_rect.Width - 28.0f, 444.0f);
+                    const float ph = 28.0f;
+                    const float px0 = lo.canvas_rect.X + (lo.canvas_rect.Width - pw) * 0.5f;
+                    float py0 = lo.canvas_rect.Y + 10.0f;
+                    if (in.guard_edit_active) py0 += 36.0f;
+                    if (in.canvas_banner) py0 += 32.0f;
+                    FillRoundRect(gr, px0, py0, pw, ph, 7.0f, Gdiplus::Color(240, 185, 28, 28));
+                    DrawRoundRect(gr, px0, py0, pw, ph, 7.0f, Gdiplus::Color(0xFFFCA5A5u), 1.4f);
+                    Gdiplus::Font fPeek(&ff, 11.2f, Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
+                    Gdiplus::SolidBrush peekFg(Gdiplus::Color(0xFFFFFFFFu));
+                    Gdiplus::StringFormat sfPk;
+                    sfPk.SetAlignment(Gdiplus::StringAlignmentCenter);
+                    sfPk.SetLineAlignment(Gdiplus::StringAlignmentCenter);
+                    ui::DrawText(gr, L"\u26A0 ORIGINAL-VORSCHAU (ungeschw\u00E4rzt) \u2014 Leertaste loslassen",
+                                 fPeek, Gdiplus::RectF(px0 + 8.0f, py0, pw - 16.0f, ph), &sfPk, &peekFg);
+                }
             } else {
                 // Clean empty-state hero cards inside Studio canvas
                 Gdiplus::StringFormat sfC;
@@ -283,6 +324,9 @@ void PaintMainWindow(HWND hwnd, HDC hdc, int cw, int ch) {
             // 4. Right Collapsible Studio Sidebar (DSGVO-Schutz + Ebenen)
             v3::PaintStudioSidebar(gr, lo, in, g_app->studio, st_theme, g_app->regions, g_app->show_safe, g_app->hover_card_idx);
 
+            // 4b. Optional bottom 64px RAM Session-Tray (>= 2 captures only)
+            v3::PaintStudioSessionTray(gr, lo, in, g_app->studio, st_theme);
+
             // 5. Left 54px Tool Rail (painted after canvas so hover tooltips float cleanly above canvas!)
             v3::PaintStudioToolRail(gr, lo, g_app->studio, st_theme);
 
@@ -306,7 +350,7 @@ void PaintMainWindow(HWND hwnd, HDC hdc, int cw, int ch) {
             const float tw = std::min(static_cast<float>(cw) - 80.0f, 520.0f);
             const float th = 36.0f;
             const float tx = lo.canvas_rect.X + (lo.canvas_rect.Width - tw) * 0.5f;
-            const float ty = static_cast<float>(ch - lo.status_h) - th - 14.0f;
+            const float ty = static_cast<float>(ch - lo.status_h) - lo.tray_strip_rect.Height - th - 14.0f;
             const uint32_t col = g_app->toast.success ? st_theme.safe_col : st_theme.redact_col;
             FillRoundRect(gr, tx, ty, tw, th, 8.0f, Gdiplus::Color(238, 15, 23, 42));
             DrawRoundRect(gr, tx, ty, tw, th, 8.0f, Gdiplus::Color(col), 1.4f);

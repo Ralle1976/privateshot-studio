@@ -47,6 +47,7 @@ static void StudioZoomAt(HWND hwnd, float delta, float fx, float fy) {
 
 void TriggerAction(HWND hwnd, int id) {
     if (!g_app) return;
+    ClearComparePeek(hwnd);
     if (g_app->lfm_scanning && id == ID_BTN_DEEPSCAN) return; // one scan at a time; everything else stays usable
     bool has_img = !g_app->raw_zeroed && !g_app->raw_bgra.empty() && g_app->img_w > 0 && g_app->img_h > 0;
 
@@ -122,17 +123,10 @@ void TriggerAction(HWND hwnd, int id) {
             g_app->initial_regions.clear();
             g_app->regions.clear();
             ResetStudioDocumentState();
-            g_app->img_w = 0;
-            g_app->img_h = 0;
-            g_app->guard_edit_uid = 0;
-            g_app->guard_edit_page = 0;
+            const uint64_t done_id = g_app->session_tray.ActiveId();
+            if (done_id != 0) g_app->session_tray.CloseSlot(done_id);
+            LoadActiveTraySlotToEditor(hwnd);
             g_app->last_saved_path = replaced_path;
-            g_app->last_ms = 0.0;
-            g_app->last_lfm_ms = 0.0;
-            InvalidateLfmJob();
-            g_app->last_learn_banner.clear();
-            g_app->last_banner_is_success = false;
-            InvalidateRect(hwnd, nullptr, FALSE);
             std::wstring msg;
             const wchar_t* title;
             if (g_guard_ui.LastCommitDeletedOriginal()) {
@@ -264,20 +258,16 @@ void TriggerAction(HWND hwnd, int id) {
             g_app->last_tokens.clear();
             g_app->initial_regions.clear();
             if (saved_ok) {
-                g_app->last_saved_path = file_buf;
+                const std::wstring saved_path_copy(file_buf);
                 g_app->guard_edit_uid = 0;
                 g_app->guard_edit_page = 0;
                 g_guard_ui.ClearActiveEditorSession();
-                g_app->img_w = 0;
-                g_app->img_h = 0;
-                g_app->last_ms = 0.0;
-                g_app->last_lfm_ms = 0.0; InvalidateLfmJob();
-                g_app->last_lfm_hits = 0;
-                g_app->sidebar_scroll = 0;
                 g_app->regions.clear();
                 ResetStudioDocumentState();
-                g_app->img_from_screen = false;
-                InvalidateRect(hwnd, nullptr, FALSE);
+                const uint64_t saved_id = g_app->session_tray.ActiveId();
+                if (saved_id != 0) g_app->session_tray.CloseSlot(saved_id);
+                LoadActiveTraySlotToEditor(hwnd);
+                g_app->last_saved_path = saved_path_copy;
                 std::wstring learn_note;
                 if (had_pending_save || db_upd || delta_save_hashes > 0 || new_rx > 0) {
                     learn_note = L"\n\n\u2713 KI-LERNSCHRITT AUSGEF\u00DCHRT:\n"
@@ -292,7 +282,7 @@ void TriggerAction(HWND hwnd, int id) {
                     lead = L"PNG-Datei gespeichert unter (offene Zweifelsf\u00E4lle bleiben sichtbar):\n\n";
                     doubt_note = L"\n\n\u26A0 Die gelben Zweifelsf\u00E4lle bleiben im Bild lesbar (evtl. personenbezogene Daten!).";
                 }
-                std::wstring msg = lead + g_app->last_saved_path +
+                std::wstring msg = lead + saved_path_copy +
                                    L"\n\nRohbild im RAM genullt (RtlSecureZeroMemory): " + (zv ? L"BEST\u00C4TIGT (0x00)" : L"Pr\u00FCfung") +
                                    doubt_note + learn_note;
                 MessageBoxW(hwnd, msg.c_str(), L"PrivateShot \u2014 Gespeichert & RAM genullt", MB_OK | MB_ICONINFORMATION);
@@ -301,27 +291,7 @@ void TriggerAction(HWND hwnd, int id) {
             }
         }
     } else if (id == ID_BTN_WIPE && has_img) {
-        g_app->raw_zeroed = InferenceEngine::SecureZeroAndVerify(g_app->raw_bgra);
-        g_app->guard_edit_uid = 0;
-        g_app->guard_edit_page = 0;
-        g_guard_ui.ClearActiveEditorSession();
-        g_app->last_tokens.clear();
-        g_app->initial_regions.clear();
-        g_app->has_uncommitted_learning = false;
-        g_app->last_learn_banner.clear();
-        g_app->last_banner_is_success = false;
-        g_app->img_w = 0;
-        g_app->img_h = 0;
-        g_app->last_ms = 0.0;
-        g_app->last_lfm_ms = 0.0; InvalidateLfmJob();
-        g_app->last_lfm_hits = 0;
-        g_app->last_lfm_cands = 0;
-        g_app->last_lfm_max_prob = 0.0f;
-        g_app->sidebar_scroll = 0;
-        g_app->regions.clear();
-        ResetStudioDocumentState();
-        g_app->img_from_screen = false;
-        InvalidateRect(hwnd, nullptr, FALSE);
+        WipeAllStudioRam(hwnd);
     } else if (id == ID_BTN_THEME) {
         OpenThemeMenu(hwnd);
     } else if (id == ID_BTN_PROTECT_LEVELS) {

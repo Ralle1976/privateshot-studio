@@ -363,6 +363,7 @@ bool CaptureScreenRectToEditor(HWND owner_hwnd, const RECT& rect, bool use_delay
             auto_learned = CommitActiveScreenLearning(owner_hwnd, false);
         }
         if (!auto_learned) g_app->last_learn_banner.clear();
+        CommitActiveEditorToTraySlot();
         InferenceEngine::SecureZeroAndVerify(g_app->raw_bgra);
         ok = g_app->engine.CaptureRectToRAM(rect.left, rect.top, cw, ch, g_app->raw_bgra, g_app->img_w, g_app->img_h);
     }
@@ -373,6 +374,7 @@ bool CaptureScreenRectToEditor(HWND owner_hwnd, const RECT& rect, bool use_delay
 
     if (!ok) return false;
     g_app->last_ms = AdoptImageIntoEditor(true, rect.left, rect.top);
+    RegisterNewActiveTraySlot(L"Monitor");
     return true;
 }
 

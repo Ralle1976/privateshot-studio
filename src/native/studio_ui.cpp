@@ -523,6 +523,11 @@ void ComputeStudioLayout(
     );
     const float body_y = static_cast<float>(out.header_h + out.context_h);
     const float body_h = std::max(120.0f, static_cast<float>(out.ch - out.header_h - out.context_h - out.status_h));
+    const bool show_tray = (!in.guard_tab && in.tray_slots.size() >= 2);
+    const float tray_h = show_tray ? 64.0f : 0.0f;
+    const float canvas_w = std::max(240.0f, static_cast<float>(out.cw - out.rail_w - out.sidebar_w));
+    const float canvas_h = std::max(80.0f, body_h - tray_h);
+
     out.rail_rect = Gdiplus::RectF(0.0f, body_y, static_cast<float>(out.rail_w), body_h);
     out.sidebar_rect = Gdiplus::RectF(
         static_cast<float>(out.cw - out.sidebar_w), body_y,
@@ -530,9 +535,41 @@ void ComputeStudioLayout(
     );
     out.canvas_rect = Gdiplus::RectF(
         static_cast<float>(out.rail_w), body_y,
-        std::max(240.0f, static_cast<float>(out.cw - out.rail_w - out.sidebar_w)),
-        body_h
+        canvas_w,
+        canvas_h
     );
+    if (show_tray) {
+        out.tray_strip_rect = Gdiplus::RectF(
+            static_cast<float>(out.rail_w),
+            body_y + canvas_h,
+            canvas_w,
+            tray_h
+        );
+        const float right_zone_w = 152.0f;
+        out.tray_wipe_all_rect = Gdiplus::RectF(
+            out.tray_strip_rect.X + canvas_w - 118.0f,
+            out.tray_strip_rect.Y + 30.0f,
+            106.0f,
+            26.0f
+        );
+        const int n_slots = static_cast<int>(in.tray_slots.size());
+        const float avail_w = std::max(120.0f, canvas_w - right_zone_w - 16.0f);
+        const float gap = 8.0f;
+        const float card_w = std::min(196.0f, std::max(114.0f, (avail_w - gap * static_cast<float>(std::max(0, n_slots - 1))) / static_cast<float>(std::max(1, n_slots))));
+        const float card_h = 52.0f;
+        const float card_y = out.tray_strip_rect.Y + 6.0f;
+        float cx = out.tray_strip_rect.X + 12.0f;
+        for (int i = 0; i < n_slots; ++i) {
+            TraySlotHit hit{};
+            hit.id = in.tray_slots[static_cast<size_t>(i)].id;
+            hit.card_rect = Gdiplus::RectF(cx, card_y, card_w, card_h);
+            const float thumb_w = (card_w >= 165.0f) ? 74.0f : 60.0f;
+            hit.thumb_rect = Gdiplus::RectF(cx + 5.0f, card_y + 5.0f, thumb_w, card_h - 10.0f);
+            hit.close_rect = Gdiplus::RectF(cx + card_w - 20.0f, card_y + 4.0f, 16.0f, 16.0f);
+            out.tray_slots.push_back(hit);
+            cx += card_w + gap;
+        }
+    }
     out.status_rect = Gdiplus::RectF(
         0.0f, static_cast<float>(out.ch - out.status_h),
         static_cast<float>(out.cw), static_cast<float>(out.status_h)
@@ -2170,6 +2207,170 @@ bool EnsureStudioPreviewBuffer(
     st.preview_h = img_h;
     st.rendered_rev = st.preview_rev;
     return true;
+}
+
+void CenterCanvasOnReviewRect(
+    StudioState& st,
+    const StudioLayout& lo,
+    const PS_Region& reg
+) {
+    if (lo.canvas_scale <= 0.0f || lo.canvas_rect.Width <= 40.0f || lo.canvas_rect.Height <= 40.0f) {
+        return;
+    }
+    const float sx1 = lo.canvas_ox + static_cast<float>(reg.x) * lo.canvas_scale;
+    const float sy1 = lo.canvas_oy + static_cast<float>(reg.y) * lo.canvas_scale;
+    const float sx2 = lo.canvas_ox + static_cast<float>(reg.x + reg.w) * lo.canvas_scale;
+    const float sy2 = lo.canvas_oy + static_cast<float>(reg.y + reg.h) * lo.canvas_scale;
+
+    const float pad = 28.0f;
+    const bool already_visible =
+        (sx1 >= lo.canvas_rect.X + pad) &&
+        (sx2 <= lo.canvas_rect.X + lo.canvas_rect.Width - pad) &&
+        (sy1 >= lo.canvas_rect.Y + pad) &&
+        (sy2 <= lo.canvas_rect.Y + lo.canvas_rect.Height - pad);
+    if (already_visible) return;
+
+    if (st.view.scale <= 0.0f) {
+        st.view.scale = std::max(kEditorMinZoom, std::min(kEditorMaxZoom, lo.canvas_scale));
+    }
+    const float rcx = static_cast<float>(reg.x) + static_cast<float>(reg.w) * 0.5f;
+    const float rcy = static_cast<float>(reg.y) + static_cast<float>(reg.h) * 0.5f;
+    st.view.pan_x = lo.canvas_rect.Width * 0.5f - rcx * st.view.scale;
+    st.view.pan_y = lo.canvas_rect.Height * 0.5f - rcy * st.view.scale;
+}
+
+void PaintStudioSessionTray(
+    Gdiplus::Graphics& gr,
+    const StudioLayout& lo,
+    const StudioLayoutInput& in,
+    const StudioState& st,
+    const StudioTheme& t
+) {
+    if (lo.tray_strip_rect.Height <= 0.0f || in.tray_slots.size() < 2) return;
+
+    Gdiplus::SolidBrush bgBr{Gdiplus::Color(t.context_bg)};
+    gr.FillRectangle(&bgBr, lo.tray_strip_rect);
+    Gdiplus::Pen topDiv{Gdiplus::Color(t.divider), 1.0f};
+    gr.DrawLine(
+        &topDiv,
+        lo.tray_strip_rect.X,
+        lo.tray_strip_rect.Y,
+        lo.tray_strip_rect.X + lo.tray_strip_rect.Width,
+        lo.tray_strip_rect.Y
+    );
+
+    Gdiplus::Region old_clip;
+    gr.GetClip(&old_clip);
+    gr.SetClip(lo.tray_strip_rect);
+
+    Gdiplus::FontFamily ff(L"Segoe UI");
+    Gdiplus::Font fLbl(&ff, 10.8f, Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
+    Gdiplus::Font fBadge(&ff, 10.0f, Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
+    Gdiplus::Font fMeta(&ff, 10.6f, Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
+    Gdiplus::Font fClose(&ff, 9.6f, Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
+
+    Gdiplus::StringFormat sfL;
+    sfL.SetAlignment(Gdiplus::StringAlignmentNear);
+    sfL.SetLineAlignment(Gdiplus::StringAlignmentCenter);
+    sfL.SetTrimming(Gdiplus::StringTrimmingEllipsisCharacter);
+    sfL.SetFormatFlags(Gdiplus::StringFormatFlagsNoWrap);
+
+    Gdiplus::StringFormat sfR;
+    sfR.SetAlignment(Gdiplus::StringAlignmentFar);
+    sfR.SetLineAlignment(Gdiplus::StringAlignmentCenter);
+    sfR.SetFormatFlags(Gdiplus::StringFormatFlagsNoWrap);
+
+    Gdiplus::StringFormat sfC;
+    sfC.SetAlignment(Gdiplus::StringAlignmentCenter);
+    sfC.SetLineAlignment(Gdiplus::StringAlignmentCenter);
+
+    const size_t n = std::min(lo.tray_slots.size(), in.tray_slots.size());
+    for (size_t i = 0; i < n; ++i) {
+        const TraySlotHit& hit = lo.tray_slots[i];
+        const TraySlotView& tv = in.tray_slots[i];
+        const bool is_hov = (st.hover_tray_slot_id == tv.id);
+        const bool close_hov = (st.hover_tray_close_id == tv.id);
+
+        const uint32_t card_bg = tv.active ? t.accent_cyan_bg : (is_hov ? t.surface_hover : t.surface_bg);
+        const uint32_t card_bd = tv.active ? t.accent_cyan : t.surface_border;
+        FillRR(gr, hit.card_rect, 8.0f, card_bg);
+        DrawRR(gr, hit.card_rect, 8.0f, card_bd, tv.active ? 2.0f : 1.0f);
+
+        // Redacted-only thumbnail preview
+        FillRR(gr, hit.thumb_rect, 4.0f, t.canvas_well);
+        if (tv.thumb_bgra && tv.thumb_w > 0 && tv.thumb_h > 0 &&
+            tv.thumb_bgra->size() >= static_cast<size_t>(tv.thumb_w) * static_cast<size_t>(tv.thumb_h) * 4ull) {
+            Gdiplus::Bitmap tbmp(
+                tv.thumb_w, tv.thumb_h, tv.thumb_w * 4,
+                PixelFormat32bppARGB,
+                const_cast<BYTE*>(tv.thumb_bgra->data())
+            );
+            const auto old_interp = gr.GetInterpolationMode();
+            gr.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBilinear);
+            gr.DrawImage(
+                &tbmp,
+                hit.thumb_rect.X + 1.0f, hit.thumb_rect.Y + 1.0f,
+                hit.thumb_rect.Width - 2.0f, hit.thumb_rect.Height - 2.0f
+            );
+            gr.SetInterpolationMode(old_interp);
+        }
+        DrawRR(gr, hit.thumb_rect, 4.0f, t.divider, 1.0f);
+
+        // Per-slot close button
+        if (close_hov) {
+            FillRR(gr, hit.close_rect, 4.0f, WithAlpha(t.redact_col, 210));
+        }
+        Gdiplus::SolidBrush clBr{Gdiplus::Color(close_hov ? 0xFFFFFFFFu : t.text_muted)};
+        ui::DrawText(gr, L"\u2715", fClose, hit.close_rect, &sfC, &clBr);
+
+        const float tx = hit.thumb_rect.X + hit.thumb_rect.Width + 7.0f;
+        const float tw = std::max(24.0f, hit.close_rect.X - tx - 2.0f);
+        Gdiplus::SolidBrush mainBr{Gdiplus::Color(t.text_main)};
+        ui::DrawText(gr, tv.label.c_str(), fLbl, Gdiplus::RectF(tx, hit.card_rect.Y + 5.0f, tw, 16.0f), &sfL, &mainBr);
+
+        // Accessible shape + count status line (redact square, optional review triangle, optional check)
+        float bx = tx;
+        wchar_t red_buf[24]{};
+        swprintf_s(red_buf, L"\u25A0 %d", tv.redact_count);
+        Gdiplus::SolidBrush redBr{Gdiplus::Color(t.redact_col)};
+        ui::DrawText(gr, red_buf, fBadge, Gdiplus::RectF(bx, hit.card_rect.Y + 25.0f, 38.0f, 18.0f), &sfL, &redBr);
+        bx += 36.0f;
+
+        if (tv.review_count > 0 && bx + 30.0f <= hit.card_rect.X + hit.card_rect.Width - 4.0f) {
+            wchar_t rev_buf[24]{};
+            swprintf_s(rev_buf, L"\u25B2 %d", tv.review_count);
+            Gdiplus::SolidBrush revBr{Gdiplus::Color(t.review_col)};
+            ui::DrawText(gr, rev_buf, fBadge, Gdiplus::RectF(bx, hit.card_rect.Y + 25.0f, 36.0f, 18.0f), &sfL, &revBr);
+            bx += 34.0f;
+        }
+        if (tv.exported && bx + 16.0f <= hit.card_rect.X + hit.card_rect.Width - 4.0f) {
+            Gdiplus::SolidBrush okBr{Gdiplus::Color(t.safe_col)};
+            ui::DrawText(gr, L"\u2713", fBadge, Gdiplus::RectF(bx, hit.card_rect.Y + 25.0f, 18.0f, 18.0f), &sfL, &okBr);
+        }
+    }
+
+    // Right status + RAM Wipe All button
+    const double mb = static_cast<double>(in.tray_total_bytes) / (1024.0 * 1024.0);
+    wchar_t mem_buf[64]{};
+    if (mb >= 10.0) {
+        swprintf_s(mem_buf, L"RAM: %d/%d \u2022 %.0f MB", static_cast<int>(in.tray_slots.size()), in.tray_max_slots, mb);
+    } else {
+        swprintf_s(mem_buf, L"RAM: %d/%d \u2022 %.1f MB", static_cast<int>(in.tray_slots.size()), in.tray_max_slots, mb);
+    }
+    Gdiplus::SolidBrush subBr{Gdiplus::Color(t.text_sub)};
+    ui::DrawText(
+        gr, mem_buf, fMeta,
+        Gdiplus::RectF(lo.tray_strip_rect.X + lo.tray_strip_rect.Width - 152.0f, lo.tray_strip_rect.Y + 8.0f, 140.0f, 18.0f),
+        &sfR, &subBr
+    );
+
+    const uint32_t wipe_bg = st.hover_tray_wipe_all ? WithAlpha(t.redact_col, 232) : WithAlpha(t.redact_col, 38);
+    FillRR(gr, lo.tray_wipe_all_rect, 6.0f, wipe_bg);
+    DrawRR(gr, lo.tray_wipe_all_rect, 6.0f, t.redact_col, 1.2f);
+    Gdiplus::SolidBrush wipeBr{Gdiplus::Color(st.hover_tray_wipe_all ? 0xFFFFFFFFu : t.text_main)};
+    ui::DrawText(gr, L"Alle nullen", fBadge, lo.tray_wipe_all_rect, &sfC, &wipeBr);
+
+    gr.SetClip(&old_clip);
 }
 
 } // namespace v3

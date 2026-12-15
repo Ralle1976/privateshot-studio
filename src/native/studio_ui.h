@@ -263,6 +263,13 @@ struct StudioState {
     bool hover_picker_copy = false;
     int hover_studio_swatch = -1;
     int hover_recent_swatch = -1;
+    uint64_t hover_tray_slot_id = 0;
+    uint64_t hover_tray_close_id = 0;
+    bool hover_tray_wipe_all = false;
+
+    // Wave 22: Keyboard-First Rapid Doubt Review & Hold-to-Compare
+    int focused_review_idx = -1;
+    bool compare_peek_active = false;
 
     void MarkPreviewDirty() { ++preview_rev; }
     void SyncHsvFromColor() { ArgbToHsv(active_color_argb, picker_h, picker_s, picker_v); }
@@ -323,6 +330,25 @@ struct LayerRowHit {
     Gdiplus::RectF del_rect{};
 };
 
+struct TraySlotView {
+    uint64_t id = 0;
+    std::wstring label;
+    const std::vector<uint8_t>* thumb_bgra = nullptr; // Already-redacted preview pixels ONLY
+    int thumb_w = 96;
+    int thumb_h = 44;
+    int redact_count = 0;
+    int review_count = 0;
+    bool exported = false;
+    bool active = false;
+};
+
+struct TraySlotHit {
+    uint64_t id = 0;
+    Gdiplus::RectF card_rect{};
+    Gdiplus::RectF thumb_rect{};
+    Gdiplus::RectF close_rect{};
+};
+
 struct ColorPickerLayout {
     Gdiplus::RectF popover_rect{};
     Gdiplus::RectF sv_rect{};
@@ -375,6 +401,10 @@ struct StudioLayout {
     std::vector<SidebarActionBtn> sb_actions;
     std::vector<LayerRowHit> layer_rows;
     ColorPickerLayout picker{};
+
+    Gdiplus::RectF tray_strip_rect{};
+    Gdiplus::RectF tray_wipe_all_rect{};
+    std::vector<TraySlotHit> tray_slots;
 };
 
 struct StudioLayoutInput {
@@ -397,6 +427,10 @@ struct StudioLayoutInput {
     bool can_redo = false;
     int redact_style = 0;
     bool hotkey_conflict = false;
+    std::vector<TraySlotView> tray_slots;
+    size_t tray_total_bytes = 0;
+    size_t tray_budget_bytes = 0;
+    int tray_max_slots = 5;
     // Control IDs passed from the app shell so header/sidebar buttons emit exact ControlIds
     int id_tab_editor = 0;
     int id_tab_guard = 0;
@@ -518,6 +552,21 @@ void PaintColorPickerPopover(
     const StudioLayout& lo,
     const StudioState& st,
     const StudioTheme& t
+);
+
+void PaintStudioSessionTray(
+    Gdiplus::Graphics& gr,
+    const StudioLayout& lo,
+    const StudioLayoutInput& in,
+    const StudioState& st,
+    const StudioTheme& t
+);
+
+// Gently centers explicit pan on `reg` only when it currently lies outside the visible canvas viewport.
+void CenterCanvasOnReviewRect(
+    StudioState& st,
+    const StudioLayout& lo,
+    const PS_Region& reg
 );
 
 // Ensures StudioState::preview_bgra has the up-to-date WYSIWYG composite of

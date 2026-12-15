@@ -42,6 +42,18 @@ v3::StudioLayoutInput BuildStudioLayoutInput(int cw, int ch) {
     in.can_redo = g_app->history.can_redo();
     in.redact_style = g_app->redact_style;
     in.hotkey_conflict = g_app->hotkey_conflict;
+    RefreshActiveTrayThumbnailIfNeeded();
+    int act_red = 0, act_rev = 0;
+    for (const auto& r : g_app->regions) {
+        if (r.action == "REDACT") ++act_red;
+        else if (r.action == "REVIEW") ++act_rev;
+    }
+    const auto bud = g_app->session_tray.CurrentBudget();
+    in.tray_slots = g_app->session_tray.BuildLayoutViews(act_red, act_rev);
+    const size_t active_bytes = in.has_image ? g_app->raw_bgra.size() : 0ull;
+    in.tray_total_bytes = g_app->session_tray.TotalActiveBytes(active_bytes);
+    in.tray_budget_bytes = bud.max_bytes;
+    in.tray_max_slots = bud.max_slots;
     in.id_tab_editor = ID_TAB_EDITOR;
     in.id_tab_guard = ID_TAB_GUARD;
     in.id_capture = ID_BTN_CAPTURE;
@@ -189,6 +201,7 @@ void LoadBuiltInDemo() {
         auto_learned = CommitActiveScreenLearning(g_app->hwnd, false);
     }
     const int w = 920, h = 500;
+    CommitActiveEditorToTraySlot();
     InferenceEngine::SecureZeroAndVerify(g_app->raw_bgra);
     g_app->raw_bgra.assign(static_cast<size_t>(w) * h * 4, 248);
     for (size_t i = 3; i < g_app->raw_bgra.size(); i += 4) g_app->raw_bgra[i] = 255;
@@ -209,6 +222,7 @@ void LoadBuiltInDemo() {
     g_app->img_w = w;
     g_app->img_h = h;
     g_app->last_ms = AdoptImageIntoEditor(false, 0, 0);
+    RegisterNewActiveTraySlot(L"Demo");
     if (!auto_learned) {
         g_app->last_learn_banner.clear();
         g_app->last_banner_is_success = false;

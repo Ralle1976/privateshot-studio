@@ -51,6 +51,8 @@ void ResetStudioDocumentState() {
     g_app->studio.view = v3::EditorView{};
     g_app->studio.layers_scroll = 0;
     g_app->studio.color_picker_open = false;
+    g_app->studio.focused_review_idx = -1;
+    g_app->studio.compare_peek_active = false;
     g_app->studio.MarkPreviewDirty();
 }
 
@@ -115,6 +117,9 @@ void UndoRedoAction(HWND hwnd, bool redo) {
     g_app->studio.annotations = std::move(cur.annotations);
     g_app->studio.crop = cur.crop;
     g_app->studio.selected_ann_idx = -1;
+    if (!privateshot::tray::IsValidReviewIndex(g_app->regions, g_app->studio.focused_review_idx)) {
+        g_app->studio.focused_review_idx = -1;
+    }
     g_app->studio.step_counter = v3::NextStepBadgeNumber(g_app->studio.annotations);
     g_app->studio.MarkPreviewDirty();
     g_app->has_uncommitted_learning = true;
@@ -207,6 +212,9 @@ void DeleteSelectedAnnotation(HWND hwnd) {
     PushRegionHistory();
     g_app->studio.annotations.erase(g_app->studio.annotations.begin() + idx);
     g_app->studio.selected_ann_idx = -1;
+    if (!privateshot::tray::IsValidReviewIndex(g_app->regions, g_app->studio.focused_review_idx)) {
+        g_app->studio.focused_review_idx = -1;
+    }
     g_app->studio.step_counter = v3::NextStepBadgeNumber(g_app->studio.annotations);
     g_app->studio.MarkPreviewDirty();
     ShowAppToast(L"Annotation gel\u00F6scht (Strg+Z = R\u00FCckg\u00E4ngig)", true, 1800);
@@ -348,6 +356,7 @@ void HandleStudioContextCmd(HWND hwnd, int cmd) {
 
 void CopyRedactedToClipboard(HWND hwnd) {
     if (!g_app) return;
+    ClearComparePeek(hwnd);
     ExportDoubts doubts = ExportDoubts::None;
     if (!ResolveExportDoubts(hwnd, L"kopieren", doubts)) {
         ShowAppToast(L"Kopieren abgebrochen \u2014 Zweifelsf\u00E4lle sind noch offen", false);
@@ -362,6 +371,7 @@ void CopyRedactedToClipboard(HWND hwnd) {
     const bool ok = v2::CopyBgraToClipboard(hwnd, burned, g_last_export_w, g_last_export_h, err);
     InferenceEngine::SecureZeroAndVerify(burned);
     if (ok) {
+        if (auto* s = g_app->session_tray.ActiveSlot()) s->exported = true;
         ShowAppToast(L"\u2713 In Zwischenablage kopiert \u2014 " + ExportPrivacyClaim(doubts) + L" (F10)",
                      doubts != ExportDoubts::Kept);
     } else {
@@ -371,6 +381,7 @@ void CopyRedactedToClipboard(HWND hwnd) {
 
 void QuickSaveAction(HWND hwnd) {
     if (!g_app) return;
+    ClearComparePeek(hwnd);
     if (g_app->raw_zeroed || g_app->raw_bgra.empty() || g_app->img_w <= 0 || g_app->img_h <= 0) {
         ShowAppToast(L"Kein Bild zum Speichern vorhanden", false);
         return;
@@ -416,6 +427,7 @@ void QuickSaveAction(HWND hwnd) {
         g_app->has_uncommitted_learning = false;
     }
     g_app->last_saved_path = path;
+    if (auto* s = g_app->session_tray.ActiveSlot()) s->exported = true;
     ShowAppToast(L"\u2713 Gespeichert: " + FileNameOnly(path) + L" \u2014 " + ExportPrivacyClaim(doubts) + L" (F11)",
                  doubts != ExportDoubts::Kept);
 }

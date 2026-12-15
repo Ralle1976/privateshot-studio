@@ -25,38 +25,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
                     privateshot::guard_ui::WM_GUARD_UPDATE,
                     g_cat_mask,
                     [hwnd](privateshot::guard_ui::OpenInEditorPayload&& payload) {
-                        if (!g_app) {
-                            InferenceEngine::SecureZeroAndVerify(payload.bgra);
-                            return;
-                        }
-                        if (HasPendingUserLearningEdits()) {
-                            CommitActiveScreenLearning(hwnd, false);
-                        }
-                        InferenceEngine::SecureZeroAndVerify(g_app->raw_bgra);
-                        g_app->raw_bgra = std::move(payload.bgra);
-                        g_app->img_w = payload.width;
-                        g_app->img_h = payload.height;
-                        g_app->raw_zeroed = false;
-                        g_app->last_tokens = std::move(payload.tokens);
-                        g_app->regions = std::move(payload.regions);
-                        g_app->initial_regions = g_app->regions;
-                        g_app->guard_edit_uid = payload.finding_uid;
-                        g_app->guard_edit_page = payload.page_index;
-                        g_app->sidebar_scroll = 0;
-                        g_app->img_from_screen = false;
-                        ResetStudioDocumentState();
-                        g_app->has_uncommitted_learning = false;
-                        g_app->last_lfm_ms = 0.0;
-                        g_app->last_lfm_hits = 0;
-                        g_app->last_lfm_cands = 0;
-                        g_app->last_lfm_max_prob = 0.0f;
-                        InvalidateLfmJob();
-                        ApplyActivePolicy();
-                        g_app->last_learn_banner =
-                            L"Datei-W\u00E4chter: \u201E" + payload.file_name + L"\u201C (" + payload.page_label +
-                            L") \u2014 Rahmen pr\u00FCfen/anpassen & oben \u201EOriginaldatei geschw\u00E4rzt ersetzen\u201C klicken.";
-                        g_app->last_banner_is_success = false;
-                        InvalidateRect(hwnd, nullptr, FALSE);
+                        ApplyGuardFindingPayload(hwnd, std::move(payload));
                     }
                 );
                 g_guard_ui.SetDiagPipeCallbacks(
@@ -350,19 +319,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
                 SetRedactStyle(hwnd, static_cast<int>(wParam - '1'));
                 return 0;
             }
-            if (wParam == VK_DELETE || wParam == VK_BACK) {
-                DeleteSelectedAnnotation(hwnd);
-                return 0;
-            }
-            if (wParam == VK_RETURN && g_app->studio.active_tool == v3::StudioTool::Crop && g_app->studio.crop_draft.active) {
-                HandleStudioContextCmd(hwnd, v3::SCMD_CROP_APPLY);
-                return 0;
-            }
-            if (wParam == VK_ESCAPE) {
-                g_app->studio.color_picker_open = false;
-                g_app->studio.crop_draft = v3::CropRect{};
-                g_app->studio.selected_ann_idx = -1;
-                InvalidateRect(hwnd, nullptr, FALSE);
+            if (HandleWave22EditorKeyDown(hwnd, wParam, lParam, shift_down)) {
                 return 0;
             }
             if (!shift_down) {
@@ -392,6 +349,9 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         }
         break;
     }
+    case WM_KEYUP: if (wParam == VK_SPACE && g_app && g_app->studio.compare_peek_active) { ClearComparePeek(hwnd); return 0; } break;
+    case WM_KILLFOCUS: if (g_app) ClearComparePeek(hwnd); break;
+    case WM_ACTIVATE: if (LOWORD(wParam) == WA_INACTIVE && g_app) ClearComparePeek(hwnd); break;
     case WM_MOUSEWHEEL: {
         if (g_app) {
             int delta = GET_WHEEL_DELTA_WPARAM(wParam);
@@ -605,8 +565,9 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         // 7. Hover detection across all 4 Studio zones
         int new_hdr = 0, new_rail = -1, new_ctx = 0, new_sb_btn = 0, new_layer = -1, new_layer_sub = 0;
         int new_hero = 0, new_card = -1, hover_edge_mode = 0;
-        bool new_sb_tog = false, new_pk_copy = false;
+        bool new_sb_tog = false, new_pk_copy = false, new_tray_wipe = false;
         int new_pk_sw = -1, new_pk_rc = -1;
+        uint64_t new_tray_slot = 0, new_tray_close = 0;
         bool need_repaint = false;
 
         if (ContainsPoint(lo.brand_rect, fx, fy)) new_hdr = ID_BTN_ABOUT;
@@ -672,6 +633,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
                 }
             }
 
+            HandleTrayMouseMove(lo, fx, fy, new_tray_slot, new_tray_close, new_tray_wipe);
             if (!has_img) {
                 for (const auto& hc : g_app->hero_cards) {
                     if (ContainsPoint(hc.rect, fx, fy)) { new_hero = hc.id; break; }
@@ -727,7 +689,8 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         else if (hover_edge_mode == 5 || hover_edge_mode == 10) SetCursor(LoadCursorW(nullptr, MAKEINTRESOURCEW(32642)));
         else if (hover_edge_mode == 6 || hover_edge_mode == 9) SetCursor(LoadCursorW(nullptr, MAKEINTRESOURCEW(32643)));
         else if (new_hdr != 0 || new_rail >= 0 || new_ctx != 0 || new_sb_btn != 0 || new_layer >= 0 ||
-                 new_hero != 0 || new_sb_tog || new_pk_copy || new_pk_sw >= 0 || new_pk_rc >= 0) {
+                 new_hero != 0 || new_sb_tog || new_pk_copy || new_pk_sw >= 0 || new_pk_rc >= 0 ||
+                 new_tray_slot != 0 || new_tray_close != 0 || new_tray_wipe) {
             SetCursor(LoadCursorW(nullptr, MAKEINTRESOURCEW(32649)));
         } else if (st.cursor_on_image && st.active_tool != v3::StudioTool::Select) {
             SetCursor(LoadCursorW(nullptr, MAKEINTRESOURCEW(32515)));
@@ -739,7 +702,9 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
             new_sb_btn != st.hover_sb_btn_id || new_layer != st.hover_layer_idx || new_layer_sub != st.hover_layer_sub ||
             new_hero != g_app->hover_hero_id || new_card != g_app->hover_card_idx ||
             new_sb_tog != st.hover_sidebar_toggle || new_pk_copy != st.hover_picker_copy ||
-            new_pk_sw != st.hover_studio_swatch || new_pk_rc != st.hover_recent_swatch) {
+            new_pk_sw != st.hover_studio_swatch || new_pk_rc != st.hover_recent_swatch ||
+            new_tray_slot != st.hover_tray_slot_id || new_tray_close != st.hover_tray_close_id ||
+            new_tray_wipe != st.hover_tray_wipe_all) {
             st.hover_header_id = new_hdr;
             st.hover_rail_tool = new_rail;
             st.hover_ctx_id = new_ctx;
@@ -750,6 +715,9 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
             st.hover_picker_copy = new_pk_copy;
             st.hover_studio_swatch = new_pk_sw;
             st.hover_recent_swatch = new_pk_rc;
+            st.hover_tray_slot_id = new_tray_slot;
+            st.hover_tray_close_id = new_tray_close;
+            st.hover_tray_wipe_all = new_tray_wipe;
             g_app->hover_btn_id = new_hdr;
             g_app->hover_hero_id = new_hero;
             g_app->hover_card_idx = new_card;
@@ -770,6 +738,9 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
             g_app->studio.hover_sb_btn_id = 0;
             g_app->studio.hover_layer_idx = -1;
             g_app->studio.hover_sidebar_toggle = false;
+            g_app->studio.hover_tray_slot_id = 0;
+            g_app->studio.hover_tray_close_id = 0;
+            g_app->studio.hover_tray_wipe_all = false;
             g_app->studio.cursor_on_image = false;
             g_guard_ui.OnMouseLeave(hwnd);
             InvalidateRect(hwnd, nullptr, FALSE);
@@ -985,6 +956,8 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
             }
             return 0;
         }
+
+        if (HandleTrayLButtonDown(hwnd, lo, fx, fy)) return 0;
 
         // 7. Empty-state Hero Cards
         if (!has_img) {
@@ -1452,7 +1425,11 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         if (g_lfm.worker.joinable()) g_lfm.worker.join();
         UnregisterHotKey(hwnd, kHotkeyCaptureId);
         DestroyEdgeSliders();
-        if (g_app) InferenceEngine::SecureZeroAndVerify(g_app->raw_bgra);
+        if (g_app) {
+            g_app->session_tray.WipeAll();
+            InferenceEngine::SecureZeroAndVerify(g_app->studio.preview_bgra);
+            InferenceEngine::SecureZeroAndVerify(g_app->raw_bgra);
+        }
         PostQuitMessage(0);
         return 0;
     }

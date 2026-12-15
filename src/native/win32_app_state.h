@@ -209,6 +209,10 @@ struct AppState {
     bool img_from_screen = false;            // enables screen-zone auto masking
     std::wstring quick_save_pattern = L"PrivateShot_%Y-%m-%d_%H-%M-%S";
 
+    // Wave 22: RAM-bounded Multi-Capture Session Tray
+    privateshot::tray::SessionTray session_tray;
+    uint64_t tray_thumb_rev = 0;
+
     HWND hwnd = nullptr;
 };
 
@@ -283,6 +287,20 @@ bool ApplyGlobalCaptureHotkey(HWND hwnd, UINT mods, UINT vk);
 bool HasPendingUserLearningEdits();
 bool CommitActiveScreenLearning(HWND hwnd, bool live_reclassify_current);
 void ResetStudioDocumentState();
+void ClearComparePeek(HWND hwnd = nullptr);
+void CommitActiveEditorToTraySlot();
+void RegisterNewActiveTraySlot(const std::wstring& kind_tag);
+void LoadActiveTraySlotToEditor(HWND hwnd);
+void SwitchToTraySlot(HWND hwnd, uint64_t slot_id);
+void CloseTraySlot(HWND hwnd, uint64_t slot_id);
+void WipeAllStudioRam(HWND hwnd);
+void RefreshActiveTrayThumbnailIfNeeded();
+bool NavigateReviewFocus(HWND hwnd, bool backwards);
+bool ResolveFocusedReview(HWND hwnd, const char* new_action);
+void ApplyGuardFindingPayload(HWND hwnd, privateshot::guard_ui::OpenInEditorPayload&& payload);
+bool HandleWave22EditorKeyDown(HWND hwnd, WPARAM wParam, LPARAM lParam, bool shift_down);
+void HandleTrayMouseMove(const v3::StudioLayout& lo, float fx, float fy, uint64_t& new_slot, uint64_t& new_close, bool& new_wipe);
+bool HandleTrayLButtonDown(HWND hwnd, const v3::StudioLayout& lo, float fx, float fy);
 
 constexpr int kHotkeyCaptureId = 1;
 

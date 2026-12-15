@@ -28,11 +28,13 @@ bool LoadImageFileIntoEditor(HWND hwnd, const std::wstring& path) {
     // Learning edits belong to the image in the editor: they are applied only
     // now that the file really replaces it.
     CommitPendingLearning(hwnd);
+    CommitActiveEditorToTraySlot();
     InferenceEngine::SecureZeroAndVerify(g_app->raw_bgra);
     g_app->raw_bgra = std::move(bgra);
     g_app->img_w = w;
     g_app->img_h = h;
     g_app->last_ms = AdoptImageIntoEditor(false, 0, 0);
+    RegisterNewActiveTraySlot(L"Datei");
 
     // The banner names the file, never the path: an absolute local path has no
     // business in a window that ends up in screenshots and bug reports.
