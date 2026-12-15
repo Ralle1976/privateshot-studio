@@ -222,6 +222,11 @@ Diese Lücke ist an drei Stellen festgehalten:
   Straßen unter den Items, die der Detektor nie beansprucht.
 - Dieses Wellenblatt nennt sie hier.
 
+Gemessen auf den vier Szenen, die `tests/test_studio_export_echt.py` am echten Binary fährt:
+S21, S26, S27 und S28 melden in der Studio-Export-Gate `PASS`. Die Korpus-Suite meldet für
+S28 `[OFFEN]` (bekannte Detektor-Lücke außerhalb des Exit-Codes) und für S27
+`[UNVOLLSTAENDIG]` (drei unlesbare Items).
+
 **Ein verworfener Weg.** Naheliegend wäre, den erkannten Export über alle Items prüfen zu
 lassen, statt nur über die, die keine Lesung ortet. Gemessen: das kippt S26 und S27 auf
 `UNVOLLSTAENDIG` — beide sind bewusst als `PASS` gepinnt, weil die Erinnerungslücke eines
@@ -306,8 +311,8 @@ src/native/redaction_verify.cpp / .h    # umbenannt
 | `PrivateShot.exe --test-v2-workflow` | PASS |
 | `PrivateShot.exe --test-blur-scale` | PASS |
 | `PrivateShot.exe --test-v3-annotations`, `--test-export-policy`, `--test-ink-growth`, `--test-image-file-io` | PASS |
-| `python -u benchmarks/ip_proof_scene.py` | PASS (Werkdefault und Köder sauber) |
-| `pytest` (volle Suite) | 0 failed |
+| `python -u benchmarks/ip_proof_scene.py` | PASS (Werkdefault und Köder sauber), 18/18 bei 1×, 17/18 bei 2× |
+| `pytest` (volle Suite, auf dem committeten Stand) | **1491 passed, 11 skipped, 0 failed** (471 s) |
 | `ruff check .` | All checks passed |
 | `mypy` | Success: no issues found in 41 source files |
 | `scripts/check_public_hygiene.py` | 0 findings |
