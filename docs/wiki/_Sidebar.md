@@ -10,7 +10,8 @@
 - [Architektur & Code-Map](Architecture-and-Code-Map.md)
 - [Release & Prüfgates](Release-und-Pruefgates.md)
 
-**Repository & Downloads**
+**Repository, Video-Player & Downloads**
+- [Video-Player (6 Kapitel, MP4+WebM)](https://ralle1976.github.io/privateshot-studio/)
 - [README (EN)](https://github.com/Ralle1976/privateshot-studio/blob/main/README.md)
 - [README (DE)](https://github.com/Ralle1976/privateshot-studio/blob/main/README.de.md)
 - [Releases](https://github.com/Ralle1976/privateshot-studio/releases)

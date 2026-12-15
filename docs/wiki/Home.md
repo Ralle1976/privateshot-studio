@@ -13,7 +13,7 @@ Willkommen zur technischen und anwendungsorientierten Dokumentation von **Privat
 | **Praxis-Einstieg** | [Anleitung-Deutsch](Anleitung-Deutsch.md) | Installation, 4 Aufnahmewege, 30-Sekunden-Ablauf, Export-Gate, Datei-Wächter |
 | **Oberfläche & Tools** | [Oberflaeche-und-Werkzeuge](Oberflaeche-und-Werkzeuge.md) | 4-Zonen-Studio-UI, 11 Werkzeuge, Farbenblindheit, Multi-Capture RAM-Ablage & Rapid-Review |
 | **Einstellungen & Schutz** | [Einstellungen-und-Schutzebenen](Einstellungen-und-Schutzebenen.md) | 6+1 Schutzebenen & Server-/Log-Profil (`F4`), Hotkeys, `privateshot_ui.cfg`, Portable-Modus |
-| **Erklärvideos** | [Erklaervideos-und-Handbuch](Erklaervideos-und-Handbuch.md) | 6 Kapitel-Videos (`1280×720` VP8 / `48 kHz` Opus `Orus`) gegen echte Studio-Oberfläche |
+| **Erklärvideos** | [Erklaervideos-und-Handbuch](Erklaervideos-und-Handbuch.md) · [Video-Player öffnen](https://ralle1976.github.io/privateshot-studio/) | 6 Kapitel-Videos (MP4 H.264/AAC + WebM VP8/Opus `Orus`) im Browser abspielen |
 | **Sicherheit & DSGVO** | [Security-and-GDPR-Verification](Security-and-GDPR-Verification.md) | Prüfbare Offline- & RAM-Only-Garantien, PE-IAT-Check, Export-Reread-Gate, Grenzen (T6) |
 | **Wissens-Hub & LFM-3** | [Optional-LFM3-and-Knowledge-Hub](Optional-LFM3-and-Knowledge-Hub.md) | Zero-PII Knowledge Hub (`F8`), `v3 -> v4` (24D), optionaler lokaler Tiefenscan |
 | **Architektur & Code** | [Architecture-and-Code-Map](Architecture-and-Code-Map.md) | Native C++17-Module nach dem App-Shell-Split (Wave 18), Invarianten, offene Umbauten |

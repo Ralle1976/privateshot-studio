@@ -1,6 +1,6 @@
 # PrivateShot Studio (`v3.1.0`) — Deutsche Kurzanleitung
 
-**[English README](README.md)** | **[Download v3.1.0 (Windows x64)](https://github.com/Ralle1976/privateshot-studio/releases/latest)** | **[Dokumentation & Architektur](docs/wiki/Anleitung-Deutsch.md)**
+**[English README](README.md)** | **[Download v3.1.0 (Windows x64)](https://github.com/Ralle1976/privateshot-studio/releases/latest)** | **[GitHub Wiki (Handbuch)](https://github.com/Ralle1976/privateshot-studio/wiki/Anleitung-Deutsch)** | **[Erklärvideos (6 Kapitel)](https://ralle1976.github.io/privateshot-studio/)**
 
 **100 % lokaler DSGVO-Screenshot-Datenschutz und modernes Annotations-Studio für Windows — nativ in C++17, vollständig im Arbeitsspeicher (RAM) und physisch ohne Netzwerk-DLLs.**
 

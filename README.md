@@ -5,7 +5,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Network DLLs: 0](https://img.shields.io/badge/PE%20IAT%20Network%20DLLs-0-brightgreen.svg)](ARCHITECTURE_NOTE.md)
 
-**English** | **[Deutsch (Kurzanleitung & Nutzer-Doku)](README.de.md)** | **[Documentation & Code Map](docs/wiki/Home.md)** | **[Download v3.1.0](https://github.com/Ralle1976/privateshot-studio/releases/latest)**
+**English** | **[Deutsch (Kurzanleitung & Nutzer-Doku)](README.de.md)** | **[GitHub Wiki](https://github.com/Ralle1976/privateshot-studio/wiki)** | **[Video Walkthroughs (DE)](https://ralle1976.github.io/privateshot-studio/)** | **[Download v3.1.0](https://github.com/Ralle1976/privateshot-studio/releases/latest)**
 
 **Offline-first, RAM-only Windows PII redaction and screenshot annotation studio — built in native C++17 + ONNX Runtime (`CPUExecutionProvider`) with zero linked network DLLs.**
 
@@ -185,7 +185,8 @@ proves that the renderer still produces all four PNGs in the documented size.
 Source code is licensed under the [**MIT License**](LICENSE). Third-party model weights and runtime libraries are documented in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) and [`models/README.md`](models/README.md).
 
 - [**README.de.md**](README.de.md) — Deutsche Kurzanleitung für Anwender & Datenschutzbeauftragte
-- [**Documentation & Wiki Sources (`docs/wiki/`)**](docs/wiki/Home.md) — Architecture map, GDPR verification commands, optional LFM-3 setup, German user guide
+- [**GitHub Wiki**](https://github.com/Ralle1976/privateshot-studio/wiki) (mirrored from [`docs/wiki/`](docs/wiki/Home.md)) — Architecture map, GDPR verification commands, optional LFM-3 setup, German user guide
+- [**Video Walkthroughs (6 Chapters, MP4 + WebM)**](https://ralle1976.github.io/privateshot-studio/) — HTML5 studio player with Safari/iOS-compatible H.264/AAC MP4 and WebM fallback
 - [`ARCHITECTURE_NOTE.md`](ARCHITECTURE_NOTE.md) — Native C++17 architecture, RAM zeroization, IPC security model
 - [`BENCHMARK_REPORT.md`](BENCHMARK_REPORT.md) — Synthetic benchmark methodology & honest limitations
 - [`CONTRIBUTING.md`](CONTRIBUTING.md) — DCO (`git commit -s`), PR rules, and local verification gates
