@@ -455,6 +455,8 @@ struct StudioLayoutInput {
     int id_wipe = 0;
     int id_guard_replace = 0;
     int id_guard_back = 0;
+    // UI-Skalierung (aus g_app->ui_scale), die das Layout als Kontext erhält.
+    float ui_scale = 1.0f;
 };
 
 // Pure helpers

@@ -88,10 +88,7 @@ function Build-LfmBpeTable {
 
     Write-Host "[BUILD] Compiling lfm_bpe.bin (LFMBPE01) from verified tokenizer.json ..."
     $raw = [System.IO.File]::ReadAllText($TokenizerJsonPath, [System.Text.Encoding]::UTF8)
-    Add-Type -AssemblyName System.Web.Extensions
-    $ser = New-Object System.Web.Script.Serialization.JavaScriptSerializer
-    $ser.MaxJsonLength = [int]::MaxValue
-    $tok = $ser.DeserializeObject($raw)
+    $tok = $raw | ConvertFrom-Json -Depth 100
 
     $vocab = $tok["model"]["vocab"]
     $merges = $tok["model"]["merges"]

@@ -119,7 +119,7 @@ void OpenThemeMenu(HWND hwnd) {
 
     POINT pt{};
     bool anchored = false;
-    for (const auto& b : g_app->toolbar_btns) {
+    for (const auto& b : g_app->studio_layout.header_btns) {
         if (b.id == ID_BTN_THEME || b.id == ID_BTN_MORE_MENU) {
             pt.x = static_cast<LONG>(b.rect.X);
             pt.y = static_cast<LONG>(b.rect.Y + b.rect.Height + 2.0f);
@@ -191,13 +191,15 @@ bool HandleProtectionMenuCommand(HWND hwnd, int cmd) {
     SaveUiPreferences();
     ApplyActivePolicy();
     // Changing the IP bit alters what tokens are classified, so recompute current findings cleanly.
+    // The IP toggle only re-classifies: it must not overwrite initial_regions, because user
+    // REDACT/SAFE edits on the current image must survive the toggle. Reclassify preserves them
+    // via PreserveUserEditsOnReclassify; initial_regions stays the pre-edit baseline.
     if (((prev_mask ^ g_cat_mask) & PS_CAT_IP) != 0 && g_app && !g_app->last_tokens.empty()) {
         std::vector<PS_Region> old_regs = g_app->regions;
         std::vector<PS_Region> refreshed = g_app->engine.ClassifyTokens(g_app->last_tokens);
         InferenceEngine::ApplyCategoryPolicy(refreshed, g_cat_mask);
         PreserveUserEditsOnReclassify(old_regs, g_app->last_tokens, refreshed);
         g_app->regions = refreshed;
-        g_app->initial_regions = g_app->regions;
         ApplyActivePolicy();
     }
     if (g_app) g_app->studio.MarkPreviewDirty();
@@ -222,7 +224,7 @@ void OpenProtectLevelsMenu(HWND hwnd) {
 
     POINT pt{};
     bool anchored = false;
-    for (const auto& b : g_app->toolbar_btns) {
+    for (const auto& b : g_app->studio_layout.header_btns) {
         if (b.id == ID_BTN_PROTECT_LEVELS) {
             pt.x = static_cast<LONG>(b.rect.X);
             pt.y = static_cast<LONG>(b.rect.Y + b.rect.Height + 2.0f);
@@ -295,7 +297,7 @@ void OpenMoreMenu(HWND hwnd) {
 
     POINT pt{};
     bool anchored = false;
-    for (const auto& b : g_app->toolbar_btns) {
+    for (const auto& b : g_app->studio_layout.header_btns) {
         if (b.id == ID_BTN_MORE_MENU) {
             pt.x = static_cast<LONG>(b.rect.X);
             pt.y = static_cast<LONG>(b.rect.Y + b.rect.Height + 2.0f);

@@ -2631,6 +2631,10 @@ struct FileGuardController::Impl {
     std::wstring current_scan_path_;
     std::thread scan_thread_;
 
+    // The second read of the open findings after the IP gate changed (RescanOpenFindings).
+    std::thread rescan_thread_;
+    std::atomic<bool> rescan_cancel_{false};
+
     // Self-trigger suppression map: canonical lowercase path -> expiry time
     std::mutex suppress_mu_;
     std::unordered_map<std::wstring, std::chrono::steady_clock::time_point> suppressed_paths_;
@@ -3073,7 +3077,8 @@ struct FileGuardController::Impl {
     bool ScanSingleFileInternal(
         const std::wstring& raw_path,
         bool from_live_watch,
-        const std::atomic<bool>* cancel_flag
+        const std::atomic<bool>* cancel_flag,
+        bool touch_progress = true
     ) {
         if (cancel_flag && cancel_flag->load()) return false;
         std::wstring full_path = CanonicalizePath(raw_path);
@@ -3105,7 +3110,7 @@ struct FileGuardController::Impl {
             }
             cat_mask = category_mask_;
             eng = eng_;
-            if (!from_live_watch) {
+            if (!from_live_watch && touch_progress) {
                 ++files_checked_;
                 current_scan_path_ = full_path;
             }
@@ -3141,7 +3146,7 @@ struct FileGuardController::Impl {
                 {
                     std::lock_guard<std::mutex> elk(eng_mu_);
                     toks = eng->ExtractTokensFromBGRA(bgra, w, h);
-                    regs = eng->ClassifyTokens(toks);
+                    regs = eng->ClassifyTokens(toks, &bgra, w, h);
                 }
                 // Immediately zero raw BGRA pixels after scanning this page!
                 InferenceEngine::SecureZeroAndVerify(bgra);
@@ -3346,8 +3351,43 @@ struct FileGuardController::Impl {
         scanning_.store(false);
     }
 
+    // Reads the open findings again after the IP gate changed: that layer decides in the detector,
+    // not on the verdicts, so a finding read under the other gate gets its addresses now, or loses
+    // them. On its own thread, beside a scan that may run - the engine lock keeps the two from
+    // reading one picture at the same time. A read still running from an earlier toggle ends first.
+    void RescanOpenFindings() {
+        std::vector<std::wstring> paths;
+        std::vector<bool> live_flags;
+        {
+            std::lock_guard<std::mutex> lk(state_mu_);
+            for (const auto& f : findings_) {
+                if (f.status == GuardItemStatus::OPEN) {
+                    paths.push_back(f.file_path);
+                    live_flags.push_back(f.from_live_watch);
+                }
+            }
+        }
+        StopRescan();
+        if (paths.empty()) return;
+        rescan_cancel_.store(false);
+        rescan_thread_ = std::thread([this, paths, live_flags]() {
+            for (size_t i = 0; i < paths.size(); ++i) {
+                if (rescan_cancel_.load()) return;
+                ScanSingleFileInternal(paths[i], live_flags[i], &rescan_cancel_, false);
+            }
+            NotifyUi(0);
+        });
+    }
+
+    // Main thread only: the thread handle is touched by nobody else.
+    void StopRescan() {
+        rescan_cancel_.store(true);
+        if (rescan_thread_.joinable()) rescan_thread_.join();
+    }
+
     void Shutdown() {
         StopScan();
+        StopRescan();
         StopAllWatchers();
         StopLiveDebounceWorker();
         {
@@ -3403,8 +3443,10 @@ void FileGuardController::Initialize(
 
 void FileGuardController::SetCategoryMask(unsigned category_mask) {
     if (!impl_) return;
+    bool ip_gate_changed = false;
     {
         std::lock_guard<std::mutex> lk(impl_->state_mu_);
+        ip_gate_changed = ((impl_->category_mask_ ^ category_mask) & PS_CAT_IP) != 0;
         impl_->category_mask_ = category_mask;
         for (auto& f : impl_->findings_) {
             if (f.status != GuardItemStatus::OPEN) continue;
@@ -3415,6 +3457,8 @@ void FileGuardController::SetCategoryMask(unsigned category_mask) {
         }
     }
     impl_->NotifyUi(0);
+    // The gate of the detector must already stand: the caller switches the engine before this.
+    if (ip_gate_changed) impl_->RescanOpenFindings();
 }
 
 void FileGuardController::Shutdown() {
@@ -3704,7 +3748,9 @@ void FileGuardController::StartScanSingleFolder(const std::wstring& folder_path)
 }
 
 void FileGuardController::StopScan() {
-    if (impl_) impl_->StopScan();
+    if (!impl_) return;
+    impl_->StopScan();
+    impl_->StopRescan();
 }
 
 GuardProgress FileGuardController::GetProgress() const {
@@ -3810,7 +3856,7 @@ bool FileGuardController::LoadFindingPageForEditor(
     {
         std::lock_guard<std::mutex> elk(impl_->eng_mu_);
         out_tokens = eng->ExtractTokensFromBGRA(out_bgra, out_w, out_h);
-        out_regions = eng->ClassifyTokens(out_tokens);
+        out_regions = eng->ClassifyTokens(out_tokens, &out_bgra, out_w, out_h);
     }
     InferenceEngine::ApplyCategoryPolicy(out_regions, cat_mask);
     return true;
@@ -3933,7 +3979,7 @@ bool FileGuardController::RedactAndReplaceFinding(
         {
             std::lock_guard<std::mutex> elk(impl_->eng_mu_);
             toks = eng->ExtractTokensFromBGRA(bgra, w, h);
-            regs = eng->ClassifyTokens(toks);
+            regs = eng->ClassifyTokens(toks, &bgra, w, h);
         }
         for (auto& tk : toks) SecureZeroString(tk.text);
         InferenceEngine::ApplyCategoryPolicy(regs, cat_mask);

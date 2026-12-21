@@ -77,6 +77,7 @@ v3::StudioLayoutInput BuildStudioLayoutInput(int cw, int ch) {
     in.id_wipe = ID_BTN_WIPE;
     in.id_guard_replace = ID_BTN_GUARD_COMMIT_REPLACE;
     in.id_guard_back = ID_BTN_GUARD_BACK;
+    in.ui_scale = g_app->ui_scale;
     return in;
 }
 
@@ -187,7 +188,7 @@ double AdoptImageIntoEditor(bool from_screen, int screen_x, int screen_y) {
     g_app->last_lfm_max_prob = 0.0f;
     auto t0 = std::chrono::steady_clock::now();
     g_app->last_tokens = g_app->engine.ExtractTokensFromBGRA(g_app->raw_bgra, g_app->img_w, g_app->img_h);
-    g_app->regions = g_app->engine.ClassifyTokens(g_app->last_tokens);
+    g_app->regions = g_app->engine.ClassifyTokens(g_app->last_tokens, &g_app->raw_bgra, g_app->img_w, g_app->img_h);
     g_app->initial_regions = g_app->regions; ApplyActivePolicy();
     g_app->has_uncommitted_learning = false;
     auto t1 = std::chrono::steady_clock::now();

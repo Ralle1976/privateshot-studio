@@ -65,12 +65,52 @@ namespace {
 // the tokens of a picture without handing the picture over (ClassifyTokens(tokens) right after
 // ExtractTokensFromBGRA), so the second reading takes its pixels from here.
 struct IpPicture {
+    IpPicture() = default;
+    // The pixels are never copied from one picture into another: a picture is moved, and what is
+    // left of the old one is overwritten before its memory is freed.
+    IpPicture(const IpPicture&) = delete;
+    IpPicture& operator=(const IpPicture&) = delete;
+    IpPicture(IpPicture&& other) noexcept
+        : bgra(std::move(other.bgra)), tokens(std::move(other.tokens)), w(other.w), h(other.h),
+          verdicts(std::move(other.verdicts)) {
+        other.w = other.h = 0;
+    }
+    IpPicture& operator=(IpPicture&& other) noexcept {
+        if (this != &other) {
+            Wipe();
+            bgra = std::move(other.bgra);
+            tokens = std::move(other.tokens);
+            w = other.w;
+            h = other.h;
+            verdicts = std::move(other.verdicts);
+            other.w = other.h = 0;
+        }
+        return *this;
+    }
+    ~IpPicture() { Wipe(); }
+
+    // Overwrites the unredacted pixels, so they do not stay readable in freed heap memory.
+    void Wipe() {
+        if (!bgra.empty()) RtlSecureZeroMemory(bgra.data(), bgra.size());
+        bgra.clear();
+        bgra.shrink_to_fit();
+    }
+
     std::vector<uint8_t> bgra;
     std::vector<PS_Token> tokens;
     int w = 0;
     int h = 0;
     // Key: position, size and printed text of every token of the stretch. Value: "IPv4" or "IPv6".
     std::unordered_map<std::string, std::string> verdicts;
+};
+
+// A pixel buffer that is overwritten when it goes out of scope: a crop of the picture is a piece
+// of unredacted pixels too.
+struct WipedPixels {
+    std::vector<uint8_t> buf;
+    ~WipedPixels() {
+        if (!buf.empty()) RtlSecureZeroMemory(buf.data(), buf.size());
+    }
 };
 
 // Marks two token lists as the same recognition: same count, and position, size and text per token.
@@ -2543,9 +2583,8 @@ struct InferenceEngine::Impl {
         if (GetEnvironmentVariableW(L"PRIVATESHOT_HEURISTICS_PATH", custom_p, MAX_PATH) > 0) {
             return std::wstring(custom_p);
         }
-        wchar_t exe_p[MAX_PATH] = {0};
-        if (GetModuleFileNameW(nullptr, exe_p, MAX_PATH) > 0) {
-            std::wstring ep(exe_p);
+        std::wstring ep = ExePath();
+        if (!ep.empty()) {
             size_t sl = ep.find_last_of(L"\\/");
             if (sl != std::wstring::npos) {
                 std::wstring exe_dir = ep.substr(0, sl + 1);
@@ -3332,9 +3371,8 @@ bool InferenceEngine::InitializeFromEmbeddedResources(int intra_op_threads, bool
     }
     // Check optional newer sidecar seed next to executable (never relative CWD)
     {
-        wchar_t exe_p[MAX_PATH] = {0};
-        if (GetModuleFileNameW(nullptr, exe_p, MAX_PATH) > 0) {
-            std::wstring ep(exe_p);
+        std::wstring ep = ExePath();
+        if (!ep.empty()) {
             size_t sl = ep.find_last_of(L"\\/");
             if (sl != std::wstring::npos) {
                 std::wstring sidecar = ep.substr(0, sl + 1) + L"privateshot_seed_knowledge.json";
@@ -3400,9 +3438,7 @@ bool InferenceEngine::InitializeFromEmbeddedResources(int intra_op_threads, bool
                                (manifest_str.find("CPUExecutionProvider") != std::string::npos);
     res_info_.bundle_version = "2026.11.1-offline-locked";
 
-    wchar_t exe_path[MAX_PATH] = {0};
-    GetModuleFileNameW(nullptr, exe_path, MAX_PATH);
-    std::wstring dir(exe_path);
+    std::wstring dir = ExePath();
     size_t slash = dir.find_last_of(L"\\/");
     if (slash != std::wstring::npos) {
         std::wstring ort_path = dir.substr(0, slash + 1) + L"onnxruntime.dll";
@@ -4531,7 +4567,8 @@ std::vector<PS_Region> InferenceEngine::ClassifyTokensInternal(
                                          versuch < ip_skalen.size() && ip_rereads < kMaxIpRereads; ++versuch) {
                     const float scale = ip_skalen[versuch];
                     ++ip_rereads;
-                    std::vector<uint8_t> ausschnitt;
+                    WipedPixels ausschnitt_speicher;
+                    std::vector<uint8_t>& ausschnitt = ausschnitt_speicher.buf;
                     int bw = 0, bh = 0;
                     if (!privateshot::reread::BuildIsolatedCrop(*ip_bild, ip_breite, ip_hoehe, links, rechts, oben,
                                                                 hoehe, scale, ausschnitt, bw, bh)) break;
@@ -4622,8 +4659,7 @@ std::vector<PS_Region> InferenceEngine::ClassifyTokensInternal(
         // classification of the same tokens. It goes back only into a slot that is still free - a
         // recognition of another picture meanwhile has filled it with its own.
         if (!ip_speicher.tokens.empty()) {
-            ip_speicher.bgra.clear();
-            ip_speicher.bgra.shrink_to_fit();
+            ip_speicher.Wipe();
             std::lock_guard<std::mutex> ip_lock(impl_->ip_picture_mu);
             if (impl_->ip_picture.tokens.empty()) impl_->ip_picture = std::move(ip_speicher);
         }
@@ -8457,6 +8493,39 @@ bool InferenceEngine::CaptureDesktopToRAM(std::vector<uint8_t>& out_bgra, int& o
     return CaptureRectToRAM(0, 0, w, h, out_bgra, out_w, out_h);
 }
 
+std::wstring ExePath() {
+    std::vector<wchar_t> buf(512);
+    std::wstring path;
+    for (;;) {
+        const DWORD n = GetModuleFileNameW(nullptr, buf.data(), static_cast<DWORD>(buf.size()));
+        if (n == 0) return L"";
+        if (n < buf.size()) {
+            path.assign(buf.data(), n);
+            break;
+        }
+        buf.resize(buf.size() * 2);
+    }
+    // A link is opened as its target, so the final path is the folder the files really lie in.
+    HANDLE h = CreateFileW(path.c_str(), 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+                           OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return path;
+    std::vector<wchar_t> final_buf(MAX_PATH + 1);
+    for (;;) {
+        const DWORD len = GetFinalPathNameByHandleW(h, final_buf.data(), static_cast<DWORD>(final_buf.size()), 0);
+        if (len == 0) break;
+        if (len < final_buf.size()) {
+            std::wstring fp(final_buf.data(), len);
+            if (fp.rfind(L"\\\\?\\UNC\\", 0) == 0) fp = L"\\\\" + fp.substr(8);
+            else if (fp.rfind(L"\\\\?\\", 0) == 0) fp = fp.substr(4);
+            path = fp;
+            break;
+        }
+        final_buf.resize(static_cast<size_t>(len) + 1);
+    }
+    CloseHandle(h);
+    return path;
+}
+
 bool InferenceEngine::SecureZeroAndVerify(std::vector<uint8_t>& buf) {
     if (!buf.empty()) {
         RtlSecureZeroMemory(buf.data(), buf.size());
@@ -10839,9 +10908,7 @@ bool InferenceEngine::MergeKnowledgePackFile(
 namespace {
 
 std::wstring FindLocalD1ModelDir() {
-    wchar_t exe_buf[MAX_PATH] = {0};
-    GetModuleFileNameW(nullptr, exe_buf, MAX_PATH);
-    std::wstring exe_dir(exe_buf);
+    std::wstring exe_dir = ExePath();
     size_t sl = exe_dir.find_last_of(L"\\/");
     exe_dir = (sl != std::wstring::npos) ? exe_dir.substr(0, sl + 1) : L"";
 
@@ -10933,11 +11000,12 @@ unsigned InferenceEngine::CategoryOfType(const std::string& t) {
 
 void InferenceEngine::SetIpProtectionEnabled(bool enabled) {
     impl_->ip_protection_enabled.store(enabled);
-    if (!enabled) {
-        std::lock_guard<std::mutex> lock(impl_->ip_picture_mu);
-        impl_->ip_picture.bgra.clear();
-        impl_->ip_picture.bgra.shrink_to_fit();
-    }
+    if (!enabled) WipeIpPicture();
+}
+
+void InferenceEngine::WipeIpPicture() {
+    std::lock_guard<std::mutex> lock(impl_->ip_picture_mu);
+    impl_->ip_picture = IpPicture();
 }
 
 bool InferenceEngine::IpProtectionEnabled() const {

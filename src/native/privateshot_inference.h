@@ -12,6 +12,10 @@ namespace privateshot {
 // asks for it, and its self-test proves the real rule - not a stand-in.
 bool IsNameShapeWord(const std::string& word);
 
+// The running program's final path: a link (a WinGet "Links" entry) is resolved to the folder the
+// files really lie in, so onnxruntime.dll, the models and the sidecars are found beside them.
+std::wstring ExePath();
+
 struct PS_Token {
     int id;
     std::string text;
@@ -277,6 +281,8 @@ public:
     // Off by default, so a plain scan never invents an online identifier out of a version number.
     void SetIpProtectionEnabled(bool enabled);
     bool IpProtectionEnabled() const;
+    // Overwrites the pixels the IP layer kept of the last picture and drops them, whatever the gate is.
+    void WipeIpPicture();
 
     // Captures primary desktop directly into RAM BGRA buffer via Win32 GDI BitBlt
     bool CaptureDesktopToRAM(std::vector<uint8_t>& out_bgra, int& out_w, int& out_h);

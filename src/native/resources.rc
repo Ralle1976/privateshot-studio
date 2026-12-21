@@ -1,6 +1,9 @@
 #include <winver.h>
 #include "resource.h"
 
+// application manifest with longPathAware for long-path (\\?\) support (#20)
+1 RT_MANIFEST "app.manifest"
+
 IDI_APP_ICON        ICON   "privateshot.ico"
 
 IDR_GLINER_ONNX     RCDATA "..\\..\\models\\gliner25_pii_layout.onnx"

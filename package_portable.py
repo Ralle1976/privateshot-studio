@@ -57,26 +57,12 @@ def main() -> None:
     if cer_src.is_file():
         shutil.copy2(cer_src, out_dir / "PrivateShot-CodeSigning.cer")
 
-    # 1b. Bundle local d1-2B-ONNX multimodal weights directly into models/d1-2B-ONNX inside the Portable folder
-    # so LFM3 DeepScan runs 100% natively via C++17 + onnxruntime.dll on ANY target PC with ZERO Python installed!
-    local_app = os.environ.get("LOCALAPPDATA", "")
-    d1_src = Path(local_app) / "PrivateShot" / "models" / "d1-2B-ONNX" if local_app else Path()
-    if not (d1_src / "onnx" / "decoder_q4.onnx").is_file():
-        d1_src = root / "models" / "d1-2B-ONNX"
-    if (d1_src / "onnx" / "decoder_q4.onnx").is_file() and (d1_src / "onnx" / "vision_encoder_q8.onnx").is_file():
-        d1_dst = out_dir / "models" / "d1-2B-ONNX"
-        (d1_dst / "onnx").mkdir(parents=True, exist_ok=True)
-        for rel in [
-            Path("onnx") / "vision_encoder_q8.onnx",
-            Path("onnx") / "vision_encoder_q8.onnx_data",
-            Path("onnx") / "decoder_q4.onnx",
-            Path("onnx") / "decoder_q4.onnx_data",
-            Path("calibration.json"),
-            Path("lfm_bpe.bin"),
-        ]:
-            s_file = d1_src / rel
-            if s_file.is_file():
-                shutil.copy2(s_file, d1_dst / rel)
+    # 1b. Optional local d1-2B-ONNX multimodal weights are NEVER silently bundled into the
+    # MIT release ZIP. The LiquidAI/d1-2B-ONNX model is released under LFM Open License v1.0
+    # (source-available, non-MIT) and must stay outside this repository and its release archives.
+    # Users install it separately via scripts/fetch_optional_lfm3.ps1 (SHA-256 pinned, auditable).
+    # If a models/d1-2B-ONNX folder already sits next to the portable folder (operator-placed),
+    # it is referenced by the runtime but not copied into the ZIP.
 
     # 2. Write portable.mode marker (keeps UI config + hashed Commit-Learning inside the portable folder)
     (out_dir / "portable.mode").write_text(
@@ -84,24 +70,32 @@ def main() -> None:
         encoding="utf-8",
     )
 
-    # 3. Write NOTICE.txt
-    (out_dir / "NOTICE.txt").write_text(
-        f"PrivateShot v{APP_VERSION} (Portable Edition) — Program by Ralle1976\n"
-        "Repository: https://github.com/Ralle1976/privateshot-studio\n"
-        "Pinned Offline Bundle: 2026.11.1-offline-locked\n\n"
-        "Included Components:\n"
-        "  - PrivateShot.exe (SHA-256 signed, static C++17 /MT + embedded DistilBERT INT8 NER [AFL-3.0] & Layout-Netz ONNX)\n"
-        "  - onnxruntime.dll (SHA-256 signed by Microsoft Corporation, MIT, CPUExecutionProvider)\n"
-        "  - models\\d1-2B-ONNX (Optional bundled LiquidAI/d1-2B-ONNX weights + lfm_bpe.bin under LFM Open License v1.0, 0 Python required)\n"
-        "  - PrivateShot_Hilfe.html (Offline manual & DSGVO verification guide)\n"
-        "  - portable.mode (Zero-footprint marker: keeps UI & hashed learning files inside this folder)\n\n"
-        "Privacy & Security Guarantees:\n"
-        "  - 0 network DLLs imported in PE IAT, 0 sockets, 0 cloud calls\n"
-        "  - 0 temporary image files on disk (100% volatile RAM processing)\n"
-        "  - RtlSecureZeroMemory (0x00 byte-verified) after every save or wipe\n"
+    # 3. Write NOTICE.txt (dynamic: only list components that are actually present)
+    d1_dir = out_dir / "models" / "d1-2B-ONNX"
+    d1_present = (d1_dir / "onnx" / "decoder_q4.onnx").is_file()
+    notice_lines = [
+        f"PrivateShot v{APP_VERSION} (Portable Edition) — Program by Ralle1976\n",
+        "Repository: https://github.com/Ralle1976/privateshot-studio\n",
+        "Pinned Offline Bundle: 2026.11.1-offline-locked\n\n",
+        "Included Components:\n",
+        "  - PrivateShot.exe (SHA-256 signed, static C++17 /MT + embedded DistilBERT INT8 NER [AFL-3.0] & Layout-Netz ONNX)\n",
+        "  - onnxruntime.dll (SHA-256 signed by Microsoft Corporation, MIT, CPUExecutionProvider)\n",
+        "  - PrivateShot_Hilfe.html (Offline manual & DSGVO verification guide)\n",
+        "  - portable.mode (Zero-footprint marker: keeps UI & hashed learning files inside this folder)\n\n",
+    ]
+    if d1_present:
+        notice_lines.extend([
+            "  - models\\d1-2B-ONNX (Optional LiquidAI/d1-2B-ONNX weights + lfm_bpe.bin under LFM Open License v1.0,\n",
+            "    0 Python required — installed separately via scripts/fetch_optional_lfm3.ps1, NOT bundled in the MIT ZIP)\n\n",
+        ])
+    notice_lines.extend([
+        "Privacy & Security Guarantees:\n",
+        "  - 0 network DLLs imported in PE IAT, 0 sockets, 0 cloud calls\n",
+        "  - 0 temporary image files on disk (100% volatile RAM processing)\n",
+        "  - RtlSecureZeroMemory (0x00 byte-verified) after every save or wipe\n",
         "  - 0 plaintext personal names stored on disk\n",
-        encoding="utf-8",
-    )
+    ])
+    (out_dir / "NOTICE.txt").write_text("".join(notice_lines), encoding="utf-8")
 
     # 4. Write clear German instructions (LIESMICH_PORTABLE.txt)
     (out_dir / "LIESMICH_PORTABLE.txt").write_text(

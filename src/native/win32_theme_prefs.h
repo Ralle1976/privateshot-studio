@@ -8,6 +8,7 @@
 
 namespace {
 
+bool IsPortableModeActive();
 struct UiTheme {
     uint32_t win_bg;
     uint32_t toolbar_bg;
@@ -251,8 +252,14 @@ void LoadUiPreferences(float& out_scale, bool& out_dark, int& out_cvd, bool& out
 
 void SaveUiPreferences() {
     if (!g_app) return;
-    std::ofstream ofs(GetUiConfigPath(), std::ios::trunc);
-    if (!ofs && !IsPortableModeActive()) {
+    bool portable = IsPortableModeActive();
+    std::ofstream ofs;
+    if (portable) {
+        // Portable mode: keep config inside the portable folder (next to the EXE).
+        ofs.open(GetUiConfigPath(), std::ios::trunc);
+    } else {
+        // Non-portable: write only to %APPDATA%\PrivateShot\privateshot_ui.cfg,
+        // never beside the executable (#24.4).
         wchar_t appdata[MAX_PATH] = {0};
         if (GetEnvironmentVariableW(L"APPDATA", appdata, MAX_PATH) > 0) {
             std::wstring dir = std::wstring(appdata) + L"\\PrivateShot";

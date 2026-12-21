@@ -29,6 +29,7 @@
 #include "fragment_anchor.h"
 #include "name_list.h"
 #include "name_in_filename.h"
+#include "segment_reread.h"
 #include "monitor_geometry.h"
 #include "quick_export.h"
 #include "redaction_ops.h"
@@ -209,6 +210,9 @@ int wmain(int argc, wchar_t** argv) {
         }
         if (wcscmp(argv[i], L"--test-lfm-native") == 0) {
             return RunNativeLfmTest();
+        }
+        if (wcscmp(argv[i], L"--test-segment-reread") == 0) {
+            return privateshot::reread::RunSegmentRereadSelfTest();
         }
         if (wcscmp(argv[i], L"--test-learning") == 0 && i + 1 < argc) {
             return RunLearningTest(argv[i + 1]);
@@ -476,6 +480,10 @@ int wmain(int argc, wchar_t** argv) {
 
     if (argc == 1) {
         FreeConsole();
+    } else {
+        // Im CLI-Modus an die übergeordnete Konsole anhängen (WinGet, PowerShell, cmd.exe),
+        // damit --self-test, --test-lfm-native usw. ihre Ausgabe ins aufrufende Fenster schreiben.
+        AttachConsole(ATTACH_PARENT_PROCESS);
     }
 
     EnablePerMonitorDpiAwareness();

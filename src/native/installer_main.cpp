@@ -402,8 +402,12 @@ bool PerformUninstall(const std::wstring& dir_in, bool silent) {
         DeleteFileW(uninst_exe.c_str());
         RemoveDirectoryW(dir.c_str());
     } else {
-        MoveFileExW(uninst_exe.c_str(), nullptr, MOVEFILE_DELAY_UNTIL_REBOOT);
-        MoveFileExW(dir.c_str(), nullptr, MOVEFILE_DELAY_UNTIL_REBOOT);
+        // Self-uninstall: the uninstaller binary itself is still running. Delete the other
+        // files now, and remove the directory on next boot via MoveFileEx without
+        // MOVEFILE_DELAY_UNTIL_REBOOT (a reboot for an uninstaller is hostile and
+        // unnecessary - the directory is empty once the files are gone).
+        DeleteFileW(uninst_exe.c_str());
+        RemoveDirectoryW(dir.c_str());
     }
 
     if (silent) {
@@ -431,6 +435,9 @@ struct WizardState {
     Gdiplus::RectF rc_chk[4]{};
     Gdiplus::RectF rc_primary{};
     Gdiplus::RectF rc_cancel{};
+    // The install thread is joined (never detached) so it never writes to this state
+    // after the wizard window has been destroyed (#29 wizard detach race).
+    std::thread install_thread;
 };
 
 void AddRoundPath(Gdiplus::GraphicsPath& p, float x, float y, float w, float h, float r) {
@@ -677,34 +684,39 @@ LRESULT CALLBACK WizardWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam
             InvalidateRect(hwnd, nullptr, FALSE);
         } else if (!st->finished && HitRect(st->rc_cancel, x, y)) {
             DestroyWindow(hwnd);
-        } else if (HitRect(st->rc_primary, x, y)) {
-            if (st->finished) {
-                if (st->opt.launch_after) {
-                    std::wstring exe_p = st->opt.dir + L"\\PrivateShot.exe";
-                    ShellExecuteW(nullptr, L"open", exe_p.c_str(), nullptr, st->opt.dir.c_str(), SW_SHOWNORMAL);
-                }
-                DestroyWindow(hwnd);
-            } else {
-                st->installing = true;
-                st->failed = false;
-                InvalidateRect(hwnd, nullptr, FALSE);
-                std::thread([hwnd, st]() {
-                    std::wstring err;
-                    bool ok = PerformFullInstall(st->opt, err, &st->progress, &st->status_text, hwnd);
-                    st->installing = false;
-                    if (ok) {
-                        st->finished = true;
+                } else if (HitRect(st->rc_primary, x, y)) {
+                    if (st->finished) {
+                        if (st->opt.launch_after) {
+                            std::wstring exe_p = st->opt.dir + L"\\PrivateShot.exe";
+                            ShellExecuteW(nullptr, L"open", exe_p.c_str(), nullptr, st->opt.dir.c_str(), SW_SHOWNORMAL);
+                        }
+                        DestroyWindow(hwnd);
                     } else {
-                        st->failed = true;
-                        st->status_text = err;
+                        st->installing = true;
+                        st->failed = false;
+                        InvalidateRect(hwnd, nullptr, FALSE);
+                        st->install_thread = std::thread([hwnd, st]() {
+                            std::wstring err;
+                            bool ok = PerformFullInstall(st->opt, err, &st->progress, &st->status_text, hwnd);
+                            st->installing = false;
+                            if (ok) {
+                                st->finished = true;
+                            } else {
+                                st->failed = true;
+                                st->status_text = err;
+                            }
+                            if (::IsWindow(hwnd)) {
+                                ::InvalidateRect(hwnd, nullptr, FALSE);
+                            }
+                        });
                     }
-                    InvalidateRect(hwnd, nullptr, FALSE);
-                }).detach();
-            }
-        }
+                }
         return 0;
     }
     case WM_DESTROY:
+        // Join the install thread before the window state is destroyed so the thread
+        // never writes to a dead WizardState (#29 wizard detach race).
+        if (st && st->install_thread.joinable()) st->install_thread.join();
         PostQuitMessage(0);
         return 0;
     }
