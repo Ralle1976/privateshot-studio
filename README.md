@@ -17,11 +17,11 @@ PrivateShot captures screenshots strictly in volatile RAM, detects personal data
 
 | Dark Studio — 4-Zone UI, Redactions & Vector Annotations | HSV/Hex Color Picker & Live 9×9 Pipette Loupe |
 |---|---|
-| ![PrivateShot v3.0 Dark Studio](docs/screenshots/privateshot_v3_studio_dark.png) | ![PrivateShot v3.0 Pipette and Color Picker](docs/screenshots/privateshot_v3_pipette_colorpicker.png) |
+| ![PrivateShot v3.1 Dark Studio](docs/screenshots/privateshot_v3_studio_dark.png) | ![PrivateShot v3.1 Pipette and Color Picker](docs/screenshots/privateshot_v3_pipette_colorpicker.png) |
 
 | Light Studio — Smart-Fill & Layer Inspector | System-1 24D AI & Zero-PII Knowledge Hub (`F8`) |
 |---|---|
-| ![PrivateShot v3.0 Light Studio](docs/screenshots/privateshot_v3_studio_light.png) | ![PrivateShot v3.0 Knowledge Hub](docs/screenshots/privateshot_v3_knowledge_hub.png) |
+| ![PrivateShot v3.1 Light Studio](docs/screenshots/privateshot_v3_studio_light.png) | ![PrivateShot v3.1 Knowledge Hub](docs/screenshots/privateshot_v3_knowledge_hub.png) |
 
 ---
 

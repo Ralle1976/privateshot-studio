@@ -18,6 +18,7 @@ output first passes `bei_fehler=None` and reads `returncode` itself.
 """
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 from collections.abc import Mapping
@@ -83,10 +84,16 @@ def starte(exe: Path, *argumente: object, env: Mapping[str, str] | None = None, 
 
     `bei_fehler` names the step in the message of a failed run; without it the
     caller reads `returncode` itself (the LFM suites judge their JSON, not the code).
+
+    On Windows a `.bat` stub is executed via `cmd /c` because `CreateProcess`
+    cannot start a batch file directly.
     """
     pfad = verlange_frisch(exe, root)
+    cmd: list[str] = [str(pfad), *(str(a) for a in argumente)]
+    if os.name == "nt" and pfad.suffix.lower() == ".bat":
+        cmd = ["cmd", "/c", str(pfad), *(str(a) for a in argumente)]
     try:
-        proc = subprocess.run([str(pfad), *(str(a) for a in argumente)], capture_output=True, text=True,
+        proc = subprocess.run(cmd, capture_output=True, text=True,
                               encoding="utf-8", errors="replace",
                               cwd=str(pfad.parent), env=None if env is None else dict(env), timeout=timeout)
     except subprocess.TimeoutExpired:

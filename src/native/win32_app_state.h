@@ -234,7 +234,7 @@ static bool g_auto_deepscan = true;
 static unsigned g_cat_mask = PS_CAT_ALL;
 // Preference (privateshot_ui.cfg, diag_pipe=0/1): remember local Diag-Pipe state across restarts (default 0)
 static bool g_diag_pipe_pref = false;
-static const wchar_t* kBaseWindowTitle = L"PrivateShot v3.0 Studio (by Ralle1976) \u2014 Offline Screenshot-Studio & Datei-W\u00E4chter";
+static const wchar_t* kBaseWindowTitle = L"PrivateShot v3.1 Studio (by Ralle1976) \u2014 Offline Screenshot-Studio & Datei-W\u00E4chter";
 bool IsPortableModeActive();
 void ApplyActivePolicy();
 bool SetDiagPipeEnabled(HWND hwnd, bool enable, std::wstring* out_err = nullptr);

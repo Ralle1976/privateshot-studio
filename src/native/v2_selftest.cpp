@@ -445,37 +445,41 @@ void TestPngRoundtrip() {
     const std::wstring path = TempPngPath();
     Check(SaveBgraToPng(burned, w, h, path), "v2 burned buffer saves as PNG");
 
-    Gdiplus::Bitmap bmp(path.c_str());
-    Check(bmp.GetLastStatus() == Gdiplus::Ok, "v2 saved PNG decodes again");
-    if (bmp.GetLastStatus() == Gdiplus::Ok) {
-        Check(static_cast<int>(bmp.GetWidth()) == w && static_cast<int>(bmp.GetHeight()) == h,
-              "v2 decoded PNG keeps the image dimensions");
-        Gdiplus::Rect rc(0, 0, w, h);
-        Gdiplus::BitmapData bd{};
-        if (bmp.LockBits(&rc, Gdiplus::ImageLockModeRead, PixelFormat32bppARGB, &bd) == Gdiplus::Ok) {
-            bool box_black = true;
-            bool outside_same = true;
-            for (int y = 0; y < h; ++y) {
-                const uint8_t* row = static_cast<const uint8_t*>(bd.Scan0) + static_cast<size_t>(y) * bd.Stride;
-                for (int x = 0; x < w; ++x) {
-                    const uint8_t* p = row + static_cast<size_t>(x) * 4;
-                    const uint8_t* q = burned.data() + (static_cast<size_t>(y) * w + x) * 4;
-                    const bool in_box = x >= box.x && x < box.x + box.w && y >= box.y && y < box.y + box.h;
-                    if (in_box) {
-                        if (p[0] != 0 || p[1] != 0 || p[2] != 0 || p[3] != 255) box_black = false;
-                    } else if (std::memcmp(p, q, 4) != 0) {
-                        outside_same = false;
+    {
+        Gdiplus::Bitmap bmp(path.c_str());
+        Check(bmp.GetLastStatus() == Gdiplus::Ok, "v2 saved PNG decodes again");
+        if (bmp.GetLastStatus() == Gdiplus::Ok) {
+            Check(static_cast<int>(bmp.GetWidth()) == w && static_cast<int>(bmp.GetHeight()) == h,
+                  "v2 decoded PNG keeps the image dimensions");
+            Gdiplus::Rect rc(0, 0, w, h);
+            Gdiplus::BitmapData bd{};
+            if (bmp.LockBits(&rc, Gdiplus::ImageLockModeRead, PixelFormat32bppARGB, &bd) == Gdiplus::Ok) {
+                bool box_black = true;
+                bool outside_same = true;
+                for (int y = 0; y < h; ++y) {
+                    const uint8_t* row = static_cast<const uint8_t*>(bd.Scan0) + static_cast<size_t>(y) * bd.Stride;
+                    for (int x = 0; x < w; ++x) {
+                        const uint8_t* p = row + static_cast<size_t>(x) * 4;
+                        const uint8_t* q = burned.data() + (static_cast<size_t>(y) * w + x) * 4;
+                        const bool in_box = x >= box.x && x < box.x + box.w && y >= box.y && y < box.y + box.h;
+                        if (in_box) {
+                            if (p[0] != 0 || p[1] != 0 || p[2] != 0 || p[3] != 255) box_black = false;
+                        } else if (std::memcmp(p, q, 4) != 0) {
+                            outside_same = false;
+                        }
                     }
                 }
+                bmp.UnlockBits(&bd);
+                Check(box_black, "v2 burnt pixels are still opaque black after PNG encoding");
+                Check(outside_same, "v2 PNG roundtrip is lossless outside the box");
+            } else {
+                Check(false, "v2 decoded PNG could not be locked");
             }
-            bmp.UnlockBits(&bd);
-            Check(box_black, "v2 burnt pixels are still opaque black after PNG encoding");
-            Check(outside_same, "v2 PNG roundtrip is lossless outside the box");
-        } else {
-            Check(false, "v2 decoded PNG could not be locked");
         }
     }
-    DeleteFileW(path.c_str());
+    // GDI+ keeps the file open for as long as the Bitmap lives: the delete below only works
+    // because the decoder above is gone. A PASS with the file still on disk is no PASS.
+    Check(DeleteFileW(path.c_str()) != 0, "v2 PNG roundtrip removes its temp file");
 }
 
 struct ClipboardBackup {

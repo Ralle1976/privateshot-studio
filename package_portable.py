@@ -61,6 +61,7 @@ def main() -> None:
     # so LFM3 DeepScan runs 100% natively via C++17 + onnxruntime.dll on ANY target PC with ZERO Python installed!
     local_app = os.environ.get("LOCALAPPDATA", "")
     d1_src = Path(local_app) / "PrivateShot" / "models" / "d1-2B-ONNX" if local_app else Path()
+    d1_bundled = False
     if not (d1_src / "onnx" / "decoder_q4.onnx").is_file():
         d1_src = root / "models" / "d1-2B-ONNX"
     if (d1_src / "onnx" / "decoder_q4.onnx").is_file() and (d1_src / "onnx" / "vision_encoder_q8.onnx").is_file():
@@ -77,6 +78,7 @@ def main() -> None:
             s_file = d1_src / rel
             if s_file.is_file():
                 shutil.copy2(s_file, d1_dst / rel)
+        d1_bundled = True
 
     # 2. Write portable.mode marker (keeps UI config + hashed Commit-Learning inside the portable folder)
     (out_dir / "portable.mode").write_text(
@@ -193,20 +195,23 @@ def main() -> None:
     )
 
     # Verify 100% Native C++17 LFM3 d1-2B-ONNX DeepScan inside portable folder with Python stripped from environment!
-    sys_root = os.environ.get("SYSTEMROOT") or os.environ.get("WINDIR") or ""
-    clean_env = os.environ.copy()
-    if sys_root:
-        clean_env["PATH"] = f"{sys_root}\\System32;{sys_root}"
-    clean_env["LOCALAPPDATA"] = str(out_dir)
-    lfm_res = subprocess.run(
-        [str(out_dir / "PrivateShot.exe"), "--test-lfm-native"],
-        cwd=str(out_dir),
-        env=clean_env,
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    print(lfm_res.stdout.strip())
+    if d1_bundled:
+        sys_root = os.environ.get("SYSTEMROOT") or os.environ.get("WINDIR") or ""
+        clean_env = os.environ.copy()
+        if sys_root:
+            clean_env["PATH"] = f"{sys_root}\\System32;{sys_root}"
+        clean_env["LOCALAPPDATA"] = str(out_dir)
+        lfm_res = subprocess.run(
+            [str(out_dir / "PrivateShot.exe"), "--test-lfm-native"],
+            cwd=str(out_dir),
+            env=clean_env,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        print(lfm_res.stdout.strip())
+    else:
+        print("[INFO] d1-2B-ONNX weights not present: skipping native LFM DeepScan verification (optional).")
 
     # 6. Create compressed ZIP package (lightweight core + models)
     if out_zip.exists():

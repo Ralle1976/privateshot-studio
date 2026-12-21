@@ -4583,15 +4583,19 @@ int RunFileGuardSelfTest() {
     wchar_t prev_heur[MAX_PATH * 2] = {0};
     DWORD prev_heur_len = GetEnvironmentVariableW(L"PRIVATESHOT_HEURISTICS_PATH", prev_heur, MAX_PATH * 2);
 
-    wchar_t tmp_base_buf[MAX_PATH] = {0};
-    if (GetTempPathW(MAX_PATH, tmp_base_buf) == 0) {
-        std::cerr << "[FAIL] GetTempPathW failed.\n";
+    // %TEMP% kann selbst schon nahe an MAX_PATH liegen (gemessen: >=180 Zeichen).
+    // Ein MAX_PATH-Bereich reicht dann nicht für GetTempPathW plus den eigenen Suffix.
+    wchar_t tmp_base_buf[MAX_PATH * 4] = {0};
+    DWORD tmp_len = GetTempPathW(static_cast<DWORD>(sizeof(tmp_base_buf) / sizeof(wchar_t)), tmp_base_buf);
+    if (tmp_len == 0 || tmp_len > static_cast<DWORD>(sizeof(tmp_base_buf) / sizeof(wchar_t))) {
+        std::cerr << "[FAIL] GetTempPathW failed or buffer too small.\n";
         return 1;
     }
 
+    // Kurz gehalten: nur PID, kein Tick - der Suffix darf den langen %TEMP%-Pfad nicht über MAX_PATH treiben.
     std::wstring root_tmp = JoinWinPath(
         tmp_base_buf,
-        L"ps_guard_selftest_" + std::to_wstring(GetCurrentProcessId()) + L"_" + std::to_wstring(GetTickCount64())
+        L"ps_guard_" + std::to_wstring(GetCurrentProcessId())
     );
     std::wstring cfg_dir = JoinWinPath(root_tmp, L"cfg");
     std::wstring scan_dir = JoinWinPath(root_tmp, L"vault");

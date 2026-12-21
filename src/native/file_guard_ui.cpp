@@ -1527,8 +1527,8 @@ void FileGuardView::Paint(
                 if (cur_ry + excl_hdr_h >= roots_list_clip_.Y && cur_ry <= roots_list_clip_.Y + roots_list_clip_.Height) {
                     wchar_t ex_hdr[80];
                     swprintf_s(ex_hdr, L"\U0001F6AB Ausgeschlossene Ordner (%zu)", excluded_folders_.size());
-                    gr.DrawString(
-                        ex_hdr, -1, &fBadge,
+                    ui::DrawText(
+                        gr, ex_hdr, fBadge,
                         Gdiplus::RectF(roots_list_clip_.X + 6.0f * s, cur_ry, inner_row_w - 8.0f * s, excl_hdr_h),
                         &sfVC, &subBr
                     );
@@ -1696,8 +1696,8 @@ void FileGuardView::Paint(
     } else {
         wcscpy_s(diag_sub, L"Standard gesperrt \u2022 Klick f\u00FCr lokalen IPC-Zugriff");
     }
-    gr.DrawString(
-        diag_title, -1, &fDiagLbl,
+    ui::DrawText(
+        gr, diag_title, fDiagLbl,
         Gdiplus::RectF(hit_diag_toggle_.X + 8.0f * s, hit_diag_toggle_.Y + 3.0f * s, lw - 44.0f * s, 17.0f * s),
         &sfVC, &mainBr
     );
@@ -1783,8 +1783,8 @@ void FileGuardView::Paint(
         uint32_t p_brd = is_act ? t.primary_bg : (is_hov ? t.primary_bg : t.btn_border);
         FillRRect(gr, hit_filter_modes_[m], 6.0f * s, Gdiplus::Color(p_bg));
         DrawRRect(gr, hit_filter_modes_[m], 6.0f * s, Gdiplus::Color(p_brd), is_act ? 1.4f : 1.0f);
-        gr.DrawString(
-            pill_lbls[m], -1, &fPill,
+        ui::DrawText(
+            gr, pill_lbls[m], fPill,
             Gdiplus::RectF(hit_filter_modes_[m].X + 3.0f * s, hit_filter_modes_[m].Y, hit_filter_modes_[m].Width - 6.0f * s, hit_filter_modes_[m].Height),
             &sfC, is_act ? &whiteBr : &mainBr
         );
@@ -2021,14 +2021,15 @@ void FileGuardView::Paint(
         Gdiplus::RectF hintRc(rx, ry + 6.0f * s, rw, col_right_.Height - (ry - col_right_.Y) - 20.0f * s);
         FillRRect(gr, hintRc, 8.0f * s, Gdiplus::Color(t.canvas_well));
         DrawRRect(gr, hintRc, 8.0f * s, Gdiplus::Color(t.canvas_border), 1.0f);
-        gr.DrawString(
+        ui::DrawText(
+            gr,
             L"W\u00E4hle in der mittleren Spalte eine erkannte Datei aus, um die lesbare Pr\u00FCfvorschau zu sehen und zu entscheiden:\n\n"
             L"1. Im Editor bearbeiten & schw\u00E4rzen (Einzelkontrolle)\n"
             L"2. Sofort schw\u00E4rzen & Original ersetzen (Zeitstempel bleibt exakt erhalten)\n"
             L"3. Datei l\u00F6schen (Papierkorb oder 0x00-Sicherheitsl\u00F6schung)\n"
             L"4. Unbedenklich / Ignorieren\n"
             L"5. \U0001F6AB Ordner ausschlie\u00DFen (dauerhaft ausblenden)",
-            -1, &fBody,
+            fBody,
             Gdiplus::RectF(hintRc.X + 18.0f * s, hintRc.Y + 20.0f * s, hintRc.Width - 36.0f * s, hintRc.Height - 40.0f * s),
             nullptr, &mutedBr
         );
@@ -2084,7 +2085,7 @@ void FileGuardView::Paint(
     const wchar_t* pmode_lbl = preview_blackout_mode_
         ? L"\U0001F441 Vorschau: Geschw\u00E4rzt testen"
         : L"\U0001F441 Vorschau: Pr\u00FCfmodus (lesbar)";
-    gr.DrawString(pmode_lbl, -1, &fSmall, hit_preview_mode_, &sfC, preview_blackout_mode_ ? &whiteBr : &mainBr);
+    ui::DrawText(pmode_lbl, -1, &fSmall, hit_preview_mode_, &sfC, preview_blackout_mode_ ? &whiteBr : &mainBr);
     ry += prev_hdr_h + 5.0f * s;
 
     // Reserve bottom area of Right Column for Findings Info Line + Page Navigation + 4 Action Buttons
@@ -2289,7 +2290,7 @@ void FileGuardView::Paint(
     std::wstring excl_lbl = sel_leaf.empty()
         ? L"\U0001F6AB Ordner ausschlie\u00DFen"
         : (L"\U0001F6AB Ordner ausschlie\u00DFen  \u2022  \u201E" + sel_leaf + L"\u201C");
-    gr.DrawString(
+    ui::DrawText(
         excl_lbl.c_str(), -1, &fBtn,
         Gdiplus::RectF(hit_act_exclude_folder_.X + 8.0f * s, hit_act_exclude_folder_.Y, hit_act_exclude_folder_.Width - 16.0f * s, hit_act_exclude_folder_.Height),
         &sfC, can_excl_folder ? &mainBr : &mutedBr

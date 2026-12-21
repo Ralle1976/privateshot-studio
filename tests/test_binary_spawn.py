@@ -122,64 +122,62 @@ def test_a_foreign_binary_is_not_judged(tmp_path):
     assert bsp.pruefe(fremd, wurzel) is None
 
 
-POSIX = pytest.mark.skipif(os.name == "nt", reason="a shell script is an executable stub only off Windows")
-
-
 def _stub(pfad: Path, skript: str) -> Path:
     pfad.parent.mkdir(parents=True, exist_ok=True)
+    if os.name == "nt":
+        bat_pfad = pfad.with_suffix(".bat")
+        bat = skript.replace("exit 3\n", "exit /b 3\n").replace("exit 4\n", "exit /b 4\n").replace("pwd > cwd.txt\n", "cd > cwd.txt\n")
+        bat_pfad.write_text(bat, encoding="utf-8")
+        return bat_pfad
     pfad.write_text("#!/bin/sh\n" + skript, encoding="utf-8")
     pfad.chmod(0o755)
     return pfad
 
 
-@POSIX
 def test_a_failed_run_ends_on_two_not_on_the_findings_code(tmp_path, capsys):
     """Exit 1 is a finding. A crashed run measured nothing, so it leaves with 2."""
     wurzel = _gebaut(tmp_path)
-    _stub(wurzel / APP, "echo 'boom' >&2\nexit 3\n")
+    stub = _stub(wurzel / APP, "echo 'boom' >&2\nexit 3\n")
 
     with pytest.raises(SystemExit) as abbruch:
-        bsp.starte(wurzel / APP, "--dev-diag", bei_fehler="--dev-diag", root=wurzel)
+        bsp.starte(stub, "--dev-diag", bei_fehler="--dev-diag", root=wurzel)
 
     assert abbruch.value.code == 2
     meldung = capsys.readouterr().out
     assert "[MESSFEHLER] --dev-diag (exit 3)" in meldung and "boom" in meldung
 
 
-@POSIX
 def test_a_crashed_engine_is_no_leak_in_the_two_privacy_gates(tmp_path, capsys):
     """The wave-12 open point: `--dev-diag` dying used to end the leak gate on 1 - the leak's code."""
     import app_capture_native_benchmark
     import leak_check_suite
 
     wurzel = _gebaut(tmp_path)
-    _stub(wurzel / APP, "exit 4\n")
+    stub = _stub(wurzel / APP, "exit /b 4\n")
     png = tmp_path / "szene.png"
     png.write_bytes(b"\x89PNG\r\n\x1a\n")
 
     for gate in (leak_check_suite, app_capture_native_benchmark):
         with pytest.raises(SystemExit) as abbruch:
             if gate is leak_check_suite:
-                gate._redact_with_app(wurzel / APP, png, tmp_path / "a.json", tmp_path / "b.png")
+                gate._redact_with_app(stub, png, tmp_path / "a.json", tmp_path / "b.png")
             else:
-                gate.engine_durchlauf(wurzel / APP, png, tmp_path / "a.json", tmp_path / "b.png")
+                gate.engine_durchlauf(stub, png, tmp_path / "a.json", tmp_path / "b.png")
         assert abbruch.value.code == 2, gate.__name__
         assert "[MESSFEHLER] --dev-diag" in capsys.readouterr().out
 
 
-@POSIX
 def test_the_child_runs_in_the_binaries_directory_however_the_path_was_spelled(tmp_path, monkeypatch):
     """The engine resolves its arguments and its DLL against its own directory; cwd is that directory."""
     wurzel = _gebaut(tmp_path)
-    _stub(wurzel / APP, "pwd > cwd.txt\n")
+    stub = _stub(wurzel / APP, "cd > cwd.txt\n")
     monkeypatch.chdir(wurzel)
 
-    bsp.starte(Path("build/PrivateShot.exe"), root=wurzel)
+    bsp.starte(stub, root=wurzel)
 
     assert (wurzel / "build" / "cwd.txt").read_text(encoding="utf-8").strip() == str((wurzel / "build").resolve())
 
 
-@POSIX
 def test_a_spawn_that_cannot_happen_is_a_measurement_error(tmp_path, capsys):
     """A foreign path that is simply not there dies on the spawn: that death used to
     be an uncaught FileNotFoundError - a traceback on the finding's code."""

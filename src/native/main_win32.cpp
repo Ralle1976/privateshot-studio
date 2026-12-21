@@ -472,6 +472,18 @@ int wmain(int argc, wchar_t** argv) {
             TerminateProcess(GetCurrentProcess(), static_cast<UINT>(guard_rc));
             return guard_rc;
         }
+        // Ein unbekanntes Switch ist kein stillschweigender GUI-Start: das wäre
+        // ein Tippfehler, der mit einem leeren Fenster oder unerwartetem Verhalten endet.
+        if (argv[i][0] == L'-' && argv[i][1] == L'-') {
+            std::cerr << "Unbekannter Switch: " << privateshot::WideToUtf8(argv[i]) << "\n"
+                      << "Verfuegbare Test-Switches: --test-diag-pipe, --test-lfm-background, --test-lfm-native, "
+                         "--test-file-guard, --test-diag-pipe, --test-session-tray, --test-v2-workflow, "
+                         "--test-v3-annotations, --test-export-policy, --test-ink-growth, --test-blur-scale, "
+                         "--test-image-file-io, --test-window-capture, --test-snip-overlay, --test-scroll-capture, "
+                         "--test-editor-view, --self-test, --dev-diag, --bench, --inspect-resources.\n"
+                      << "Ohne Argumente startet das GUI-Studio. 'PrivateShot.exe --help' zeigt diese Liste.\n";
+            return 2;
+        }
     }
 
     if (argc == 1) {
@@ -499,8 +511,8 @@ int wmain(int argc, wchar_t** argv) {
     SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0);
     int wa_w = wa.right - wa.left;
     int wa_h = wa.bottom - wa.top;
-    int win_w = std::min(wa_w - 40, std::max(1280, static_cast<int>(std::round(1260.0f * g_app->ui_scale))));
-    int win_h = std::min(wa_h - 40, std::max(780, static_cast<int>(std::round(760.0f * g_app->ui_scale))));
+    int win_w = std::min(wa_w - 40, std::max(static_cast<int>(std::round(1280.0f * g_app->ui_scale)), static_cast<int>(std::round(1260.0f * g_app->ui_scale))));
+    int win_h = std::min(wa_h - 40, std::max(static_cast<int>(std::round(780.0f * g_app->ui_scale)), static_cast<int>(std::round(760.0f * g_app->ui_scale))));
 
     g_app->hwnd = CreateWindowExW(
         0, wc.lpszClassName, kBaseWindowTitle,

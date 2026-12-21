@@ -35,10 +35,29 @@ bool IsMark(wchar_t ch) {
     }
 }
 
+// Emoji sind auf Windows surrogate pairs (U+D800-U+DBFF gefolgt von U+DC00-U+DFFF).
+// Segoe UI trägt sie nicht; Segoe UI Emoji schon. Eine solche Textreihe wird in der
+// Emoji-Familie gezeichnet, damit keine leeren Boxen (ToFu) entstehen.
+bool IsEmojiLead(wchar_t ch) { return ch >= 0xD800 && ch <= 0xDBFF; }
+bool IsEmojiTrail(wchar_t ch) { return ch >= 0xDC00 && ch <= 0xDFFF; }
+
+bool HasEmoji(const wchar_t* text) {
+    if (text == nullptr) return false;
+    for (const wchar_t* p = text; *p != 0; ++p) {
+        if (IsEmojiLead(*p) && IsEmojiTrail(*(p + 1))) return true;
+    }
+    return false;
+}
+
 // Deliberately process-lifetime: a static FontFamily would be destructed after
 // GdiplusShutdown at exit and talk to a dead GDI+ token.
 Gdiplus::FontFamily* SymbolFamily() {
     static Gdiplus::FontFamily* family = new Gdiplus::FontFamily(L"Segoe UI Symbol");
+    return family->IsAvailable() ? family : nullptr;
+}
+
+Gdiplus::FontFamily* EmojiFamily() {
+    static Gdiplus::FontFamily* family = new Gdiplus::FontFamily(L"Segoe UI Emoji");
     return family->IsAvailable() ? family : nullptr;
 }
 
@@ -59,6 +78,11 @@ bool NeedsSymbolFamily(const wchar_t* text) {
     return family != nullptr && HasMark(text);
 }
 
+bool NeedsEmojiFamily(const wchar_t* text) {
+    Gdiplus::FontFamily* family = EmojiFamily();
+    return family != nullptr && HasEmoji(text);
+}
+
 void DrawText(
     Gdiplus::Graphics& gr,
     const wchar_t* text,
@@ -68,6 +92,11 @@ void DrawText(
     const Gdiplus::Brush* brush
 ) {
     // GDI+ fonts are not copyable, so the chosen family stays a local here.
+    if (NeedsEmojiFamily(text)) {
+        Gdiplus::Font chosen(EmojiFamily(), font.GetSize(), font.GetStyle(), font.GetUnit());
+        gr.DrawString(text, -1, &chosen, layout, fmt, brush);
+        return;
+    }
     if (NeedsSymbolFamily(text)) {
         Gdiplus::Font chosen(SymbolFamily(), font.GetSize(), font.GetStyle(), font.GetUnit());
         gr.DrawString(text, -1, &chosen, layout, fmt, brush);
@@ -83,6 +112,11 @@ void DrawText(
     const Gdiplus::PointF& origin,
     const Gdiplus::Brush* brush
 ) {
+    if (NeedsEmojiFamily(text)) {
+        Gdiplus::Font chosen(EmojiFamily(), font.GetSize(), font.GetStyle(), font.GetUnit());
+        gr.DrawString(text, -1, &chosen, origin, brush);
+        return;
+    }
     if (NeedsSymbolFamily(text)) {
         Gdiplus::Font chosen(SymbolFamily(), font.GetSize(), font.GetStyle(), font.GetUnit());
         gr.DrawString(text, -1, &chosen, origin, brush);
