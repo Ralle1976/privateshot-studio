@@ -29,7 +29,7 @@ jobs:
         run: python scripts/check_public_hygiene.py
 
       - name: Install lint & typecheck tools
-        run: python -m pip install ruff mypy numpy pillow
+        run: python -m pip install ruff mypy==1.13.0 numpy pillow
 
       - name: Lint with ruff
         run: python -m ruff check .
@@ -63,7 +63,7 @@ jobs:
         run: python scripts/check_public_hygiene.py
 
       - name: Install build & test dependencies
-        run: python -m pip install numpy onnxruntime pillow psutil pefile pytest rapidocr-onnxruntime==1.4.4 tokenizers ruff mypy
+        run: python -m pip install numpy onnxruntime pillow psutil pefile pytest rapidocr-onnxruntime==1.4.4 tokenizers ruff mypy==1.13.0
 
       - name: Fetch and SHA-256-verify pinned DistilBERT NER ONNX model (AFL-3.0)
         run: python scripts/fetch_models.py
