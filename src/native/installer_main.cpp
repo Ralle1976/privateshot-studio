@@ -730,12 +730,24 @@ int wmain(int argc, wchar_t** argv) {
 
     // CLI mode (/SUBSYSTEM:WINDOWS gives no console by default): attach to the
     // parent PowerShell/CMD so documented CLI output is actually visible.
-    // AttachConsole fails when the parent (e.g. pytest with capture_output=True)
-    // has no real console - then stdout/stderr are pipes and must stay untouched,
-    // otherwise freopen("CONOUT$") damages the stream and the CLI output vanishes.
-    if (argc > 1 && AttachConsole(ATTACH_PARENT_PROCESS)) {
-        freopen("CONOUT$", "w", stdout);
-        freopen("CONOUT$", "w", stderr);
+    // AttachConsole(ATTACH_PARENT_PROCESS) returns TRUE whenever the parent has
+    // a real console (e.g. CI runners) - even when pytest redirected
+    // stdout/stderr to pipes via capture_output=True. GetFileType() ==
+    // FILE_TYPE_PIPE/FILE_TYPE_DISK detects that redirection; in that case the
+    // handles must not be hijacked with CONOUT$, otherwise the captured
+    // subprocess output stays empty.
+    bool outRedirected = false;
+    bool errRedirected = false;
+    if (argc > 1) {
+        DWORD outType = GetFileType(GetStdHandle(STD_OUTPUT_HANDLE));
+        DWORD errType = GetFileType(GetStdHandle(STD_ERROR_HANDLE));
+        outRedirected = (outType == FILE_TYPE_PIPE || outType == FILE_TYPE_DISK);
+        errRedirected = (errType == FILE_TYPE_PIPE || errType == FILE_TYPE_DISK);
+    }
+    if (argc > 1 && (!outRedirected || !errRedirected) &&
+        AttachConsole(ATTACH_PARENT_PROCESS)) {
+        if (!outRedirected) freopen("CONOUT$", "w", stdout);
+        if (!errRedirected) freopen("CONOUT$", "w", stderr);
     }
 
     if (uninstall) {
@@ -755,9 +767,11 @@ int wmain(int argc, wchar_t** argv) {
         std::wstring err;
         if (!PerformFullInstall(opt, err)) {
             std::wcerr << L"[FAIL] " << err << L"\n";
+            std::wcerr.flush();
             return 1;
         }
         std::wcout << L"[PASS] Installed PrivateShot.exe, onnxruntime.dll, and PrivateShot_Hilfe.html to " << opt.dir << L"\n";
+        std::wcout.flush();
         return 0;
     }
 
