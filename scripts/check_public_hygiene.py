@@ -167,6 +167,8 @@ LEGACY_COMMITTER_EMAIL_EXEMPTIONS: dict[str, str] = {
 # repository-local git identity, so new commits need no exemption at all.
 PLATFORM_MERGE_AUTHOR_EXEMPTIONS: dict[str, str] = {
     "70d1da9d867639fff3d5cee7608166124dde4238": "platform merge commit - the owner's own address in the author slot",
+    "8ed6bfb0ff2e4f070b707d7ed953db9f2a2c5dd5": "platform merge commit - the owner's own address in the author slot",
+    "ecaf15d2bebe2ff4d5ca9e92434148faed7aaaaf": "platform merge commit - the owner's own address in the author slot",
 }
 
 # Files/directories ignored when scanning working tree without Git (mirrors .gitignore).
