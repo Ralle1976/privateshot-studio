@@ -108,6 +108,7 @@ def test_the_exe_argument_without_a_value_is_a_measurement_error(tmp_path, capsy
 def test_the_exe_argument_wins_and_comes_back_resolved(tmp_path, monkeypatch):
     """A relative `--exe` is the latent cwd bug: `cwd=exe.parent` would look it up inside itself."""
     wurzel = _gebaut(tmp_path)
+    (wurzel / APP).write_bytes(b"x")  # nicht-leer: die Zero-Byte-Staleness-Regel darf hier nicht greifen
     monkeypatch.chdir(wurzel)
     assert bsp.startpfad(wurzel / APP, ["--exe", "build/PrivateShot.exe"], wurzel) == (wurzel / APP).resolve()
 
