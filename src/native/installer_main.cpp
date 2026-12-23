@@ -730,8 +730,10 @@ int wmain(int argc, wchar_t** argv) {
 
     // CLI mode (/SUBSYSTEM:WINDOWS gives no console by default): attach to the
     // parent PowerShell/CMD so documented CLI output is actually visible.
-    if (argc > 1) {
-        AttachConsole(ATTACH_PARENT_PROCESS);
+    // AttachConsole fails when the parent (e.g. pytest with capture_output=True)
+    // has no real console - then stdout/stderr are pipes and must stay untouched,
+    // otherwise freopen("CONOUT$") damages the stream and the CLI output vanishes.
+    if (argc > 1 && AttachConsole(ATTACH_PARENT_PROCESS)) {
         freopen("CONOUT$", "w", stdout);
         freopen("CONOUT$", "w", stderr);
     }
