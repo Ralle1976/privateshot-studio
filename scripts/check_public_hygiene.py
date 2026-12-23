@@ -218,6 +218,7 @@ def _load_allowed_commit_emails() -> set[str]:
 
 def _list_working_files(root: Path) -> list[Path]:
     if _has_git_repo(root):
+        # Tracked files.
         res = subprocess.run(
             ["git", "ls-files", "-z"],
             cwd=str(root),
@@ -225,7 +226,30 @@ def _list_working_files(root: Path) -> list[Path]:
             check=True,
         )
         rels = [p for p in res.stdout.decode("utf-8", errors="replace").split("\0") if p]
-        return [root / r for r in sorted(rels) if (root / r).is_file()]
+        tracked = [root / r for r in sorted(rels) if (root / r).is_file()]
+
+        # Untracked, non-ignored files: git status --porcelain gives "?? " lines.
+        # These are the files `git add` would pick up - they can carry secrets
+        # just as tracked files can, and the gate must not skip them.
+        untracked: list[Path] = []
+        st = subprocess.run(
+            ["git", "status", "--porcelain", "-z"],
+            cwd=str(root),
+            capture_output=True,
+            check=True,
+        )
+        for entry in st.stdout.decode("utf-8", errors="replace").split("\0"):
+            if not entry:
+                continue
+            # Porcelain v1 format: XY PATH or XY SRC -> DST for renames.
+            code = entry[:2]
+            path = entry[3:]
+            if code.startswith("??"):
+                p = root / path
+                if p.is_file():
+                    untracked.append(p)
+
+        return tracked + untracked
 
     files: list[Path] = []
     for p in sorted(root.rglob("*")):

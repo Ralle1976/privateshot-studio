@@ -57,13 +57,17 @@ def main() -> None:
     if cer_src.is_file():
         shutil.copy2(cer_src, out_dir / "PrivateShot-CodeSigning.cer")
 
-    # 1b. Bundle local d1-2B-ONNX multimodal weights directly into models/d1-2B-ONNX inside the Portable folder
-    # so LFM3 DeepScan runs 100% natively via C++17 + onnxruntime.dll on ANY target PC with ZERO Python installed!
-    local_app = os.environ.get("LOCALAPPDATA", "")
-    d1_src = Path(local_app) / "PrivateShot" / "models" / "d1-2B-ONNX" if local_app else Path()
-    if not (d1_src / "onnx" / "decoder_q4.onnx").is_file():
-        d1_src = root / "models" / "d1-2B-ONNX"
-    if (d1_src / "onnx" / "decoder_q4.onnx").is_file() and (d1_src / "onnx" / "vision_encoder_q8.onnx").is_file():
+    # 1b. Bundle local d1-2B-ONNX multimodal weights only when explicitly opted in.
+    # The README guarantees d1-2B-ONNX is never bundled in release archives; an
+    # explicit opt-in (PRIVATESHOT_BUNDLE_LFM=1) keeps that guarantee intact.
+    bundle_lfm = os.environ.get("PRIVATESHOT_BUNDLE_LFM", "0").strip() == "1"
+    d1_src = Path()
+    if bundle_lfm:
+        local_app = os.environ.get("LOCALAPPDATA", "")
+        d1_src = Path(local_app) / "PrivateShot" / "models" / "d1-2B-ONNX" if local_app else Path()
+        if not (d1_src / "onnx" / "decoder_q4.onnx").is_file():
+            d1_src = root / "models" / "d1-2B-ONNX"
+    if bundle_lfm and (d1_src / "onnx" / "decoder_q4.onnx").is_file() and (d1_src / "onnx" / "vision_encoder_q8.onnx").is_file():
         d1_dst = out_dir / "models" / "d1-2B-ONNX"
         (d1_dst / "onnx").mkdir(parents=True, exist_ok=True)
         for rel in [

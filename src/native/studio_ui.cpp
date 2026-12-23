@@ -510,11 +510,15 @@ void ComputeStudioLayout(
     out = StudioLayout{};
     out.cw = std::max(640, in.cw);
     out.ch = std::max(480, in.ch);
-    out.header_h = 48;
-    out.context_h = in.guard_tab ? 0 : 38;
-    out.rail_w = in.guard_tab ? 0 : 54;
-    out.sidebar_w = in.guard_tab ? 0 : (st.sidebar_collapsed ? 0 : 310);
-    out.status_h = 28;
+
+    // Apply the per-monitor / user ui_scale to chrome zones so the studio
+    // chrome grows with the display scale instead of staying fixed at 96dpi.
+    const float scale = std::max(1.0f, std::min(1.5f, in.ui_scale));
+    out.header_h = static_cast<int>(std::round(48.0f * scale));
+    out.context_h = in.guard_tab ? 0 : static_cast<int>(std::round(38.0f * scale));
+    out.rail_w = in.guard_tab ? 0 : static_cast<int>(std::round(54.0f * scale));
+    out.sidebar_w = in.guard_tab ? 0 : (st.sidebar_collapsed ? 0 : static_cast<int>(std::round(310.0f * scale)));
+    out.status_h = static_cast<int>(std::round(28.0f * scale));
 
     out.header_rect = Gdiplus::RectF(0.0f, 0.0f, static_cast<float>(out.cw), static_cast<float>(out.header_h));
     out.context_rect = Gdiplus::RectF(

@@ -17,7 +17,7 @@ Thank you for helping improve PrivateShot. Because PrivateShot is a security- an
      ```
 4. **Preserve hard security invariants**:
    - `PrivateShot.exe` must never import network DLLs (`ws2_32.dll`, `wininet.dll`, `winhttp.dll`, `mswsock.dll`).
-   - All export paths (save, quick-save, clipboard) must continue using the single shared burn path (`src/native/redaction_ops.cpp`) and `SecureZeroAndVerify()`.
+   - All export paths (save, quick-save, clipboard) must continue using the single shared burn path (`src/native/redaction_ops_box.cpp` / `redaction_ops_pixel_ops.cpp`) and `SecureZeroAndVerify()`.
    - Never pass raw pointers through Win32 window messages (`PostMessage` / `SendMessage`).
 5. **Tests & reproducibility required**: Every bug fix or feature PR must include a deterministic offline test (or reproduction case) and pass all local checks before review.
 

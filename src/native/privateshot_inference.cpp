@@ -9436,6 +9436,9 @@ void KeepIpPicture(IpPicture& slot, std::mutex& mu, const std::vector<uint8_t>& 
     frisch.w = w;
     frisch.h = h;
     std::lock_guard<std::mutex> lock(mu);
+    // Zeroize the raw pixels the slot held before, so unredacted BGRA does not
+    // linger in memory after the slot is replaced (Issue #26).
+    if (!slot.bgra.empty()) RtlSecureZeroMemory(slot.bgra.data(), slot.bgra.size());
     slot = std::move(frisch);
 }
 

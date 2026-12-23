@@ -170,3 +170,27 @@ def check_commit_emails(
             nach_kopf = False
     _pruefe_kopf()
     return findings
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Standalone CLI: audit commit author/committer emails in HEAD history."""
+    import subprocess
+    root = Path(__file__).resolve().parents[1]
+    allowed: set[str] = set()
+    hdr = subprocess.run(
+        ["git", "log", "HEAD", "--format=COMMIT %H%nAUTHOR %an <%ae>%nCOMMITTER %cn <%ce>%n%B"],
+        cwd=str(root), capture_output=True, text=True, encoding="utf-8", errors="replace",
+        check=True,
+    )
+    findings = check_commit_emails(root, hdr.stdout, allowed, {}, {})
+    if findings:
+        print(f"[FAIL] Commit email audit: {len(findings)} non-noreply address(es):")
+        for item in findings:
+            print("  -", item)
+        return 1
+    print("[PASS] Commit email audit: 0 findings.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

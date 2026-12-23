@@ -268,6 +268,27 @@
       color: var(--muted);
       font-size: 13px;
     }
+
+    /* Mobile: 393px viewport (iPhone SE / compact Android) */
+    @media (max-width: 393px) {
+      .container { max-width: 100%; padding: 12px 8px 40px; }
+      .topbar { padding: 10px 12px; }
+      .topbar nav { gap: 6px; }
+      .topbar nav a { font-size: 11px; padding: 4px 8px; }
+      .brand-title { font-size: 15px; }
+      .brand-sub { font-size: 11px; }
+      h1 { font-size: 22px; margin-bottom: 8px; }
+      h2 { font-size: 18px; margin: 28px 0 10px; }
+      h3 { font-size: 15px; }
+      p, ul, li, table { font-size: 13px; }
+      .grid-3, .grid-2 { grid-template-columns: 1fr; gap: 10px; }
+      .grid-3 > *, .grid-2 > * { min-width: 0; }
+      .hero { padding: 20px 14px; margin-bottom: 20px; }
+      .card { padding: 14px; }
+      .pipeline { grid-template-columns: 1fr; gap: 10px; }
+      table { font-size: 12px; }
+      th, td { padding: 8px 10px; }
+    }
   </style>
 </head>
 <body>
