@@ -34,6 +34,7 @@ from app_capture_native_benchmark import (
     pruefe_szene,
     stelle_utf8_konsole,
 )
+from binary_spawn import startpfad
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -53,9 +54,10 @@ def main() -> int:
     parser.add_argument("--json", type=Path, help="full report as JSON")
     args = parser.parse_args()
 
-    if not args.exe.is_file():
-        print(f"segment_reread_fallback_gate: keine exe unter {args.exe} - der Lauf ist nicht passiert")
-        return 2
+    # binary_spawn-Vertrag: frisches, présentes Binary -- sonst exit 2 (Lauf nicht passiert).
+    # Kein absoluter Pfad in der Fehlermeldung (Zero-Leak).
+    exe = startpfad(args.exe)
+
     arbeits = args.ausgabe
     arbeits.mkdir(parents=True, exist_ok=True)
 
@@ -66,7 +68,7 @@ def main() -> int:
     # (documented recall gap), so the demanded shape is the branch's SAFETY -
     # no leak, no false alarm, and every removal it makes removes the whole
     # item. The removal count is reported, not demanded.
-    szene = pruefe_szene(S18, SZENEN[S18], args.exe, arbeits)
+    szene = pruefe_szene(S18, SZENEN[S18], exe, arbeits)
     bericht.append(szene)
     ent = [b["zustand"] for b in szene["befunde"]]
     leck = [b for b in szene["befunde"] if b["zustand"] == "LECK"]
@@ -79,7 +81,7 @@ def main() -> int:
               f"leck=0 fehlalarme=0 (fallback axis)")
 
     # E3: the control screen stays clean - every region there is a false alarm.
-    kontrolle = pruefe_kontrolle(args.exe, arbeits)
+    kontrolle = pruefe_kontrolle(exe, arbeits)
     bericht.append(kontrolle)
     if kontrolle["status"] != "PASS":
         rot = True
@@ -95,7 +97,7 @@ def main() -> int:
     for name in args.szenen:
         if name == S18:
             continue
-        szene = pruefe_szene(name, SZENEN[name], args.exe, arbeits)
+        szene = pruefe_szene(name, SZENEN[name], exe, arbeits)
         bericht.append(szene)
         if szene["fehlalarme"]:
             rot = True

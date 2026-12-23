@@ -236,3 +236,28 @@ def collect(root: Path, skip_slow: bool = False) -> list[Check]:
         check_leak_gate(root, skip_slow),
         check_pe_offline(root),
     ]
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Standalone CLI: run all release preconditions and print a compact checklist."""
+    import argparse
+    parser = argparse.ArgumentParser(description="Release preconditions for PrivateShot.")
+    parser.add_argument("--skip-slow", action="store_true", help="Skip slow native/leak gates")
+    args = parser.parse_args(argv)
+    root = Path(__file__).resolve().parents[1]
+    checks = collect(root, skip_slow=args.skip_slow)
+    failed = 0
+    for c in checks:
+        mark = {"PASS": "[PASS]", "FAIL": "[FAIL]", "WARN": "[WARN]", "SKIP": "[SKIP]"}.get(c.status, "[?]")
+        print(f"{mark} {c.name}: {c.detail}")
+        if c.status == STATUS_FAIL:
+            failed += 1
+    if failed:
+        print(f"\n[FAIL] {failed} check(s) failed.")
+        return 1
+    print("\n[PASS] All release preconditions green.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

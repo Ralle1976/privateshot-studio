@@ -410,6 +410,10 @@ struct StudioLayout {
 struct StudioLayoutInput {
     int cw = 1440;
     int ch = 900;
+    // Per-monitor DPI / user preference from g_app->ui_scale (1.0 = 96dpi default).
+    // Applied to chrome zones (header, sidebar, rail, status) so the studio
+    // chrome grows with the display scale instead of staying fixed at 96dpi pixels.
+    float ui_scale = 1.0f;
     bool guard_tab = false;
     bool has_image = false;
     int img_w = 0;

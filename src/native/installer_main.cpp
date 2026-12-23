@@ -728,6 +728,14 @@ int wmain(int argc, wchar_t** argv) {
         }
     }
 
+    // CLI mode (/SUBSYSTEM:WINDOWS gives no console by default): attach to the
+    // parent PowerShell/CMD so documented CLI output is actually visible.
+    if (argc > 1) {
+        AttachConsole(ATTACH_PARENT_PROCESS);
+        freopen("CONOUT$", "w", stdout);
+        freopen("CONOUT$", "w", stderr);
+    }
+
     if (uninstall) {
         return PerformUninstall(custom_dir, silent) ? 0 : 1;
     }
