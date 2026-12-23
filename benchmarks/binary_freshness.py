@@ -88,8 +88,16 @@ def stale(binary: Path, quelle: Path) -> bool:
     filesystem with coarse mtime resolution) cannot be ordered, and the
     module's own doctrine prices the error direction - a false "stale" costs
     one recompile, a false "fresh" costs a wrong verdict.
+
+    A zero-byte binary (left behind by a failed cl.exe compile) is not
+    provably usable code and counts as stale: linking it yields LNK1136.
     """
-    return not binary.exists() or binary.stat().st_mtime <= quelle.stat().st_mtime
+    if not binary.exists():
+        return True
+    stat = binary.stat()
+    if stat.st_size == 0:
+        return True
+    return stat.st_mtime <= quelle.stat().st_mtime
 
 
 def rc_eingaenge(rc: Path) -> list[Path]:

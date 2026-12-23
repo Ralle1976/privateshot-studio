@@ -52,7 +52,7 @@ def test_object_older_than_source_is_stale(paths):
 
 def test_fresh_object_is_kept(paths):
     src, obj = paths
-    obj.write_bytes(b"")
+    obj.write_bytes(b"\x00\x01\x02\x03")  # non-empty object: a real .obj has content
     _touch(obj, 3000)
     _touch(src, 2000)
     assert not binary_freshness.stale(obj, src)
@@ -68,6 +68,19 @@ def test_equal_mtime_is_stale(paths):
     src, obj = paths
     obj.write_bytes(b"")
     _touch(obj, 2000)
+    _touch(src, 2000)
+    assert binary_freshness.stale(obj, src)
+
+
+def test_zero_byte_object_is_stale(paths):
+    """A 0-byte .obj left behind by a failed cl.exe compile counts as stale.
+
+    Linking it yields LNK1136 ("invalid or corrupt file"), so a zero-byte
+    object must force a recompile even if its mtime is newer than the source.
+    """
+    src, obj = paths
+    obj.write_bytes(b"")
+    _touch(obj, 3000)  # younger than the source
     _touch(src, 2000)
     assert binary_freshness.stale(obj, src)
 
