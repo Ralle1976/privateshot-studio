@@ -72,7 +72,10 @@ def _gebaut(tmp_path: Path) -> Path:
             os.utime(pfad, (jetzt - 300, jetzt - 300))
     for index, pfad in enumerate(produkte):
         pfad.parent.mkdir(parents=True, exist_ok=True)
-        pfad.write_bytes(b"")
+        # Ein echtes Build-Produkt hat Inhalt: ein zero-byte .obj wuerde als stale
+        # gelten (LNK1136), ein zero-byte .exe/.res nicht. Frische Produkte brauchen
+        # also non-zero Inhalt, damit der mtime-Vergleich allein entscheidet.
+        pfad.write_bytes(b"\x00\x01\x02\x03")
         stamp = jetzt - 100 + index * 0.05
         os.utime(pfad, (stamp, stamp))
     return wurzel

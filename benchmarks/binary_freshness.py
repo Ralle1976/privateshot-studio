@@ -95,7 +95,12 @@ def stale(binary: Path, quelle: Path) -> bool:
     if not binary.exists():
         return True
     stat = binary.stat()
-    if stat.st_size == 0:
+    # Nur Compiler-Objekte (.obj) konnen zero-byte zurucklassen (fehlgeschlagener
+    # cl.exe-Lauf). Ein zero-byte .obj ist nicht linkbar (LNK1136) und galt als
+    # stale. Andere Binaries (.exe, .res) werden uber den mtime-Vergleich
+    # beurteilt - eine nullbyte .exe als Test-Platzhalter darf nicht automatisch
+    # stale sein, solange sie junger ist als ihre Eingaben.
+    if stat.st_size == 0 and binary.suffix.lower() == ".obj":
         return True
     return stat.st_mtime <= quelle.stat().st_mtime
 
