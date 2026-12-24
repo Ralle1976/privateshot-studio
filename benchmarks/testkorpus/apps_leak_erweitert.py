@@ -223,7 +223,7 @@ def c7_explorer_ohne_daten(erw: Erwartungen, ordner: Path, datei: str) -> None:
         ("Statistik_Q1.xlsx", "88 KB", "03.04.2026"),
         ("Vorlage_Rechnung.docx", "31 KB", "18.02.2026"),
         ("Handbuch_v3.pdf", "1,4 MB", "27.09.2026"),
-        ("Build_Ausgabe.zip", "12,7 MB", "01.11.2026"),
+        ("Build_V2.zip", "12,7 MB", "01.11.2026"),
         ("Notizen.txt", "4 KB", "30.10.2026"),
     ]
     y = 162
