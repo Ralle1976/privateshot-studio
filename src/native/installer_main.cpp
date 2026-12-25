@@ -716,15 +716,31 @@ LRESULT CALLBACK WizardWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam
 int wmain(int argc, wchar_t** argv) {
     bool silent = false;
     bool uninstall = false;
+    bool show_help = false;
+    bool show_version = false;
     std::wstring custom_dir;
+    std::wstring cli_error;
 
     for (int i = 1; i < argc; ++i) {
         if (wcscmp(argv[i], L"--silent") == 0 || wcscmp(argv[i], L"/S") == 0) {
             silent = true;
         } else if (wcscmp(argv[i], L"--uninstall") == 0 || wcscmp(argv[i], L"/U") == 0) {
             uninstall = true;
-        } else if (wcscmp(argv[i], L"--install-dir") == 0 && i + 1 < argc) {
+        } else if (wcscmp(argv[i], L"--install-dir") == 0) {
+            if (i + 1 >= argc || argv[i + 1][0] == L'\0' || argv[i + 1][0] == L'-' ||
+                wcscmp(argv[i + 1], L"/S") == 0 || wcscmp(argv[i + 1], L"/U") == 0 ||
+                wcscmp(argv[i + 1], L"/?") == 0) {
+                cli_error = L"Missing directory operand for --install-dir.";
+                break;
+            }
             custom_dir = argv[++i];
+        } else if (wcscmp(argv[i], L"--help") == 0 || wcscmp(argv[i], L"-h") == 0 || wcscmp(argv[i], L"/?") == 0) {
+            show_help = true;
+        } else if (wcscmp(argv[i], L"--version") == 0 || wcscmp(argv[i], L"-v") == 0) {
+            show_version = true;
+        } else {
+            cli_error = std::wstring(L"Unknown argument: ") + argv[i];
+            break;
         }
     }
 
@@ -748,6 +764,35 @@ int wmain(int argc, wchar_t** argv) {
         AttachConsole(ATTACH_PARENT_PROCESS)) {
         if (!outRedirected) freopen("CONOUT$", "w", stdout);
         if (!errRedirected) freopen("CONOUT$", "w", stderr);
+    }
+
+    auto print_usage = [](std::wostream& os) {
+        os << L"PrivateShot-Setup.exe " << kAppVersion << L"\n"
+           << L"Usage: PrivateShot-Setup.exe [options]\n"
+           << L"  --silent, /S             Run unattended installation\n"
+           << L"  --uninstall, /U          Uninstall PrivateShot\n"
+           << L"  --install-dir <dir>      Target installation directory\n"
+           << L"  --version, -v            Print version and exit\n"
+           << L"  --help, -h, /?           Show this help message and exit\n";
+    };
+
+    if (!cli_error.empty()) {
+        std::wcerr << L"[ERROR] " << cli_error << L"\n";
+        print_usage(std::wcerr);
+        std::wcerr.flush();
+        return 1;
+    }
+
+    if (show_version) {
+        std::wcout << L"PrivateShot-Setup " << kAppVersion << L"\n";
+        std::wcout.flush();
+        return 0;
+    }
+
+    if (show_help) {
+        print_usage(std::wcout);
+        std::wcout.flush();
+        return 0;
     }
 
     if (uninstall) {

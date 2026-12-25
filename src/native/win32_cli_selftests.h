@@ -119,6 +119,10 @@ int RunBenchImage(const std::wstring& in_img, const std::wstring& out_json) {
         return o;
     };
     std::ofstream ofs(out_json, std::ios::binary);
+    if (!ofs.is_open()) {
+        std::cerr << "[FAIL] Cannot open benchmark output JSON path for writing.\n";
+        return 5;
+    }
     ofs << "{\"regions\":[";
     for (size_t i = 0; i < regs.size(); ++i) {
         const auto& r = regs[i];
@@ -129,6 +133,11 @@ int RunBenchImage(const std::wstring& in_img, const std::wstring& out_json) {
             << ",\"reason\":\"" << jesc(r.reason) << "\"}";
     }
     ofs << "]}\n";
+    ofs.flush();
+    if (!ofs.good()) {
+        std::cerr << "[FAIL] Failed to write benchmark output JSON.\n";
+        return 6;
+    }
     return 0;
 }
 

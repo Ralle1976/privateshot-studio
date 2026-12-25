@@ -505,7 +505,11 @@ int RunDevDiagCli(int argc, wchar_t** argv) {
                 }
 
                 std::ofstream ofs(out_json, std::ios::binary);
-                auto write_regs = [&](const char* key, const std::vector<PS_Region>& vr) {
+                if (!ofs.is_open()) {
+                    std::cerr << "[FAIL] Cannot open dev-diag output JSON path for writing.\n";
+                    rc_code = 6;
+                } else {
+                    auto write_regs = [&](const char* key, const std::vector<PS_Region>& vr) {
                     ofs << "\"" << key << "\":[";
                     for (size_t i = 0; i < vr.size(); ++i) {
                         const auto& r = vr[i];
@@ -561,6 +565,12 @@ int RunDevDiagCli(int argc, wchar_t** argv) {
                     << ",\n  ";
                 write_regs("rescan_regions", regs2);
                 ofs << "\n}\n";
+                ofs.flush();
+                if (!ofs.good()) {
+                    std::cerr << "[FAIL] Failed to write dev-diag output JSON.\n";
+                    rc_code = 7;
+                }
+                }
             }
         }
     }

@@ -155,6 +155,23 @@ std::wstring ExportPrivacyClaim(ExportDoubts doubts) {
 #include "win32_tray_proof.h"
 
 int wmain(int argc, wchar_t** argv) {
+    // CLI mode (/SUBSYSTEM:WINDOWS gives no console by default): attach to the
+    // parent PowerShell/CMD so documented CLI output is actually visible, while
+    // preserving redirected pipes/files (GetFileType() == FILE_TYPE_PIPE/DISK).
+    bool outRedirected = false;
+    bool errRedirected = false;
+    if (argc > 1) {
+        DWORD outType = GetFileType(GetStdHandle(STD_OUTPUT_HANDLE));
+        DWORD errType = GetFileType(GetStdHandle(STD_ERROR_HANDLE));
+        outRedirected = (outType == FILE_TYPE_PIPE || outType == FILE_TYPE_DISK);
+        errRedirected = (errType == FILE_TYPE_PIPE || errType == FILE_TYPE_DISK);
+    }
+    if (argc > 1 && (!outRedirected || !errRedirected) &&
+        AttachConsole(ATTACH_PARENT_PROCESS)) {
+        if (!outRedirected) freopen("CONOUT$", "w", stdout);
+        if (!errRedirected) freopen("CONOUT$", "w", stderr);
+    }
+
     bool cli_enable_diag_pipe = false;
     bool cli_enable_ip_address = false;
     bool cli_open_guard_tab = false;
@@ -472,10 +489,6 @@ int wmain(int argc, wchar_t** argv) {
             TerminateProcess(GetCurrentProcess(), static_cast<UINT>(guard_rc));
             return guard_rc;
         }
-    }
-
-    if (argc == 1) {
-        FreeConsole();
     }
 
     EnablePerMonitorDpiAwareness();
