@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import re
 import sys
+import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -162,11 +163,13 @@ def check_native_gates(root: Path, skip_slow: bool) -> Check:
     if skip_slow:
         return Check("Native gates", STATUS_SKIP, "skipped by --skip-slow")
     failed: list[str] = []
-    for name, flags in NATIVE_GATES:
-        rc, out = run_cmd([str(exe), *flags], root, timeout=300)
-        if rc != 0:
-            tail = out.splitlines()[-1] if out else "no output"
-            failed.append(f"{name}: {tail}")
+    with tempfile.TemporaryDirectory(prefix="ps_release_selftest_") as td:
+        for name, flags in NATIVE_GATES:
+            run_flags = [*flags, str(Path(td) / "privateshot_selftest_out.png")] if name == "self-test" else flags
+            rc, out = run_cmd([str(exe), *run_flags], root, timeout=300)
+            if rc != 0:
+                tail = out.splitlines()[-1] if out else "no output"
+                failed.append(f"{name}: {tail}")
     if failed:
         return Check("Native gates", STATUS_FAIL, "; ".join(failed))
     return Check("Native gates", STATUS_PASS, f"{len(NATIVE_GATES)}/{len(NATIVE_GATES)} self-tests pass")

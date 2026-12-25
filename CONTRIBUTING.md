@@ -42,7 +42,7 @@ python -m pytest tests/ -v
 
 ## Review Policy
 
-All pull requests require maintainer review (`@Ralle1976`) and green CI (`hygiene-and-lint` + `windows-build-and-test`) before merge.
+All pull requests require maintainer review (`@Ralle1976`) and green CI (`hygiene-and-lint` + `windows-build-and-test`) before merge. By design, the Linux `hygiene-and-lint` job runs lint, typecheck, hygiene, and the Windows-free tests (`test_scroll_capture.py -k built_here`, `test_segment_reread.py`, `test_binary_spawn.py`); the full pytest suite and native C++17 build run on `windows-latest`.
 
 ## Merge Strategy
 

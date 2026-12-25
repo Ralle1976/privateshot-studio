@@ -17,7 +17,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
             AppendMenuW(hSys, MF_STRING, IDM_SYS_ABOUT, L"\u00DCber PrivateShot (Program by Ralle1976)\u2026");
         }
         if (g_app) {
-            ApplyGlobalCaptureHotkey(hwnd, g_app->hotkey_mods, g_app->hotkey_vk);
+            ApplyGlobalCaptureHotkey(hwnd, g_app->hotkey_mods, g_app->hotkey_vk, false);
             if (!g_bg_test.active) {
                 g_guard_ui.Initialize(
                     &g_app->engine,
@@ -144,8 +144,19 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
     }
     case WM_GETMINMAXINFO: {
         auto* mmi = reinterpret_cast<MINMAXINFO*>(lParam);
-        mmi->ptMinTrackSize.x = 960;
-        mmi->ptMinTrackSize.y = 620;
+        RECT wa{};
+        SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0);
+        HMONITOR hm = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+        MONITORINFO mi{};
+        mi.cbSize = sizeof(mi);
+        if (hm && GetMonitorInfoW(hm, &mi)) {
+            wa = mi.rcWork;
+        }
+        const float s = g_app ? std::max(1.0f, std::min(1.5f, g_app->ui_scale)) : 1.0f;
+        const LONG wa_w = std::max<LONG>(640, wa.right - wa.left);
+        const LONG wa_h = std::max<LONG>(480, wa.bottom - wa.top);
+        mmi->ptMinTrackSize.x = std::min(wa_w, static_cast<LONG>(std::round(960.0f * s)));
+        mmi->ptMinTrackSize.y = std::min(wa_h, static_cast<LONG>(std::round(620.0f * s)));
         return 0;
     }
     case WM_LFM_DONE: {

@@ -2538,10 +2538,20 @@ struct InferenceEngine::Impl {
         EnforceS1NormCeilingGlobal(w);
     }
 
+    static std::wstring ReadEnvVarDynamic(const wchar_t* name) {
+        DWORD needed = GetEnvironmentVariableW(name, nullptr, 0);
+        if (needed == 0) return std::wstring();
+        std::wstring buf(static_cast<size_t>(needed), L'\0');
+        DWORD len = GetEnvironmentVariableW(name, buf.data(), needed);
+        if (len == 0 || len >= needed) return std::wstring();
+        buf.resize(static_cast<size_t>(len));
+        return buf;
+    }
+
     static std::wstring HeuristicsFilePath() {
-        wchar_t custom_p[MAX_PATH] = {0};
-        if (GetEnvironmentVariableW(L"PRIVATESHOT_HEURISTICS_PATH", custom_p, MAX_PATH) > 0) {
-            return std::wstring(custom_p);
+        std::wstring custom_p = ReadEnvVarDynamic(L"PRIVATESHOT_HEURISTICS_PATH");
+        if (!custom_p.empty()) {
+            return custom_p;
         }
         wchar_t exe_p[MAX_PATH] = {0};
         if (GetModuleFileNameW(nullptr, exe_p, MAX_PATH) > 0) {
@@ -2555,17 +2565,17 @@ struct InferenceEngine::Impl {
                 }
             }
         }
-        wchar_t appdata[MAX_PATH] = {0};
-        if (GetEnvironmentVariableW(L"APPDATA", appdata, MAX_PATH) > 0) {
-            std::wstring dir = std::wstring(appdata) + L"\\PrivateShot";
+        std::wstring appdata = ReadEnvVarDynamic(L"APPDATA");
+        if (!appdata.empty()) {
+            std::wstring dir = appdata + L"\\PrivateShot";
             CreateDirectoryW(dir.c_str(), nullptr);
             return dir + L"\\privateshot_heuristics.json";
         }
         // No bare file name: a relative path would be resolved against the current working
         // directory, so a started-from-elsewhere session would read someone else's file.
-        wchar_t localapp[MAX_PATH] = {0};
-        if (GetEnvironmentVariableW(L"LOCALAPPDATA", localapp, MAX_PATH) > 0) {
-            std::wstring dir = std::wstring(localapp) + L"\\PrivateShot";
+        std::wstring localapp = ReadEnvVarDynamic(L"LOCALAPPDATA");
+        if (!localapp.empty()) {
+            std::wstring dir = localapp + L"\\PrivateShot";
             CreateDirectoryW(dir.c_str(), nullptr);
             return dir + L"\\privateshot_heuristics.json";
         }

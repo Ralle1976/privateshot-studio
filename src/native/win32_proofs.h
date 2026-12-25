@@ -90,6 +90,7 @@ void BgTestStep(HWND hwnd) {
 struct ProofApp {
     ULONG_PTR gdip_tok = 0;
     AppState* prev_app = nullptr;
+    bool prev_suppress = false;
     bool ready = false;
 
     explicit ProofApp(const std::wstring& out_dir) {
@@ -98,6 +99,8 @@ struct ProofApp {
         if (!ready) return;
         EnsureDirHierarchy(out_dir);
         prev_app = g_app;
+        prev_suppress = g_suppress_ui_pref_save;
+        g_suppress_ui_pref_save = true;
         g_app = new AppState();
         g_app->ui_scale = 1.0f;
         g_app->cvd_mode = 0;
@@ -117,6 +120,7 @@ struct ProofApp {
         InferenceEngine::SecureZeroAndVerify(g_app->studio.preview_bgra);
         delete g_app;
         g_app = prev_app;
+        g_suppress_ui_pref_save = prev_suppress;
         Gdiplus::GdiplusShutdown(gdip_tok);
     }
 };
@@ -665,6 +669,65 @@ int RunEditorViewSelfTest(const std::wstring& out_dir) {
     check(render(L"privateshot_capture_editor_pan_top.png"), "the pan-top picture rendered");
     check(gray_at(512, 758) == 30, "D4 the first strip rows (gray 30) read at the canvas bottom");
     check(gray_at(512, 770) == 127, "the rows below the start band keep the middle gray");
+
+    // --- Header layout non-overlap regression across narrow/wide widths and UI scales (#22)
+    {
+        const int test_widths[] = {640, 800, 960, 1100, 1200, 1260, 1280, 1440, 1920};
+        const float test_scales[] = {1.0f, 1.30f, 1.50f, 1.85f};
+        const bool test_tabs[] = {false, true};
+        const auto overlaps = [](const Gdiplus::RectF& a, const Gdiplus::RectF& b) -> bool {
+            return (a.X < b.X + b.Width - 0.1f) && (b.X < a.X + a.Width - 0.1f) &&
+                   (a.Y < b.Y + b.Height - 0.1f) && (b.Y < a.Y + a.Height - 0.1f);
+        };
+        int layout_checks = 0;
+        bool layout_ok = true;
+        for (bool guard_tab : test_tabs) {
+            for (float sc : test_scales) {
+                for (int cw_t : test_widths) {
+                    v3::StudioLayoutInput lin{};
+                    lin.cw = cw_t;
+                    lin.ch = 620;
+                    lin.ui_scale = sc;
+                    lin.guard_tab = guard_tab;
+                    lin.has_image = true;
+                    lin.guard_open_count = 3;
+                    lin.delay_sec = 3;
+                    lin.id_tab_editor = ID_TAB_EDITOR;
+                    lin.id_tab_guard = ID_TAB_GUARD;
+                    lin.id_capture = ID_BTN_CAPTURE;
+                    lin.id_capture_full = ID_BTN_CAPTURE_FULL;
+                    lin.id_capture_delay = ID_BTN_CAPTURE_DELAY;
+                    lin.id_undo = ID_BTN_UNDO;
+                    lin.id_redo = ID_BTN_REDO;
+                    lin.id_zoom_out = ID_BTN_ZOOM_OUT;
+                    lin.id_zoom_in = ID_BTN_ZOOM_IN;
+                    lin.id_clipboard = ID_BTN_CLIPBOARD;
+                    lin.id_quick_save = ID_BTN_QUICK_SAVE;
+                    lin.id_save = ID_BTN_SAVE;
+                    lin.id_protect = ID_BTN_PROTECT_LEVELS;
+                    lin.id_shortcuts_ai = ID_BTN_SHORTCUTS_AI;
+                    lin.id_more_menu = ID_BTN_MORE_MENU;
+                    v3::StudioState lst{};
+                    v3::StudioLayout lout{};
+                    v3::ComputeStudioLayout(lin, lst, {}, lout);
+                    for (size_t i = 0; i < lout.header_btns.size(); ++i) {
+                        const auto& a = lout.header_btns[i].rect;
+                        if (a.X < -0.1f || a.X + a.Width > static_cast<float>(lout.cw) + 0.1f || a.Width < 1.0f) {
+                            layout_ok = false;
+                        }
+                        for (size_t j = i + 1; j < lout.header_btns.size(); ++j) {
+                            if (overlaps(a, lout.header_btns[j].rect)) {
+                                layout_ok = false;
+                            }
+                        }
+                    }
+                    ++layout_checks;
+                }
+            }
+        }
+        check(layout_ok && layout_checks == 72,
+              "header layout buttons stay inside bounds and non-overlapping across widths and UI scales");
+    }
 
     if (fails == 0) {
         std::cout << "[PASS] editor view complete\n";

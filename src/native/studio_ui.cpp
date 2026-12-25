@@ -580,20 +580,131 @@ void ComputeStudioLayout(
     );
 
     // -------------------------------------------------------------------------
-    // 1. Single-row 48px Header Bar (strictly 1 row at 1280px and 1440px!)
+    // 1. Single-row Header Bar (scales with ui_scale, strictly non-overlapping!)
     // -------------------------------------------------------------------------
-    const bool compact = (out.cw < 1260);
-    const float bh = 30.0f;
+    const int compact_bp = static_cast<int>(std::round(1260.0f * scale));
+    const bool compact_default = (out.cw < compact_bp);
+    const float bh = std::round(30.0f * scale);
     const float by = (static_cast<float>(out.header_h) - bh) * 0.5f;
-    const float gap = compact ? 4.0f : 6.0f;
+
+    struct HeaderWidths {
+        float gap;
+        float grp_gap;
+        float seg_ed;
+        float seg_gd;
+        float view;
+        float keys;
+        float prot;
+        float save;
+        float qsave;
+        float copy;
+        float area;
+        float mon;
+        float tim;
+        float ur;
+        float zm_btn;
+        float zm_lbl;
+        float div_extra;
+        float total_left() const { return 52.0f + seg_ed + seg_gd + 4.0f; }
+        float total_right(bool guard_tab) const {
+            float r = view + keys + prot + gap * 2.0f;
+            if (!guard_tab) {
+                r += div_extra + save + qsave + copy + gap * 3.0f;
+            }
+            return r;
+        }
+        float total_center(bool guard_tab) const {
+            if (guard_tab) return 0.0f;
+            const float cap_w = area + mon + tim + 4.0f;
+            const float ur_w = ur * 2.0f + 3.0f;
+            const float zm_w = zm_btn * 2.0f + zm_lbl + 2.0f;
+            return cap_w + grp_gap + ur_w + grp_gap + zm_w;
+        }
+        float total_needed(bool guard_tab, float min_inter_gap) const {
+            float c = total_center(guard_tab);
+            float mid = (c > 0.0f) ? (min_inter_gap + c + min_inter_gap) : min_inter_gap;
+            return total_left() + mid + total_right(guard_tab) + 10.0f;
+        }
+    };
+
+    auto make_widths = [](bool compact, float ws) -> HeaderWidths {
+        HeaderWidths w{};
+        w.gap = std::round((compact ? 4.0f : 6.0f) * ws);
+        w.grp_gap = std::round((compact ? 6.0f : 10.0f) * ws);
+        w.seg_ed = std::round((compact ? 116.0f : 132.0f) * ws);
+        w.seg_gd = std::round((compact ? 104.0f : 114.0f) * ws);
+        w.view = std::round((compact ? 70.0f : 76.0f) * ws);
+        w.keys = std::round((compact ? 76.0f : 86.0f) * ws);
+        w.prot = std::round((compact ? 72.0f : 78.0f) * ws);
+        w.save = std::round((compact ? 78.0f : 86.0f) * ws);
+        w.qsave = std::round((compact ? 84.0f : 94.0f) * ws);
+        w.copy = std::round((compact ? 70.0f : 78.0f) * ws);
+        w.area = std::round((compact ? 62.0f : 68.0f) * ws);
+        w.mon = std::round((compact ? 62.0f : 68.0f) * ws);
+        w.tim = std::round((compact ? 52.0f : 58.0f) * ws);
+        w.ur = std::round(28.0f * ws);
+        w.zm_btn = std::round(24.0f * ws);
+        w.zm_lbl = std::round(44.0f * ws);
+        w.div_extra = std::round(4.0f * ws);
+        return w;
+    };
+
+    const float badge_extra = (in.guard_open_count > 0) ? (compact_default ? 14.0f : 18.0f) : 0.0f;
+    float min_inter_gap = 8.0f;
+    HeaderWidths hw = make_widths(compact_default, scale);
+    hw.seg_gd += std::round(badge_extra * scale);
+
+    // Tier 1: if scaled layout overflows out.cw, drop to unscaled compact widths.
+    if (hw.total_needed(in.guard_tab, min_inter_gap) > static_cast<float>(out.cw)) {
+        hw = make_widths(true, 1.0f);
+        hw.seg_gd += (in.guard_open_count > 0) ? 14.0f : 0.0f;
+    }
+
+    // Tier 2: if compact unscaled still overflows out.cw (e.g. narrow 640-1120 px window),
+    // shrink button widths proportionally so every control stays inside [0, out.cw] with 0 overlap.
+    if (hw.total_needed(in.guard_tab, min_inter_gap) > static_cast<float>(out.cw)) {
+        hw.gap = 2.0f;
+        hw.grp_gap = 4.0f;
+        hw.div_extra = 2.0f;
+        min_inter_gap = 4.0f;
+
+        const float fixed_overhead =
+            52.0f + 4.0f + 10.0f +
+            min_inter_gap +
+            (in.guard_tab ? 0.0f : (min_inter_gap + 4.0f + 3.0f + 2.0f + hw.grp_gap * 2.0f + hw.div_extra + hw.gap * 3.0f)) +
+            hw.gap * 2.0f;
+        const float flex_sum =
+            hw.seg_ed + hw.seg_gd + hw.view + hw.keys + hw.prot +
+            (in.guard_tab ? 0.0f : (hw.save + hw.qsave + hw.copy + hw.area + hw.mon + hw.tim + hw.ur * 2.0f + hw.zm_btn * 2.0f + hw.zm_lbl));
+        const float avail_flex = std::max(1.0f, static_cast<float>(out.cw) - fixed_overhead);
+        if (flex_sum > avail_flex) {
+            const float fit = avail_flex / flex_sum;
+            auto shrink = [fit](float& v) { v = std::max(14.0f, std::floor(v * fit)); };
+            shrink(hw.seg_ed);
+            shrink(hw.seg_gd);
+            shrink(hw.view);
+            shrink(hw.keys);
+            shrink(hw.prot);
+            if (!in.guard_tab) {
+                shrink(hw.save);
+                shrink(hw.qsave);
+                shrink(hw.copy);
+                shrink(hw.area);
+                shrink(hw.mon);
+                shrink(hw.tim);
+                shrink(hw.ur);
+                shrink(hw.zm_btn);
+                shrink(hw.zm_lbl);
+            }
+        }
+    }
 
     // Left: PS Shield + Segmented Mode Switch
-    out.brand_rect = Gdiplus::RectF(10.0f, 8.0f, 34.0f, 32.0f);
+    out.brand_rect = Gdiplus::RectF(10.0f, std::max(4.0f, (static_cast<float>(out.header_h) - 32.0f) * 0.5f), 34.0f, 32.0f);
     float lx = 52.0f;
 
-    const float seg_ed_w = compact ? 116.0f : 132.0f;
-    const float seg_gd_w = compact ? (in.guard_open_count > 0 ? 118.0f : 104.0f)
-                                   : (in.guard_open_count > 0 ? 132.0f : 114.0f);
+    const float seg_ed_w = hw.seg_ed;
+    const float seg_gd_w = hw.seg_gd;
     out.seg_bg_rect = Gdiplus::RectF(lx, by - 1.0f, seg_ed_w + seg_gd_w + 4.0f, bh + 2.0f);
 
     HeaderBtn tab_ed{};
@@ -614,13 +725,6 @@ void ComputeStudioLayout(
     const float left_end = out.seg_bg_rect.X + out.seg_bg_rect.Width;
 
     // Right: Export group + Settings group (right-aligned so center breathes!)
-    const float w_view = compact ? 70.0f : 76.0f;
-    const float w_keys = compact ? 76.0f : 86.0f;
-    const float w_prot = compact ? 72.0f : 78.0f;
-    const float w_save = compact ? 78.0f : 86.0f;
-    const float w_qsave = compact ? 84.0f : 94.0f;
-    const float w_copy = compact ? 70.0f : 78.0f;
-
     float rx = static_cast<float>(out.cw) - 10.0f;
 
     auto push_right = [&](int id, float w, std::wstring lbl, bool primary, bool disabled, bool caret, bool warn) {
@@ -634,42 +738,46 @@ void ComputeStudioLayout(
         b.has_caret = caret;
         b.accent_warn = warn;
         out.header_btns.push_back(std::move(b));
-        rx -= gap;
+        rx -= hw.gap;
     };
 
-    push_right(in.id_more_menu, w_view, L"Ansicht \u25BE", false, false, true, false);
-    push_right(in.id_shortcuts_ai, w_keys, L"Tasten & KI", false, false, false, in.hotkey_conflict);
+    push_right(in.id_more_menu, hw.view, L"Ansicht \u25BE", false, false, true, false);
+    push_right(in.id_shortcuts_ai, hw.keys, L"Tasten & KI", false, false, false, in.hotkey_conflict);
     push_right(
         in.id_protect,
-        w_prot,
+        hw.prot,
         in.all_protect_layers ? L"Schutz \u25BE" : L"Schutz !",
         false, false, true, !in.all_protect_layers
     );
 
     if (!in.guard_tab) {
-        rx -= 4.0f; // subtle visual group divider before Export
-        push_right(in.id_save, w_save, L"Speichern", true, !in.has_image, false, false);
-        push_right(in.id_quick_save, w_qsave, L"Schnell-PNG", false, !in.has_image, false, false);
-        push_right(in.id_clipboard, w_copy, L"Kopieren", false, !in.has_image, false, false);
+        rx -= hw.div_extra; // subtle visual group divider before Export
+        push_right(in.id_save, hw.save, L"Speichern", true, !in.has_image, false, false);
+        push_right(in.id_quick_save, hw.qsave, L"Schnell-PNG", false, !in.has_image, false, false);
+        push_right(in.id_clipboard, hw.copy, L"Kopieren", false, !in.has_image, false, false);
     }
 
-    const float right_start = rx;
+    const float right_start = rx + hw.gap;
 
     // Center (Editor tab only): Capture group + Undo/Redo + Zoom
     if (!in.guard_tab) {
-        const float w_area = compact ? 62.0f : 68.0f;
-        const float w_mon = compact ? 62.0f : 68.0f;
-        const float w_tim = compact ? 52.0f : 58.0f;
-        const float w_ur = 28.0f;
-        const float w_zm_btn = 24.0f;
-        const float w_zm_lbl = 44.0f;
+        const float w_area = hw.area;
+        const float w_mon = hw.mon;
+        const float w_tim = hw.tim;
+        const float w_ur = hw.ur;
+        const float w_zm_btn = hw.zm_btn;
+        const float w_zm_lbl = hw.zm_lbl;
         const float cap_w = w_area + w_mon + w_tim + 4.0f;
         const float ur_w = w_ur * 2.0f + 3.0f;
         const float zm_w = w_zm_btn * 2.0f + w_zm_lbl + 2.0f;
-        const float grp_gap = compact ? 6.0f : 10.0f;
-        const float total_c = cap_w + grp_gap + ur_w + grp_gap + zm_w;
+        const float total_c = cap_w + hw.grp_gap + ur_w + hw.grp_gap + zm_w;
 
-        float cx = left_end + std::max(8.0f, (right_start - left_end - total_c) * 0.5f);
+        const float free_w = right_start - left_end;
+        const float cx_max = right_start - total_c - min_inter_gap;
+        float cx = left_end + std::max(min_inter_gap, (free_w - total_c) * 0.5f);
+        if (cx > cx_max) {
+            cx = std::max(left_end + 1.0f, right_start - total_c - 1.0f);
+        }
 
         // Capture group container
         out.capture_group_rect = Gdiplus::RectF(cx, by - 1.0f, cap_w, bh + 2.0f);
@@ -695,7 +803,7 @@ void ComputeStudioLayout(
         b_tim.has_caret = true;
         out.header_btns.push_back(b_tim);
 
-        cx += cap_w + grp_gap;
+        cx += cap_w + hw.grp_gap;
 
         // Undo / Redo icon buttons
         HeaderBtn b_undo{};
@@ -712,7 +820,7 @@ void ComputeStudioLayout(
         b_redo.disabled = !in.can_redo;
         out.header_btns.push_back(b_redo);
 
-        cx += ur_w + grp_gap;
+        cx += ur_w + hw.grp_gap;
 
         // Zoom group: - | 100% | +
         out.zoom_group_rect = Gdiplus::RectF(cx, by - 1.0f, zm_w, bh + 2.0f);
@@ -1727,13 +1835,33 @@ void PaintStudioStatusBar(
 
     const float sy = lo.status_rect.Y;
     const float sh = lo.status_rect.Height;
-    float x = 12.0f;
 
+    // Right-aligned badges first so left segments never overlap them on narrow windows.
+    const std::wstring ram_txt = raw_zeroed ? L"RAM: 0x00 GENULLT" : L"RAM: AKTIV (Lokal)";
+    const std::wstring right_meta = L"  |  " + ram_txt + L"  |  " + hotkey_short + L" [F8]";
+    Gdiplus::RectF m_rc;
+    gr.MeasureString(right_meta.c_str(), -1, &fSt, Gdiplus::PointF(0, 0), &m_rc);
+    const float meta_w = std::ceil(m_rc.Width) + 8.0f;
+    const float right_x = static_cast<float>(lo.cw) - 12.0f;
+
+    const float net_w = 132.0f;
+    const float net_x = std::max(12.0f, right_x - meta_w - net_w - 4.0f);
+    const float left_limit = net_x - 8.0f;
+
+    sfL.SetTrimming(Gdiplus::StringTrimmingEllipsisCharacter);
+    float x = 12.0f;
     auto draw_seg = [&](const std::wstring& txt, float w, bool bold = false) {
-        gr.DrawString(txt.c_str(), -1, bold ? &fBold : &fSt, Gdiplus::RectF(x, sy, w, sh), &sfL, bold ? &mainBr : &subBr);
-        x += w;
-        gr.DrawLine(&divPen, x, sy + 6.0f, x, sy + sh - 6.0f);
-        x += 10.0f;
+        if (x >= left_limit) return;
+        const float draw_w = std::min(w, left_limit - x);
+        if (draw_w < 16.0f) return;
+        gr.DrawString(txt.c_str(), -1, bold ? &fBold : &fSt, Gdiplus::RectF(x, sy, draw_w, sh), &sfL, bold ? &mainBr : &subBr);
+        x += draw_w;
+        if (x + 10.0f < left_limit) {
+            gr.DrawLine(&divPen, x, sy + 6.0f, x, sy + sh - 6.0f);
+            x += 10.0f;
+        } else {
+            x = left_limit;
+        }
     };
 
     wchar_t res_buf[48];
@@ -1750,27 +1878,22 @@ void PaintStudioStatusBar(
 
     draw_seg(StudioToolDisplayName(st.active_tool), 168.0f, true);
 
-    // Live pipette readout
-    const uint32_t pip_col = st.has_hovered_pixel ? st.hovered_pixel_argb : st.active_color_argb;
-    Gdiplus::RectF dot_rc(x, sy + (sh - 12.0f) * 0.5f, 12.0f, 12.0f);
-    FillRR(gr, dot_rc, 3.0f, pip_col);
-    DrawRR(gr, dot_rc, 3.0f, t.surface_border, 1.0f);
-    const std::wstring pip_txt = FormatHexW(pip_col) + L" " + FormatRgbW(pip_col);
-    gr.DrawString(pip_txt.c_str(), -1, &fSt, Gdiplus::RectF(x + 17.0f, sy, 180.0f, sh), &sfL, &subBr);
-
-    // Right-aligned badges: ● 0 Netzwerk-DLLs | RAM | Hotkey [F8]
-    const std::wstring ram_txt = raw_zeroed ? L"RAM: 0x00 GENULLT" : L"RAM: AKTIV (Lokal)";
-    const std::wstring right_meta = L"  |  " + ram_txt + L"  |  " + hotkey_short + L" [F8]";
-    Gdiplus::RectF m_rc;
-    gr.MeasureString(right_meta.c_str(), -1, &fSt, Gdiplus::PointF(0, 0), &m_rc);
-    const float meta_w = std::ceil(m_rc.Width) + 8.0f;
-    const float right_x = static_cast<float>(lo.cw) - 12.0f;
+    // Live pipette readout (only drawn when it clears the right-aligned badges)
+    if (x + 34.0f < left_limit) {
+        const uint32_t pip_col = st.has_hovered_pixel ? st.hovered_pixel_argb : st.active_color_argb;
+        Gdiplus::RectF dot_rc(x, sy + (sh - 12.0f) * 0.5f, 12.0f, 12.0f);
+        FillRR(gr, dot_rc, 3.0f, pip_col);
+        DrawRR(gr, dot_rc, 3.0f, t.surface_border, 1.0f);
+        const std::wstring pip_txt = FormatHexW(pip_col) + L" " + FormatRgbW(pip_col);
+        const float pip_w = std::min(180.0f, left_limit - (x + 17.0f));
+        if (pip_w >= 24.0f) {
+            gr.DrawString(pip_txt.c_str(), -1, &fSt, Gdiplus::RectF(x + 17.0f, sy, pip_w, sh), &sfL, &subBr);
+        }
+    }
 
     gr.DrawString(right_meta.c_str(), -1, &fSt, Gdiplus::RectF(right_x - meta_w, sy, meta_w, sh), &sfR, &mutedBr);
 
     // "● 0 Netzwerk-DLLs" pill badge
-    const float net_w = 132.0f;
-    const float net_x = right_x - meta_w - net_w - 4.0f;
     const uint32_t net_col = net_ok ? t.safe_col : t.redact_col;
     Gdiplus::RectF net_rc(net_x, sy + 4.0f, net_w, sh - 8.0f);
     FillRR(gr, net_rc, 10.0f, WithAlpha(net_col, t.dark_mode ? 34 : 26));

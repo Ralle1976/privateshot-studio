@@ -276,6 +276,7 @@ struct BgTest { bool active = false; std::wstring png, out; int phase = 0; bool 
                 bool actions_free = false; bool pending_after_second = false; bool cancel_after_second = false;
                 std::chrono::steady_clock::time_point t0; };
 static BgTest g_bg_test;
+static bool g_suppress_ui_pref_save = false;
 void BgTestStep(HWND hwnd);
 bool OpenDelayMenu(HWND anchor_hwnd, bool from_monitor_picker = false);
 void OpenMoreMenu(HWND hwnd);
@@ -283,7 +284,7 @@ void OpenProtectLevelsMenu(HWND hwnd);
 void TriggerAction(HWND hwnd, int id);
 void RunShortcutsAndAiDialog(HWND owner_hwnd);
 std::wstring FormatHotkeyLabel(UINT mods, UINT vk, bool short_form = false);
-bool ApplyGlobalCaptureHotkey(HWND hwnd, UINT mods, UINT vk);
+bool ApplyGlobalCaptureHotkey(HWND hwnd, UINT mods, UINT vk, bool persist = true);
 bool HasPendingUserLearningEdits();
 bool CommitActiveScreenLearning(HWND hwnd, bool live_reclassify_current);
 void ResetStudioDocumentState();

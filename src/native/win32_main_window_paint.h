@@ -270,9 +270,13 @@ void PaintMainWindow(HWND hwnd, HDC hdc, int cw, int ch) {
                 gr.DrawString(L"Offline gesch\u00FCtzt \u2022 0 Netzwerk-DLLs \u2022 Nur im RAM", -1, &fPill,
                               Gdiplus::RectF(cx0, hero_top + 4.0f, cw_box, 20.0f), &sfC, &pillTxtBr);
 
-                Gdiplus::Font fHero(&ff, 20.0f, Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
+                Gdiplus::StringFormat sfHero;
+                sfHero.SetAlignment(Gdiplus::StringAlignmentCenter);
+                sfHero.SetTrimming(Gdiplus::StringTrimmingEllipsisCharacter);
+                const float hero_pt = (cw_box < 620.0f) ? 16.0f : 20.0f;
+                Gdiplus::Font fHero(&ff, hero_pt, Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
                 gr.DrawString(L"PrivateShot v" PRIVATESHOT_VERSION_WSTR L" Studio \u2014 Erfassen, Schw\u00E4rzen & Annotieren", -1, &fHero,
-                              Gdiplus::RectF(cx0 + 20.0f, hero_top + 34.0f, cw_box - 40.0f, 32.0f), &sfC, &mainBr);
+                              Gdiplus::RectF(cx0 + 16.0f, hero_top + 34.0f, std::max(120.0f, cw_box - 32.0f), 42.0f), &sfHero, &mainBr);
 
                 Gdiplus::Font fCardT(&ff, 13.5f, Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
                 Gdiplus::Font fCardD(&ff, 11.2f, Gdiplus::FontStyleRegular, Gdiplus::UnitPixel);

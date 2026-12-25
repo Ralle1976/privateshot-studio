@@ -305,6 +305,25 @@ std::wstring JoinWinPath(const std::wstring& dir, const std::wstring& rel) {
     return a + rel.substr(start);
 }
 
+// Adds the Windows extended-length prefix (\\?\ or \\?\UNC\) when a path nears
+// MAX_PATH so file operations still succeed with LongPathsEnabled = 0.
+std::wstring ToExtendedPath(const std::wstring& path) {
+    if (path.empty() || path.rfind(L"\\\\?\\", 0) == 0 || path.size() < 240) return path;
+    std::wstring norm = path;
+    for (wchar_t& c : norm) {
+        if (c == L'/') c = L'\\';
+    }
+    if (norm.rfind(L"\\\\", 0) == 0) {
+        return L"\\\\?\\UNC\\" + norm.substr(2);
+    }
+    if (norm.size() >= 3 &&
+        ((norm[0] >= L'A' && norm[0] <= L'Z') || (norm[0] >= L'a' && norm[0] <= L'z')) &&
+        norm[1] == L':' && norm[2] == L'\\') {
+        return L"\\\\?\\" + norm;
+    }
+    return path;
+}
+
 bool ClassifyFileKind(const std::wstring& path_or_name, GuardFileKind& out_kind) {
     std::wstring fname_low = ToLowerWide(FileNameFromPath(path_or_name));
     if (fname_low.size() >= 13 &&
@@ -510,8 +529,9 @@ bool ReadFileMetaAndBytes(
 ) {
     if (out_last_err) *out_last_err = 0;
     DWORD desired = read_bytes ? GENERIC_READ : FILE_READ_ATTRIBUTES;
+    const std::wstring open_path = ToExtendedPath(path);
     HANDLE h = CreateFileW(
-        path.c_str(),
+        open_path.c_str(),
         desired,
         FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
         nullptr,
@@ -569,8 +589,9 @@ bool ReadFileMetaAndBytes(
 uint64_t QuickContentFingerprint(const std::wstring& path, bool& out_ok) {
     out_ok = false;
     uint64_t fp = 1469598103934665603ULL;
+    const std::wstring open_path = ToExtendedPath(path);
     HANDLE h = CreateFileW(
-        path.c_str(),
+        open_path.c_str(),
         GENERIC_READ,
         FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
         nullptr,
@@ -604,7 +625,8 @@ struct FileWriteGuard {
     HANDLE h = INVALID_HANDLE_VALUE;
 
     bool Open(const std::wstring& path) {
-        h = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        const std::wstring open_path = ToExtendedPath(path);
+        h = CreateFileW(open_path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
         return h != INVALID_HANDLE_VALUE;
     }
     void Close() {
@@ -619,7 +641,7 @@ std::wstring FindFreeRedactedCopyPath(const std::wstring& dir, const std::wstrin
     for (int i = 1; i < 10000; ++i) {
         std::wstring suffix = (i == 1) ? std::wstring() : (L" (" + std::to_wstring(i) + L")");
         std::wstring cand = JoinWinPath(dir, stem + L"_geschwaerzt" + suffix + ext);
-        if (GetFileAttributesW(cand.c_str()) == INVALID_FILE_ATTRIBUTES) return cand;
+        if (GetFileAttributesW(ToExtendedPath(cand).c_str()) == INVALID_FILE_ATTRIBUTES) return cand;
     }
     return JoinWinPath(dir, stem + L"_geschwaerzt_" + std::to_wstring(GetTickCount64()) + ext);
 }
@@ -630,8 +652,9 @@ bool RestoreFileTimestampsExact(
     const FILETIME& ft_access,
     const FILETIME& ft_write
 ) {
+    const std::wstring open_path = ToExtendedPath(path);
     HANDLE h = CreateFileW(
-        path.c_str(),
+        open_path.c_str(),
         FILE_WRITE_ATTRIBUTES,
         FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
         nullptr,
@@ -656,20 +679,22 @@ bool AtomicReplaceFileWithTimestamps(
     const FILETIME& ft_write,
     std::wstring& out_error
 ) {
-    DWORD orig_attrs = GetFileAttributesW(dst_path.c_str());
+    const std::wstring tmp_ext = ToExtendedPath(tmp_path);
+    const std::wstring dst_ext = ToExtendedPath(dst_path);
+    DWORD orig_attrs = GetFileAttributesW(dst_ext.c_str());
     if (orig_attrs != INVALID_FILE_ATTRIBUTES && (orig_attrs & FILE_ATTRIBUTE_READONLY)) {
-        SetFileAttributesW(dst_path.c_str(), orig_attrs & ~FILE_ATTRIBUTE_READONLY);
+        SetFileAttributesW(dst_ext.c_str(), orig_attrs & ~FILE_ATTRIBUTE_READONLY);
     }
 
     RestoreFileTimestampsExact(tmp_path, ft_create, ft_access, ft_write);
 
-    if (!MoveFileExW(tmp_path.c_str(), dst_path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+    if (!MoveFileExW(tmp_ext.c_str(), dst_ext.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
         DWORD err = GetLastError();
-        DeleteFileW(tmp_path.c_str());
+        DeleteFileW(tmp_ext.c_str());
         if (orig_attrs != INVALID_FILE_ATTRIBUTES && (orig_attrs & FILE_ATTRIBUTE_READONLY)) {
-            SetFileAttributesW(dst_path.c_str(), orig_attrs);
+            SetFileAttributesW(dst_ext.c_str(), orig_attrs);
         }
-        out_error = L"Atomares Ersetzen fehlgeschlagen (Fehlercode " + std::to_wstring(err) + L").";
+        out_error = L"Atomares Ersetzen fehlgeschlagen (Fehlercode " + std::to_wstring(err) + L"). -> " + dst_path;
         return false;
     }
 
@@ -679,7 +704,7 @@ bool AtomicReplaceFileWithTimestamps(
     }
 
     if (orig_attrs != INVALID_FILE_ATTRIBUTES && (orig_attrs & FILE_ATTRIBUTE_READONLY)) {
-        SetFileAttributesW(dst_path.c_str(), orig_attrs);
+        SetFileAttributesW(dst_ext.c_str(), orig_attrs);
     }
     return true;
 }
@@ -695,10 +720,12 @@ bool PublishRedactedCopy(
     std::wstring& out_error
 ) {
     RestoreFileTimestampsExact(tmp_path, ft_create, ft_access, ft_write);
-    if (!MoveFileExW(tmp_path.c_str(), target_path.c_str(), MOVEFILE_WRITE_THROUGH)) {
+    const std::wstring tmp_ext = ToExtendedPath(tmp_path);
+    const std::wstring target_ext = ToExtendedPath(target_path);
+    if (!MoveFileExW(tmp_ext.c_str(), target_ext.c_str(), MOVEFILE_WRITE_THROUGH)) {
         DWORD err = GetLastError();
-        DeleteFileW(tmp_path.c_str());
-        out_error = L"Geschw\u00E4rzte Kopie konnte nicht gespeichert werden (Fehlercode " + std::to_wstring(err) + L").";
+        DeleteFileW(tmp_ext.c_str());
+        out_error = L"Geschw\u00E4rzte Kopie konnte nicht gespeichert werden (Fehlercode " + std::to_wstring(err) + L"): " + target_path;
         return false;
     }
     return true;
@@ -762,8 +789,10 @@ bool SaveBGRAToImageFile(
     int w,
     int h,
     const std::wstring& orig_ext_low,
-    const std::wstring& out_path
+    const std::wstring& out_path,
+    DWORD* out_last_err = nullptr
 ) {
+    if (out_last_err) *out_last_err = 0;
     if (w <= 0 || h <= 0 || bgra.size() < static_cast<size_t>(w) * static_cast<size_t>(h) * 4u) return false;
     EnsureGdiplusStarted();
 
@@ -799,8 +828,70 @@ bool SaveBGRAToImageFile(
     }
 
     Gdiplus::Bitmap bmp(w, h, w * 4, PixelFormat32bppARGB, bgra.data());
-    Gdiplus::Status st = bmp.Save(out_path.c_str(), &clsid, p_eps);
-    return st == Gdiplus::Ok;
+    if (out_path.size() < 240 && out_path.rfind(L"\\\\?\\", 0) != 0) {
+        if (bmp.Save(out_path.c_str(), &clsid, p_eps) == Gdiplus::Ok) {
+            return true;
+        }
+    }
+
+    // Encode in memory and write via Win32 extended-length path so GDI+'s MAX_PATH
+    // filename limit never blocks saving near or above 260 characters.
+    IStream* stm = nullptr;
+    if (FAILED(CreateStreamOnHGlobal(nullptr, TRUE, &stm)) || !stm) {
+        if (out_last_err) *out_last_err = GetLastError();
+        return false;
+    }
+    Gdiplus::Status st = bmp.Save(stm, &clsid, p_eps);
+    if (st != Gdiplus::Ok) {
+        stm->Release();
+        return false;
+    }
+    HGLOBAL hg = nullptr;
+    if (FAILED(GetHGlobalFromStream(stm, &hg)) || !hg) {
+        stm->Release();
+        return false;
+    }
+    const SIZE_T sz = GlobalSize(hg);
+    const void* data = GlobalLock(hg);
+    if (!data || sz == 0) {
+        if (data) GlobalUnlock(hg);
+        stm->Release();
+        return false;
+    }
+    const std::wstring dst_ext = ToExtendedPath(out_path);
+    HANDLE fh = CreateFileW(
+        dst_ext.c_str(),
+        GENERIC_WRITE,
+        0,
+        nullptr,
+        CREATE_ALWAYS,
+        FILE_ATTRIBUTE_NORMAL,
+        nullptr
+    );
+    bool write_ok = false;
+    if (fh == INVALID_HANDLE_VALUE) {
+        if (out_last_err) *out_last_err = GetLastError();
+    } else {
+        write_ok = true;
+        const uint8_t* ptr = static_cast<const uint8_t*>(data);
+        size_t off = 0;
+        while (off < sz) {
+            DWORD chunk = static_cast<DWORD>(std::min<size_t>(sz - off, 8u * 1024u * 1024u));
+            DWORD written = 0;
+            if (!WriteFile(fh, ptr + off, chunk, &written, nullptr) || written != chunk) {
+                if (out_last_err) *out_last_err = GetLastError();
+                write_ok = false;
+                break;
+            }
+            off += written;
+        }
+        if (write_ok) FlushFileBuffers(fh);
+        CloseHandle(fh);
+        if (!write_ok) DeleteFileW(dst_ext.c_str());
+    }
+    GlobalUnlock(hg);
+    stm->Release();
+    return write_ok;
 }
 
 bool EncodeBGRAToJpegMemory(
@@ -996,8 +1087,9 @@ bool WriteFlattenedJpegPdf14ToFile(
         "startxref\n" + std::to_string(xref_offset) + "\n%%EOF\n"
     );
 
+    const std::wstring out_ext = ToExtendedPath(out_file_path);
     HANDLE h = CreateFileW(
-        out_file_path.c_str(),
+        out_ext.c_str(),
         GENERIC_WRITE,
         0,
         nullptr,
@@ -1023,7 +1115,7 @@ bool WriteFlattenedJpegPdf14ToFile(
     }
     CloseHandle(h);
     if (!write_ok) {
-        DeleteFileW(out_file_path.c_str());
+        DeleteFileW(out_ext.c_str());
     }
     return write_ok;
 }
@@ -1786,9 +1878,13 @@ void EnumerateOleChildren(
 
 bool ParseMsgFile(const std::wstring& path, MailParsedDoc& out_doc) {
     ScopedComInit com;
+    const std::wstring open_path = ToExtendedPath(path);
     IStorage* pStorage = nullptr;
+    HGLOBAL mem_hglobal = nullptr;
+    ILockBytes* mem_lock = nullptr;
+    std::vector<uint8_t> msg_bytes;
     HRESULT hr = StgOpenStorage(
-        path.c_str(),
+        open_path.c_str(),
         nullptr,
         STGM_READ | STGM_SHARE_DENY_WRITE,
         nullptr,
@@ -1797,7 +1893,7 @@ bool ParseMsgFile(const std::wstring& path, MailParsedDoc& out_doc) {
     );
     if (FAILED(hr) || !pStorage) {
         hr = StgOpenStorage(
-            path.c_str(),
+            open_path.c_str(),
             nullptr,
             STGM_READ | STGM_SHARE_DENY_NONE | STGM_TRANSACTED,
             nullptr,
@@ -1805,7 +1901,44 @@ bool ParseMsgFile(const std::wstring& path, MailParsedDoc& out_doc) {
             &pStorage
         );
     }
-    if (FAILED(hr) || !pStorage) return false;
+    if ((FAILED(hr) || !pStorage) && path.size() >= 240) {
+        // OLE2 StgOpenStorage rejects paths >= MAX_PATH even with \\?\; fall back to an in-memory ILockBytes.
+        uint64_t fsz = 0;
+        FILETIME ftc{}, fta{}, ftw{};
+        if (ReadFileMetaAndBytes(path, true, fsz, ftc, fta, ftw, &msg_bytes) && !msg_bytes.empty()) {
+            mem_hglobal = GlobalAlloc(GMEM_MOVEABLE, msg_bytes.size());
+            if (mem_hglobal) {
+                void* dst = GlobalLock(mem_hglobal);
+                if (dst) {
+                    std::memcpy(dst, msg_bytes.data(), msg_bytes.size());
+                    GlobalUnlock(mem_hglobal);
+                    if (SUCCEEDED(CreateILockBytesOnHGlobal(mem_hglobal, TRUE, &mem_lock)) && mem_lock) {
+                        mem_hglobal = nullptr; // owned by mem_lock
+                        hr = StgOpenStorageOnILockBytes(
+                            mem_lock,
+                            nullptr,
+                            STGM_READ | STGM_SHARE_EXCLUSIVE,
+                            nullptr,
+                            0,
+                            &pStorage
+                        );
+                    }
+                }
+            }
+            InferenceEngine::SecureZeroAndVerify(msg_bytes);
+        }
+    }
+    if (FAILED(hr) || !pStorage) {
+        if (mem_lock) mem_lock->Release();
+        if (mem_hglobal) GlobalFree(mem_hglobal);
+        return false;
+    }
+
+    auto release_storage = [&]() {
+        if (pStorage) { pStorage->Release(); pStorage = nullptr; }
+        if (mem_lock) { mem_lock->Release(); mem_lock = nullptr; }
+        if (mem_hglobal) { GlobalFree(mem_hglobal); mem_hglobal = nullptr; }
+    };
 
     std::unordered_map<std::wstring, std::wstring> streams_low;
     std::vector<std::wstring> substorages;
@@ -1899,7 +2032,7 @@ bool ParseMsgFile(const std::wstring& path, MailParsedDoc& out_doc) {
         pAttStg->Release();
     }
 
-    pStorage->Release();
+    release_storage();
     return !(out_doc.from.empty() && out_doc.to.empty() && out_doc.cc.empty() &&
              out_doc.subject.empty() && out_doc.body_text.empty() && out_doc.attachments.empty());
 }
@@ -2687,14 +2820,14 @@ struct FileGuardController::Impl {
             std::wstring hpath = eng->GetHeuristicsDbPath();
             if (!hpath.empty()) {
                 std::wstring dir = ParentDirOfPath(hpath);
-                CreateDirectoryW(dir.c_str(), nullptr);
+                CreateDirectoryW(ToExtendedPath(dir).c_str(), nullptr);
                 return JoinWinPath(dir, L"privateshot_guard.cfg");
             }
         }
         wchar_t appdata[MAX_PATH] = {0};
         if (GetEnvironmentVariableW(L"APPDATA", appdata, MAX_PATH) > 0) {
             std::wstring dir = std::wstring(appdata) + L"\\PrivateShot";
-            CreateDirectoryW(dir.c_str(), nullptr);
+            CreateDirectoryW(ToExtendedPath(dir).c_str(), nullptr);
             return dir + L"\\privateshot_guard.cfg";
         }
         // No bare file name: a relative path would be resolved against the current working
@@ -2702,7 +2835,7 @@ struct FileGuardController::Impl {
         wchar_t localapp[MAX_PATH] = {0};
         if (GetEnvironmentVariableW(L"LOCALAPPDATA", localapp, MAX_PATH) > 0) {
             std::wstring dir = std::wstring(localapp) + L"\\PrivateShot";
-            CreateDirectoryW(dir.c_str(), nullptr);
+            CreateDirectoryW(ToExtendedPath(dir).c_str(), nullptr);
             return dir + L"\\privateshot_guard.cfg";
         }
         return std::wstring();
@@ -2735,7 +2868,7 @@ struct FileGuardController::Impl {
         live_watching_ = false;
 
         if (cfg_path_.empty()) return;
-        std::ifstream ifs(cfg_path_, std::ios::binary);
+        std::ifstream ifs(ToExtendedPath(cfg_path_), std::ios::binary);
         if (!ifs) return;
 
         std::unordered_set<std::wstring> seen_roots;
@@ -2761,7 +2894,7 @@ struct FileGuardController::Impl {
                 // watch root that the interactive path would have rejected (drive root,
                 // share root). A folder that is currently not mounted stays configured -
                 // removable drives come back.
-                DWORD rattrs = rp.empty() ? INVALID_FILE_ATTRIBUTES : GetFileAttributesW(rp.c_str());
+                DWORD rattrs = rp.empty() ? INVALID_FILE_ATTRIBUTES : GetFileAttributesW(ToExtendedPath(rp).c_str());
                 bool usable = !rp.empty() && !IsRootLikePath(rp) &&
                               (rattrs == INVALID_FILE_ATTRIBUTES || (rattrs & FILE_ATTRIBUTE_DIRECTORY));
                 if (usable && seen_roots.insert(rk).second) {
@@ -2786,7 +2919,7 @@ struct FileGuardController::Impl {
         if (cfg_path_.empty()) return;
         std::wstring tmp_cfg = cfg_path_ + L".tmp";
         {
-            std::ofstream ofs(tmp_cfg, std::ios::binary | std::ios::trunc);
+            std::ofstream ofs(ToExtendedPath(tmp_cfg), std::ios::binary | std::ios::trunc);
             if (!ofs) return;
             ofs << "# PrivateShot Guard Configuration (Zero Plaintext PII - Paths & SHA-256 Metadata Hashes Only)\n";
             ofs << "live_watch=" << (live_watching_ ? "1" : "0") << "\n";
@@ -2805,7 +2938,7 @@ struct FileGuardController::Impl {
             }
             ofs.flush();
         }
-        MoveFileExW(tmp_cfg.c_str(), cfg_path_.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
+        MoveFileExW(ToExtendedPath(tmp_cfg).c_str(), ToExtendedPath(cfg_path_).c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
     }
 
     void StartLiveDebounceWorker() {
@@ -2863,7 +2996,7 @@ struct FileGuardController::Impl {
         {
             std::lock_guard<std::mutex> lk(watcher_mu_);
             for (const auto& root : roots) {
-                DWORD attrs = GetFileAttributesW(root.c_str());
+                DWORD attrs = GetFileAttributesW(ToExtendedPath(root).c_str());
                 if (attrs == INVALID_FILE_ATTRIBUTES || !(attrs & FILE_ATTRIBUTE_DIRECTORY)) continue;
 
                 auto node = std::make_unique<WatcherNode>();
@@ -2908,8 +3041,9 @@ struct FileGuardController::Impl {
     }
 
     void RunDirectoryWatcherLoop(const std::wstring& root_path, HANDLE stop_event, HANDLE armed_event) {
+        const std::wstring root_ext = ToExtendedPath(root_path);
         HANDLE hDir = CreateFileW(
-            root_path.c_str(),
+            root_ext.c_str(),
             FILE_LIST_DIRECTORY,
             FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
             nullptr,
@@ -3044,7 +3178,7 @@ struct FileGuardController::Impl {
             if (IsPathSuppressed(ready_item.full_path)) continue;
             if (IsPathUnderExcludedFolder(ready_item.full_path)) continue;
 
-            DWORD attrs = GetFileAttributesW(ready_item.full_path.c_str());
+            DWORD attrs = GetFileAttributesW(ToExtendedPath(ready_item.full_path).c_str());
             if (attrs == INVALID_FILE_ATTRIBUTES || (attrs & FILE_ATTRIBUTE_DIRECTORY)) continue;
 
             uint64_t fsz = 0;
@@ -3227,7 +3361,7 @@ struct FileGuardController::Impl {
             stack.pop_back();
             if (IsPathUnderExcludedFolder(dir)) continue;
 
-            std::wstring pattern = JoinWinPath(dir, L"*");
+            std::wstring pattern = ToExtendedPath(JoinWinPath(dir, L"*"));
             WIN32_FIND_DATAW ffd{};
             HANDLE hFind = FindFirstFileExW(
                 pattern.c_str(),
@@ -3316,7 +3450,7 @@ struct FileGuardController::Impl {
             auto last_tick = std::chrono::steady_clock::now();
             for (const auto& r : roots_to_scan) {
                 if (scan_cancel_.load()) break;
-                DWORD attrs = GetFileAttributesW(r.c_str());
+                DWORD attrs = GetFileAttributesW(ToExtendedPath(r).c_str());
                 if (attrs == INVALID_FILE_ATTRIBUTES) continue;
                 if (attrs & FILE_ATTRIBUTE_DIRECTORY) {
                     RecursiveScanDirectory(r, last_tick);
@@ -3874,10 +4008,17 @@ bool FileGuardController::RedactAndReplaceFinding(
     const bool has_scan_time = (snap.ft_write.dwLowDateTime != 0 || snap.ft_write.dwHighDateTime != 0);
     bool fp_ok = false;
     const uint64_t current_fp = QuickContentFingerprint(snap.file_path, fp_ok);
-    if (orig_size != snap.file_size || (has_scan_time && CompareFileTime(&ft_write, &snap.ft_write) != 0) ||
-        (snap.content_fp != 0 && (!fp_ok || current_fp != snap.content_fp))) {
-        out_error = L"Die Datei wurde seit der Pr\u00FCfung ge\u00E4ndert. Bitte den Ordner neu pr\u00FCfen, "
-                     L"damit die Schw\u00E4rzungen zur aktuellen Fassung passen.";
+    const bool size_changed = (orig_size != snap.file_size);
+    const bool time_changed = (has_scan_time && CompareFileTime(&ft_write, &snap.ft_write) != 0);
+    const bool fp_changed = (snap.content_fp != 0 && (!fp_ok || current_fp != snap.content_fp));
+    if (size_changed || time_changed || fp_changed) {
+        if (!size_changed && !fp_changed && snap.content_fp != 0 && fp_ok && time_changed) {
+            out_error = L"Der Zeitstempel der Datei wurde seit der Pr\u00FCfung ge\u00E4ndert (Inhalt unver\u00E4ndert). "
+                         L"Bitte den Ordner neu pr\u00FCfen.";
+        } else {
+            out_error = L"Die Datei wurde seit der Pr\u00FCfung ge\u00E4ndert. Bitte den Ordner neu pr\u00FCfen, "
+                         L"damit die Schw\u00E4rzungen zur aktuellen Fassung passen.";
+        }
         return false;
     }
 
@@ -3951,6 +4092,7 @@ bool FileGuardController::RedactAndReplaceFinding(
         impl_->SuppressPathForMillis(snap.file_path, 8000);
 
         bool saved_ok = false;
+        DWORD save_err = 0;
 
         bool stream_ok = StreamDocumentPages(
             snap.file_path,
@@ -3969,11 +4111,11 @@ bool FileGuardController::RedactAndReplaceFinding(
                         edited_annotations ? *edited_annotations : empty_anns,
                         edited_crop ? *edited_crop : empty_crop,
                         exported, out_w, out_h)) {
-                    saved_ok = SaveBGRAToImageFile(exported, out_w, out_h, out_ext, tmp_path);
+                    saved_ok = SaveBGRAToImageFile(exported, out_w, out_h, out_ext, tmp_path, &save_err);
                     InferenceEngine::SecureZeroAndVerify(exported);
                 } else {
                     PaintBlackRedactionsInPlace(bgra, w, h, regs);
-                    saved_ok = SaveBGRAToImageFile(bgra, w, h, out_ext, tmp_path);
+                    saved_ok = SaveBGRAToImageFile(bgra, w, h, out_ext, tmp_path, &save_err);
                 }
                 InferenceEngine::SecureZeroAndVerify(bgra);
                 return false;
@@ -3982,8 +4124,14 @@ bool FileGuardController::RedactAndReplaceFinding(
         );
 
         if (!stream_ok || !saved_ok) {
-            DeleteFileW(tmp_path.c_str());
-            if (out_error.empty()) out_error = L"Geschw\u00E4rztes Bild konnte nicht gespeichert werden.";
+            DeleteFileW(ToExtendedPath(tmp_path).c_str());
+            if (out_error.empty()) {
+                out_error = L"Geschw\u00E4rztes Bild konnte nicht gespeichert werden";
+                if (save_err != 0) {
+                    out_error += L" (Fehlercode " + std::to_wstring(save_err) + L")";
+                }
+                out_error += L": " + tmp_path;
+            }
             return false;
         }
 
@@ -4056,8 +4204,8 @@ bool FileGuardController::RedactAndReplaceFinding(
         }
 
         if (!WriteFlattenedJpegPdf14ToFile(pdf_pages, tmp_pdf)) {
-            DeleteFileW(tmp_pdf.c_str());
-            out_error = L"Flattened PDF-1.4 konnte nicht geschrieben werden.";
+            DeleteFileW(ToExtendedPath(tmp_pdf).c_str());
+            out_error = L"Flattened PDF-1.4 konnte nicht geschrieben werden: " + tmp_pdf;
             return false;
         }
 
@@ -4073,11 +4221,12 @@ bool FileGuardController::RedactAndReplaceFinding(
         // The original mail is only deleted after an export that carries all of it (refused above otherwise)
         if (is_mail && delete_original_mail) {
             write_guard.Close();
-            DWORD attrs = GetFileAttributesW(snap.file_path.c_str());
+            const std::wstring src_ext = ToExtendedPath(snap.file_path);
+            DWORD attrs = GetFileAttributesW(src_ext.c_str());
             if (attrs != INVALID_FILE_ATTRIBUTES && (attrs & FILE_ATTRIBUTE_READONLY)) {
-                SetFileAttributesW(snap.file_path.c_str(), attrs & ~FILE_ATTRIBUTE_READONLY);
+                SetFileAttributesW(src_ext.c_str(), attrs & ~FILE_ATTRIBUTE_READONLY);
             }
-            if (!DeleteFileW(snap.file_path.c_str())) {
+            if (!DeleteFileW(src_ext.c_str())) {
                 out_error = L"_geschwaerzt.pdf erstellt, aber Original-Mail konnte nicht gel\u00F6scht werden.";
                 return false;
             }
@@ -4128,7 +4277,8 @@ bool FileGuardController::DeleteFinding(uint64_t finding_uid, bool secure_zero_w
 
     impl_->SuppressPathForMillis(fpath, 8000);
 
-    DWORD attrs = GetFileAttributesW(fpath.c_str());
+    const std::wstring fpath_ext = ToExtendedPath(fpath);
+    DWORD attrs = GetFileAttributesW(fpath_ext.c_str());
     if (attrs == INVALID_FILE_ATTRIBUTES) {
         // Already gone on disk
         {
@@ -4148,7 +4298,7 @@ bool FileGuardController::DeleteFinding(uint64_t finding_uid, bool secure_zero_w
     }
 
     if (attrs & FILE_ATTRIBUTE_READONLY) {
-        SetFileAttributesW(fpath.c_str(), attrs & ~FILE_ATTRIBUTE_READONLY);
+        SetFileAttributesW(fpath_ext.c_str(), attrs & ~FILE_ATTRIBUTE_READONLY);
     }
 
     if (!secure_zero_wipe) {
@@ -4162,13 +4312,13 @@ bool FileGuardController::DeleteFinding(uint64_t finding_uid, bool secure_zero_w
         op.fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI;
 
         int rc = SHFileOperationW(&op);
-        if (rc != 0 || op.fAnyOperationsAborted || GetFileAttributesW(fpath.c_str()) != INVALID_FILE_ATTRIBUTES) {
+        if (rc != 0 || op.fAnyOperationsAborted || GetFileAttributesW(fpath_ext.c_str()) != INVALID_FILE_ATTRIBUTES) {
             out_error = L"Verschieben in den Papierkorb fehlgeschlagen (Code " + std::to_wstring(rc) + L").";
             return false;
         }
     } else {
         HANDLE h = CreateFileW(
-            fpath.c_str(),
+            fpath_ext.c_str(),
             GENERIC_READ | GENERIC_WRITE,
             0,
             nullptr,
@@ -4178,7 +4328,7 @@ bool FileGuardController::DeleteFinding(uint64_t finding_uid, bool secure_zero_w
         );
         if (h == INVALID_HANDLE_VALUE) {
             h = CreateFileW(
-                fpath.c_str(),
+                fpath_ext.c_str(),
                 GENERIC_READ | GENERIC_WRITE,
                 FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
                 nullptr,
@@ -4216,7 +4366,7 @@ bool FileGuardController::DeleteFinding(uint64_t finding_uid, bool secure_zero_w
             out_error = L"Dateiinhalt konnte nicht vollst\u00E4ndig mit 0x00 \u00FCberschrieben werden.";
             return false;
         }
-        if (!DeleteFileW(fpath.c_str())) {
+        if (!DeleteFileW(fpath_ext.c_str())) {
             out_error = L"Datei wurde mit 0x00 \u00FCberschrieben, konnte aber nicht entfernt werden.";
             return false;
         }
@@ -4311,7 +4461,7 @@ namespace {
 
 void RemoveDirectoryRecursiveBestEffort(const std::wstring& dir) {
     if (dir.empty()) return;
-    std::wstring pattern = JoinWinPath(dir, L"*");
+    std::wstring pattern = ToExtendedPath(JoinWinPath(dir, L"*"));
     WIN32_FIND_DATAW ffd{};
     HANDLE hFind = FindFirstFileW(pattern.c_str(), &ffd);
     if (hFind != INVALID_HANDLE_VALUE) {
@@ -4319,22 +4469,23 @@ void RemoveDirectoryRecursiveBestEffort(const std::wstring& dir) {
             std::wstring name(ffd.cFileName);
             if (name == L"." || name == L"..") continue;
             std::wstring full = JoinWinPath(dir, name);
+            std::wstring full_ext = ToExtendedPath(full);
             if (ffd.dwFileAttributes & FILE_ATTRIBUTE_READONLY) {
-                SetFileAttributesW(full.c_str(), ffd.dwFileAttributes & ~FILE_ATTRIBUTE_READONLY);
+                SetFileAttributesW(full_ext.c_str(), ffd.dwFileAttributes & ~FILE_ATTRIBUTE_READONLY);
             }
             if (ffd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
                 if (!(ffd.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)) {
                     RemoveDirectoryRecursiveBestEffort(full);
                 } else {
-                    RemoveDirectoryW(full.c_str());
+                    RemoveDirectoryW(full_ext.c_str());
                 }
             } else {
-                DeleteFileW(full.c_str());
+                DeleteFileW(full_ext.c_str());
             }
         } while (FindNextFileW(hFind, &ffd));
         FindClose(hFind);
     }
-    RemoveDirectoryW(dir.c_str());
+    RemoveDirectoryW(ToExtendedPath(dir).c_str());
 }
 
 bool CreateSyntheticPiiPng(const std::wstring& path, const std::wstring& person_line) {
@@ -4400,7 +4551,7 @@ bool CreateSyntheticEmlFile(const std::wstring& path, bool with_zip_attachment =
               "\r\n" +
               body;
 
-    std::ofstream ofs(path, std::ios::binary | std::ios::trunc);
+    std::ofstream ofs(ToExtendedPath(path), std::ios::binary | std::ios::trunc);
     if (!ofs) return false;
     ofs.write(eml.data(), static_cast<std::streamsize>(eml.size()));
     ofs.flush();
@@ -4427,14 +4578,29 @@ bool WriteOleUnicodeProp(IStorage* pStg, const wchar_t* stm_name, const std::wst
 
 bool CreateSyntheticMsgFile(const std::wstring& path) {
     ScopedComInit com;
+    const std::wstring out_ext = ToExtendedPath(path);
     IStorage* pStg = nullptr;
+    ILockBytes* mem_lock = nullptr;
     HRESULT hr = StgCreateDocfile(
-        path.c_str(),
+        out_ext.c_str(),
         STGM_CREATE | STGM_READWRITE | STGM_SHARE_EXCLUSIVE,
         0,
         &pStg
     );
-    if (FAILED(hr) || !pStg) return false;
+    if (FAILED(hr) || !pStg) {
+        if (SUCCEEDED(CreateILockBytesOnHGlobal(nullptr, TRUE, &mem_lock)) && mem_lock) {
+            hr = StgCreateDocfileOnILockBytes(
+                mem_lock,
+                STGM_CREATE | STGM_READWRITE | STGM_SHARE_EXCLUSIVE,
+                0,
+                &pStg
+            );
+        }
+    }
+    if (FAILED(hr) || !pStg) {
+        if (mem_lock) mem_lock->Release();
+        return false;
+    }
 
     bool ok =
         WriteOleUnicodeProp(pStg, L"__substg1.0_0037001F", L"Synthetische Buchungsnotiz") &&
@@ -4446,6 +4612,43 @@ bool CreateSyntheticMsgFile(const std::wstring& path) {
         );
     pStg->Commit(STGC_DEFAULT);
     pStg->Release();
+    if (mem_lock) {
+        if (ok) {
+            mem_lock->Flush();
+            HGLOBAL hg = nullptr;
+            if (SUCCEEDED(GetHGlobalFromILockBytes(mem_lock, &hg)) && hg) {
+                const SIZE_T sz = GlobalSize(hg);
+                const void* data = GlobalLock(hg);
+                if (data && sz > 0) {
+                    HANDLE fh = CreateFileW(
+                        out_ext.c_str(),
+                        GENERIC_WRITE,
+                        0,
+                        nullptr,
+                        CREATE_ALWAYS,
+                        FILE_ATTRIBUTE_NORMAL,
+                        nullptr
+                    );
+                    if (fh == INVALID_HANDLE_VALUE) {
+                        ok = false;
+                    } else {
+                        DWORD written = 0;
+                        ok = (WriteFile(fh, data, static_cast<DWORD>(sz), &written, nullptr) != FALSE) &&
+                             (written == static_cast<DWORD>(sz));
+                        if (ok) FlushFileBuffers(fh);
+                        CloseHandle(fh);
+                    }
+                    GlobalUnlock(hg);
+                } else {
+                    if (data) GlobalUnlock(hg);
+                    ok = false;
+                }
+            } else {
+                ok = false;
+            }
+        }
+        mem_lock->Release();
+    }
     return ok;
 }
 
@@ -4583,23 +4786,35 @@ int RunFileGuardSelfTest() {
     wchar_t prev_heur[MAX_PATH * 2] = {0};
     DWORD prev_heur_len = GetEnvironmentVariableW(L"PRIVATESHOT_HEURISTICS_PATH", prev_heur, MAX_PATH * 2);
 
-    wchar_t tmp_base_buf[MAX_PATH] = {0};
-    if (GetTempPathW(MAX_PATH, tmp_base_buf) == 0) {
+    DWORD tmp_needed = GetTempPathW(0, nullptr);
+    if (tmp_needed == 0) {
         std::cerr << "[FAIL] GetTempPathW failed.\n";
+        return 1;
+    }
+    std::wstring tmp_base_buf(static_cast<size_t>(tmp_needed) + 1, L'\0');
+    DWORD tmp_len = GetTempPathW(tmp_needed + 1, tmp_base_buf.data());
+    if (tmp_len == 0 || tmp_len > tmp_needed) {
+        std::cerr << "[FAIL] GetTempPathW failed.\n";
+        return 1;
+    }
+    tmp_base_buf.resize(static_cast<size_t>(tmp_len));
+    std::wstring tmp_base = CanonicalizePath(tmp_base_buf);
+    if (tmp_base.empty()) {
+        std::cerr << "[FAIL] Could not normalize %TEMP%.\n";
         return 1;
     }
 
     std::wstring root_tmp = JoinWinPath(
-        tmp_base_buf,
+        tmp_base,
         L"ps_guard_selftest_" + std::to_wstring(GetCurrentProcessId()) + L"_" + std::to_wstring(GetTickCount64())
     );
     std::wstring cfg_dir = JoinWinPath(root_tmp, L"cfg");
     std::wstring scan_dir = JoinWinPath(root_tmp, L"vault");
     std::wstring extra_dir = JoinWinPath(root_tmp, L"extra");
-    CreateDirectoryW(root_tmp.c_str(), nullptr);
-    CreateDirectoryW(cfg_dir.c_str(), nullptr);
-    CreateDirectoryW(scan_dir.c_str(), nullptr);
-    CreateDirectoryW(extra_dir.c_str(), nullptr);
+    CreateDirectoryW(ToExtendedPath(root_tmp).c_str(), nullptr);
+    CreateDirectoryW(ToExtendedPath(cfg_dir).c_str(), nullptr);
+    CreateDirectoryW(ToExtendedPath(scan_dir).c_str(), nullptr);
+    CreateDirectoryW(ToExtendedPath(extra_dir).c_str(), nullptr);
 
     std::wstring iso_heur = JoinWinPath(cfg_dir, L"privateshot_heuristics.json");
     SetEnvironmentVariableW(L"PRIVATESHOT_HEURISTICS_PATH", iso_heur.c_str());
@@ -4747,7 +4962,7 @@ int RunFileGuardSelfTest() {
             return cleanup_all(10);
         }
         if (!ctrl.RedactAndReplaceFinding(png_uid, -1, nullptr, false, res_path, err) || res_path != second_copy ||
-            GetFileAttributesW(first_copy.c_str()) == INVALID_FILE_ATTRIBUTES) {
+            GetFileAttributesW(ToExtendedPath(first_copy).c_str()) == INVALID_FILE_ATTRIBUTES) {
             ctrl.Shutdown();
             std::cerr << "[FAIL] A second copy must get \" (2)\" instead of overwriting the first one.\n";
             return cleanup_all(10);
@@ -4764,7 +4979,7 @@ int RunFileGuardSelfTest() {
             return cleanup_all(10);
         }
         auto write_png_bytes = [&](const std::vector<uint8_t>& bytes) -> bool {
-            std::ofstream ofs(png_path, std::ios::binary | std::ios::trunc);
+            std::ofstream ofs(ToExtendedPath(png_path), std::ios::binary | std::ios::trunc);
             ofs.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
             ofs.flush();
             return ofs.good() && RestoreFileTimestampsExact(png_path, ftc, fta, ftw);
@@ -4822,7 +5037,7 @@ int RunFileGuardSelfTest() {
             std::cerr << "[FAIL] RedactAndReplaceFinding(MSG) failed: " << WideToUtf8(err) << "\n";
             return cleanup_all(11);
         }
-        if (GetFileAttributesW(msg_path.c_str()) != INVALID_FILE_ATTRIBUTES) {
+        if (GetFileAttributesW(ToExtendedPath(msg_path).c_str()) != INVALID_FILE_ATTRIBUTES) {
             ctrl.Shutdown();
             std::cerr << "[FAIL] Original .msg was not deleted when delete_original_mail=true.\n";
             return cleanup_all(12);
@@ -4850,7 +5065,7 @@ int RunFileGuardSelfTest() {
     {
         std::wstring err;
         if (!ctrl.DeleteFinding(eml_uid, true, err) ||
-            GetFileAttributesW(eml_path.c_str()) != INVALID_FILE_ATTRIBUTES) {
+            GetFileAttributesW(ToExtendedPath(eml_path).c_str()) != INVALID_FILE_ATTRIBUTES) {
             ctrl.Shutdown();
             std::cerr << "[FAIL] DeleteFinding(secure_zero_wipe=true) failed: " << WideToUtf8(err) << "\n";
             return cleanup_all(15);
@@ -4923,10 +5138,10 @@ int RunFileGuardSelfTest() {
         const bool mail_delete_refused =
             !ctrl.RedactAndReplaceFinding(mail_f.uid, -1, nullptr, true, res_path, err) &&
             err.find(L"nicht gel\u00F6scht") != std::wstring::npos &&
-            GetFileAttributesW(mail_zip.c_str()) != INVALID_FILE_ATTRIBUTES;
+            GetFileAttributesW(ToExtendedPath(mail_zip).c_str()) != INVALID_FILE_ATTRIBUTES;
         const bool mail_copied = ctrl.RedactAndReplaceFinding(mail_f.uid, -1, nullptr, false, res_path, err) &&
                                  res_path == mail_copy &&
-                                 GetFileAttributesW(mail_zip.c_str()) != INVALID_FILE_ATTRIBUTES;
+                                 GetFileAttributesW(ToExtendedPath(mail_zip).c_str()) != INVALID_FILE_ATTRIBUTES;
         ctrl.SetReplaceMode(GuardReplaceMode::COPY_BESIDE);
 
         const uint64_t big_fp_after = QuickContentFingerprint(big_pdf, fp_ok_after);
@@ -5015,8 +5230,8 @@ int RunFileGuardSelfTest() {
     {
         std::wstring ctx_dir = JoinWinPath(root_tmp, L"vault_ctx");
         std::wstring clips_dir = JoinWinPath(ctx_dir, L"clips_noisy");
-        CreateDirectoryW(ctx_dir.c_str(), nullptr);
-        CreateDirectoryW(clips_dir.c_str(), nullptr);
+        CreateDirectoryW(ToExtendedPath(ctx_dir).c_str(), nullptr);
+        CreateDirectoryW(ToExtendedPath(clips_dir).c_str(), nullptr);
 
         std::wstring corners_png = JoinWinPath(ctx_dir, L"weit_entfernt_kontext.png");
         std::wstring twopage_pdf = JoinWinPath(ctx_dir, L"zweiseitig_kontext.pdf");
@@ -5231,7 +5446,7 @@ int RunFileGuardSelfTest() {
     }
 
     {
-        std::ifstream cfg_in(JoinWinPath(cfg_dir, L"privateshot_guard.cfg"), std::ios::binary);
+        std::ifstream cfg_in(ToExtendedPath(JoinWinPath(cfg_dir, L"privateshot_guard.cfg")), std::ios::binary);
         std::string cfg_txt((std::istreambuf_iterator<char>(cfg_in)), std::istreambuf_iterator<char>());
         if (cfg_txt.find("Weber") != std::string::npos ||
             cfg_txt.find("Hartmann") != std::string::npos ||
@@ -5267,7 +5482,7 @@ int RunFileGuardSelfTest() {
         // Poisoned configuration: a drive root and a non-existent folder must be dropped.
         const std::wstring cfg_file = JoinWinPath(cfg_dir, L"privateshot_guard.cfg");
         {
-            std::ofstream poisoned(cfg_file, std::ios::binary | std::ios::trunc);
+            std::ofstream poisoned(ToExtendedPath(cfg_file), std::ios::binary | std::ios::trunc);
             poisoned << "root=\\\\?\\C:\\\n";
             poisoned << "root=C:\\__ps_missing_root__\n";
             poisoned << "exclude=\\\\?\\C:\n";

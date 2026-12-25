@@ -250,7 +250,7 @@ void LoadUiPreferences(float& out_scale, bool& out_dark, int& out_cvd, bool& out
 }
 
 void SaveUiPreferences() {
-    if (!g_app) return;
+    if (!g_app || g_bg_test.active || g_suppress_ui_pref_save) return;
     std::ofstream ofs(GetUiConfigPath(), std::ios::trunc);
     if (!ofs && !IsPortableModeActive()) {
         wchar_t appdata[MAX_PATH] = {0};
@@ -317,7 +317,7 @@ std::wstring FormatHotkeyLabel(UINT mods, UINT vk, bool short_form) {
     return s;
 }
 
-bool ApplyGlobalCaptureHotkey(HWND hwnd, UINT mods, UINT vk) {
+bool ApplyGlobalCaptureHotkey(HWND hwnd, UINT mods, UINT vk, bool persist) {
     if (!g_app) return false;
     if (hwnd && IsWindow(hwnd)) {
         UnregisterHotKey(hwnd, kHotkeyCaptureId);
@@ -332,7 +332,9 @@ bool ApplyGlobalCaptureHotkey(HWND hwnd, UINT mods, UINT vk) {
         g_app->hotkey_active = (ok != FALSE);
         g_app->hotkey_conflict = (ok == FALSE);
     }
-    SaveUiPreferences();
+    if (persist) {
+        SaveUiPreferences();
+    }
     if (hwnd && IsWindow(hwnd)) {
         InvalidateRect(hwnd, nullptr, FALSE);
     }

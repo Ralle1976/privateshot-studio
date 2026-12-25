@@ -38,6 +38,7 @@ privateshot_heuristics.json
 *.key
 privateshot_selftest_out.png
 native_selftest_redacted.png
+team_knowledge_pack.json
 *.png
 !docs/screenshots/*.png
 !docs/launch/*.png
