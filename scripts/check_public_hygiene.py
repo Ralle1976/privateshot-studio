@@ -154,6 +154,7 @@ ALLOWED_COMMIT_EMAILS: set[str] = set()
 LEGACY_COMMITTER_EMAIL_EXEMPTIONS: dict[str, str] = {
     "b24c1583caa340b7df3f0ca79b528887df241e90": "platform rebase-merge rewrote the committer",
     "fdd7447132e6b416507d0f315ea86d5f56278be6": "platform rebase-merge rewrote the committer",
+    "b3eaaf051cdeea133323fd8925477a7e7ef9a9fb": "platform rebase-merge rewrote the committer",
 }
 
 # The platform's merge UI stamps the account owner's verified address into the AUTHOR slot of the
