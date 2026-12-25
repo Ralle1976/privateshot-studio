@@ -1,6 +1,6 @@
 #pragma once
 
-// PrivateShot v3.0 Studio Engine: vector annotations, eyedropper & color math,
+// PrivateShot Studio Engine: vector annotations, eyedropper & color math,
 // iterative scanline flood-fill, non-destructive crop, hit-testing/handles,
 // unified 50-step undo/redo history, and the immutable 3-stage DSGVO export pipeline.
 

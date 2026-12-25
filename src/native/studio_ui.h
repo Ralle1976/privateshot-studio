@@ -1,6 +1,6 @@
 #pragma once
 
-// PrivateShot v3.0 Modern 4-Zone Studio UI Module
+// PrivateShot Modern 4-Zone Studio UI Module
 // Pure Win32 + GDI+ (0 network DLLs). Keeps main_win32.cpp clean by isolating:
 //   - 48px single-row header bar (mode switch, capture group, undo/redo, zoom, export, settings)
 //   - 38px dynamic context properties bar (tool-specific pills + HSV/Hex color trigger)

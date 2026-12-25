@@ -12,6 +12,7 @@
 #include <gdiplus.h>
 
 #include "ip_detect.h"
+#include "app_version.h"
 #include "privateshot_inference.h"
 #include "image_file_io.h"
 #include "window_capture.h"
@@ -177,15 +178,30 @@ int wmain(int argc, wchar_t** argv) {
     bool cli_open_guard_tab = false;
     std::wstring cli_open_image;
     for (int i = 1; i < argc; ++i) {
-        if (wcscmp(argv[i], L"--open-image") == 0 && i + 1 < argc) {
+        if (wcscmp(argv[i], L"--help") == 0 || wcscmp(argv[i], L"-h") == 0) {
+            PrintCliUsage(std::cout);
+            std::cout.flush();
+            return 0;
+        }
+        if (wcscmp(argv[i], L"--version") == 0) {
+            std::cout << "PrivateShot Studio v" << PRIVATESHOT_VERSION_STR << "\n";
+            std::cout.flush();
+            return 0;
+        }
+        if (wcscmp(argv[i], L"--open-image") == 0) {
+            if (i + 1 >= argc || argv[i + 1][0] == L'-') {
+                std::cerr << "[FAIL] --open-image requires a file path.\n";
+                return 2;
+            }
             cli_open_image = argv[++i];
             continue;
         }
         // A bare image path ("PrivateShot.exe shot.png", e.g. "Open with" in
-        // Explorer) opens that file; anything else is left to the options below.
+        // Explorer) opens that file; anything else is rejected below.
         if (argv[i][0] != L'-' && cli_open_image.empty() &&
             privateshot::imgio::IsSupportedImageExtension(argv[i])) {
             cli_open_image = argv[i];
+            continue;
         }
         if (wcscmp(argv[i], L"--enable-diag-pipe") == 0) {
             cli_enable_diag_pipe = true;
@@ -213,7 +229,11 @@ int wmain(int argc, wchar_t** argv) {
             TerminateProcess(GetCurrentProcess(), static_cast<UINT>(diag_rc));
             return diag_rc;
         }
-        if (wcscmp(argv[i], L"--test-lfm-background") == 0 && i + 2 < argc) {
+        if (wcscmp(argv[i], L"--test-lfm-background") == 0) {
+            if (i + 2 >= argc || argv[i + 1][0] == L'-' || argv[i + 2][0] == L'-') {
+                std::cerr << "[FAIL] --test-lfm-background requires <in.png> <out>.\n";
+                return 2;
+            }
             // Runs in the real main window against an isolated heuristics file next to the result
             g_bg_test.active = true; g_bg_test.png = argv[i + 1]; g_bg_test.out = argv[i + 2];
             std::wstring iso = g_bg_test.out + L".heuristics.json";
@@ -227,13 +247,21 @@ int wmain(int argc, wchar_t** argv) {
         if (wcscmp(argv[i], L"--test-lfm-native") == 0) {
             return RunNativeLfmTest();
         }
-        if (wcscmp(argv[i], L"--test-learning") == 0 && i + 1 < argc) {
+        if (wcscmp(argv[i], L"--test-learning") == 0) {
+            if (i + 1 >= argc || argv[i + 1][0] == L'-') {
+                std::cerr << "[FAIL] --test-learning requires a path.\n";
+                return 2;
+            }
             return RunLearningTest(argv[i + 1]);
         }
         if (wcscmp(argv[i], L"--test-knowledge-pack") == 0) {
             return RunKnowledgePackTest();
         }
-        if (wcscmp(argv[i], L"--validate-knowledge-pack") == 0 && i + 1 < argc) {
+        if (wcscmp(argv[i], L"--validate-knowledge-pack") == 0) {
+            if (i + 1 >= argc || argv[i + 1][0] == L'-') {
+                std::cerr << "[FAIL] --validate-knowledge-pack requires a file path.\n";
+                return 2;
+            }
             PS_KnowledgePackReport rep{};
             bool ok = InferenceEngine::ValidateKnowledgePackFile(argv[i + 1], rep);
             std::cout << "{\n"
@@ -246,7 +274,11 @@ int wmain(int argc, wchar_t** argv) {
                       << "}\n";
             return ok ? 0 : 1;
         }
-        if (wcscmp(argv[i], L"--export-knowledge-pack") == 0 && i + 1 < argc) {
+        if (wcscmp(argv[i], L"--export-knowledge-pack") == 0) {
+            if (i + 1 >= argc || argv[i + 1][0] == L'-') {
+                std::cerr << "[FAIL] --export-knowledge-pack requires a file path.\n";
+                return 2;
+            }
             InferenceEngine eng;
             if (!eng.InitializeFromEmbeddedResources(4, true)) {
                 std::cerr << "{\"ok\": false, \"error\": \"engine_init_failed\"}\n";
@@ -264,7 +296,11 @@ int wmain(int argc, wchar_t** argv) {
                       << "}\n";
             return ok ? 0 : 1;
         }
-        if (wcscmp(argv[i], L"--merge-knowledge-pack") == 0 && i + 1 < argc) {
+        if (wcscmp(argv[i], L"--merge-knowledge-pack") == 0) {
+            if (i + 1 >= argc || argv[i + 1][0] == L'-') {
+                std::cerr << "[FAIL] --merge-knowledge-pack requires a file path.\n";
+                return 2;
+            }
             InferenceEngine eng;
             if (!eng.InitializeFromEmbeddedResources(4, true)) {
                 std::cerr << "{\"ok\": false, \"error\": \"engine_init_failed\"}\n";
@@ -283,7 +319,11 @@ int wmain(int argc, wchar_t** argv) {
                       << "}\n";
             return ok ? 0 : 1;
         }
-        if (wcscmp(argv[i], L"--bench") == 0 && i + 2 < argc) {
+        if (wcscmp(argv[i], L"--bench") == 0) {
+            if (i + 2 >= argc || argv[i + 1][0] == L'-' || argv[i + 2][0] == L'-') {
+                std::cerr << "[FAIL] --bench requires <in.png> <out.json>.\n";
+                return 2;
+            }
             return RunBenchImage(argv[i + 1], argv[i + 2]);
         }
         if (wcscmp(argv[i], L"--inspect-resources") == 0) {
@@ -310,6 +350,10 @@ int wmain(int argc, wchar_t** argv) {
             return ok ? 0 : 1;
         }
         if (wcscmp(argv[i], L"--self-test") == 0) {
+            if (i + 1 < argc && argv[i + 1][0] == L'-') {
+                std::wcerr << L"[FAIL] Unexpected option after --self-test: " << argv[i + 1] << L"\n";
+                return 2;
+            }
             std::wstring out_png = (i + 1 < argc) ? argv[i + 1] : L"privateshot_selftest_out.png";
             return RunSelfTest(out_png);
         }
@@ -327,7 +371,11 @@ int wmain(int argc, wchar_t** argv) {
             TerminateProcess(GetCurrentProcess(), static_cast<UINT>(v2_rc));
             return v2_rc;
         }
-        if (wcscmp(argv[i], L"--render-studio-proof") == 0 && i + 1 < argc) {
+        if (wcscmp(argv[i], L"--render-studio-proof") == 0) {
+            if (i + 1 >= argc || argv[i + 1][0] == L'-') {
+                std::cerr << "[FAIL] --render-studio-proof requires an output directory.\n";
+                return 2;
+            }
             int proof_rc = RunRenderStudioProof(argv[i + 1]);
             std::cout.flush();
             std::cerr.flush();
@@ -335,7 +383,11 @@ int wmain(int argc, wchar_t** argv) {
             TerminateProcess(GetCurrentProcess(), static_cast<UINT>(proof_rc));
             return proof_rc;
         }
-        if (wcscmp(argv[i], L"--render-tray-proof") == 0 && i + 1 < argc) {
+        if (wcscmp(argv[i], L"--render-tray-proof") == 0) {
+            if (i + 1 >= argc || argv[i + 1][0] == L'-') {
+                std::cerr << "[FAIL] --render-tray-proof requires an output directory.\n";
+                return 2;
+            }
             int tray_proof_rc = RunRenderTrayProof(argv[i + 1]);
             std::cout.flush();
             std::cerr.flush();
@@ -357,7 +409,11 @@ int wmain(int argc, wchar_t** argv) {
             TerminateProcess(GetCurrentProcess(), static_cast<UINT>(tray_rc));
             return tray_rc;
         }
-        if (wcscmp(argv[i], L"--render-capture-proof") == 0 && i + 1 < argc) {
+        if (wcscmp(argv[i], L"--render-capture-proof") == 0) {
+            if (i + 1 >= argc || argv[i + 1][0] == L'-') {
+                std::cerr << "[FAIL] --render-capture-proof requires an output directory.\n";
+                return 2;
+            }
             int capture_rc = RunRenderCaptureProof(argv[i + 1]);
             std::cout.flush();
             std::cerr.flush();
@@ -366,7 +422,11 @@ int wmain(int argc, wchar_t** argv) {
             return capture_rc;
         }
         // The synthetic scene of the capture proofs, shown by a second PrivateShot.
-        if (wcscmp(argv[i], L"--proof-scene") == 0 && i + 1 < argc) {
+        if (wcscmp(argv[i], L"--proof-scene") == 0) {
+            if (i + 1 >= argc || argv[i + 1][0] == L'-') {
+                std::cerr << "[FAIL] --proof-scene requires an argument.\n";
+                return 2;
+            }
             EnablePerMonitorDpiAwareness();
             int scene_rc = privateshot::proof::RunSceneProcess(argv[i + 1]);
             std::cout.flush();
@@ -489,6 +549,10 @@ int wmain(int argc, wchar_t** argv) {
             TerminateProcess(GetCurrentProcess(), static_cast<UINT>(guard_rc));
             return guard_rc;
         }
+        std::wcerr << L"[FAIL] Unknown option or argument: " << argv[i] << L"\n";
+        std::cerr << "Run 'PrivateShot.exe --help' for usage.\n";
+        std::cerr.flush();
+        return 2;
     }
 
     EnablePerMonitorDpiAwareness();

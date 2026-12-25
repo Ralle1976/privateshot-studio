@@ -1,6 +1,6 @@
 #pragma once
 
-// PrivateShot v3.0 Modal Dialogs Module
+// PrivateShot Modal Dialogs Module
 // Pure Win32 + GDI+ (0 network DLLs). Extracted from main_win32.cpp:
 //   - AboutDialog (PaintAboutDialog / AboutDialogWndProc / RunAboutDialog)
 //   - ShortcutsAiDialog & F8 Knowledge Hub (PaintShortcutsAiDialogToDC /

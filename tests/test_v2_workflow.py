@@ -67,6 +67,7 @@ def test_native_v2_selftest_reports_all_guarantees(v2_selftest_output: str) -> N
         "v2 auto mask finds taskbar and address bar only",
         "v2 toast hides itself after the deadline without a dialog",
         "v2 burnt pixels are still opaque black after PNG encoding",
+        "v2 PNG roundtrip deletes its temporary file",
         "v2 quick-save never overwrites an existing file",
         "v2 quick-save keeps a traversal-shaped stem inside the target directory",
         "v2 clipboard rejects an invalid image and reports why",

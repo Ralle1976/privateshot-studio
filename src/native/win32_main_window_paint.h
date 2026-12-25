@@ -271,7 +271,7 @@ void PaintMainWindow(HWND hwnd, HDC hdc, int cw, int ch) {
                               Gdiplus::RectF(cx0, hero_top + 4.0f, cw_box, 20.0f), &sfC, &pillTxtBr);
 
                 Gdiplus::Font fHero(&ff, 20.0f, Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
-                gr.DrawString(L"PrivateShot v3.0 Studio \u2014 Erfassen, Schw\u00E4rzen & Annotieren", -1, &fHero,
+                gr.DrawString(L"PrivateShot v" PRIVATESHOT_VERSION_WSTR L" Studio \u2014 Erfassen, Schw\u00E4rzen & Annotieren", -1, &fHero,
                               Gdiplus::RectF(cx0 + 20.0f, hero_top + 34.0f, cw_box - 40.0f, 32.0f), &sfC, &mainBr);
 
                 Gdiplus::Font fCardT(&ff, 13.5f, Gdiplus::FontStyleBold, Gdiplus::UnitPixel);

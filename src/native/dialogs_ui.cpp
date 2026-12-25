@@ -7,6 +7,7 @@
 #include <cstring>
 #include <vector>
 
+#include "app_version.h"
 #include "studio_ui.h"
 #include "ui_text.h"
 
@@ -106,7 +107,7 @@ void PaintAboutDialog(HWND hwnd, HDC hdc, AboutDialogState* st) {
         Gdiplus::SolidBrush accBr(Gdiplus::Color(t.primary_bg));
         Gdiplus::SolidBrush whiteBr(Gdiplus::Color(0xFFFFFFFF));
 
-        gr.DrawString(L"PrivateShot  v3.0.0", -1, &fTitle, Gdiplus::PointF(pad + 60.0f * s, 16.0f * s), &mainBr);
+        gr.DrawString(L"PrivateShot  v" PRIVATESHOT_VERSION_WSTR, -1, &fTitle, Gdiplus::PointF(pad + 60.0f * s, 16.0f * s), &mainBr);
         gr.DrawString(L"Program by Ralle1976  \u2022  100 % Lokaler Screenshot- & Datei-Datenschutz", -1, &fAuthor,
                       Gdiplus::PointF(pad + 60.0f * s, 43.0f * s), host.dark_mode ? &subBr : &accBr);
 

@@ -39,6 +39,14 @@ def main() -> None:
 
     remove_previous_output(out_dir, out_zip)
     out_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        _build_portable_package(root, dist_name, out_dir, out_zip)
+    except BaseException:
+        remove_previous_output(out_dir, out_zip)
+        raise
+
+
+def _build_portable_package(root: Path, dist_name: str, out_dir: Path, out_zip: Path) -> None:
 
     # 1. Copy required signed runtime files + offline manual + public signing certificate
     exe_src = (root / "build" / "PrivateShot.exe") if (root / "build" / "PrivateShot.exe").is_file() else (root / "PrivateShot.exe")
@@ -67,6 +75,7 @@ def main() -> None:
         d1_src = Path(local_app) / "PrivateShot" / "models" / "d1-2B-ONNX" if local_app else Path()
         if not (d1_src / "onnx" / "decoder_q4.onnx").is_file():
             d1_src = root / "models" / "d1-2B-ONNX"
+    lfm_bundled = False
     if bundle_lfm and (d1_src / "onnx" / "decoder_q4.onnx").is_file() and (d1_src / "onnx" / "vision_encoder_q8.onnx").is_file():
         d1_dst = out_dir / "models" / "d1-2B-ONNX"
         (d1_dst / "onnx").mkdir(parents=True, exist_ok=True)
@@ -81,6 +90,7 @@ def main() -> None:
             s_file = d1_src / rel
             if s_file.is_file():
                 shutil.copy2(s_file, d1_dst / rel)
+        lfm_bundled = True
 
     # 2. Write portable.mode marker (keeps UI config + hashed Commit-Learning inside the portable folder)
     (out_dir / "portable.mode").write_text(
@@ -88,6 +98,11 @@ def main() -> None:
         encoding="utf-8",
     )
 
+    lfm_notice_line = (
+        "  - models\\d1-2B-ONNX (Bundled optional LiquidAI/d1-2B-ONNX weights + lfm_bpe.bin under LFM Open License v1.0, 0 Python required)\n"
+        if lfm_bundled
+        else "  - models\\d1-2B-ONNX (Not included in this archive; optional external download for deep scan)\n"
+    )
     # 3. Write NOTICE.txt
     (out_dir / "NOTICE.txt").write_text(
         f"PrivateShot v{APP_VERSION} (Portable Edition) — Program by Ralle1976\n"
@@ -96,7 +111,7 @@ def main() -> None:
         "Included Components:\n"
         "  - PrivateShot.exe (SHA-256 signed, static C++17 /MT + embedded DistilBERT INT8 NER [AFL-3.0] & Layout-Netz ONNX)\n"
         "  - onnxruntime.dll (SHA-256 signed by Microsoft Corporation, MIT, CPUExecutionProvider)\n"
-        "  - models\\d1-2B-ONNX (Optional bundled LiquidAI/d1-2B-ONNX weights + lfm_bpe.bin under LFM Open License v1.0, 0 Python required)\n"
+        f"{lfm_notice_line}"
         "  - PrivateShot_Hilfe.html (Offline manual & DSGVO verification guide)\n"
         "  - portable.mode (Zero-footprint marker: keeps UI & hashed learning files inside this folder)\n\n"
         "Privacy & Security Guarantees:\n"
@@ -196,21 +211,24 @@ def main() -> None:
         check=True,
     )
 
-    # Verify 100% Native C++17 LFM3 d1-2B-ONNX DeepScan inside portable folder with Python stripped from environment!
-    sys_root = os.environ.get("SYSTEMROOT") or os.environ.get("WINDIR") or ""
-    clean_env = os.environ.copy()
-    if sys_root:
-        clean_env["PATH"] = f"{sys_root}\\System32;{sys_root}"
-    clean_env["LOCALAPPDATA"] = str(out_dir)
-    lfm_res = subprocess.run(
-        [str(out_dir / "PrivateShot.exe"), "--test-lfm-native"],
-        cwd=str(out_dir),
-        env=clean_env,
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    print(lfm_res.stdout.strip())
+    # Verify 100% Native C++17 LFM3 d1-2B-ONNX DeepScan inside portable folder when optional model is bundled
+    if lfm_bundled:
+        sys_root = os.environ.get("SYSTEMROOT") or os.environ.get("WINDIR") or ""
+        clean_env = os.environ.copy()
+        if sys_root:
+            clean_env["PATH"] = f"{sys_root}\\System32;{sys_root}"
+        clean_env["LOCALAPPDATA"] = str(out_dir)
+        lfm_res = subprocess.run(
+            [str(out_dir / "PrivateShot.exe"), "--test-lfm-native"],
+            cwd=str(out_dir),
+            env=clean_env,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        print(lfm_res.stdout.strip())
+    else:
+        print("[INFO] Skipping --test-lfm-native (optional d1-2B-ONNX model is not bundled in this archive).")
 
     # 6. Create compressed ZIP package (lightweight core + models)
     if out_zip.exists():

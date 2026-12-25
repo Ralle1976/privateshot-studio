@@ -10,7 +10,7 @@ Thank you for helping improve PrivateShot. Because PrivateShot is a security- an
    - Never commit real screenshots, real personal names, emails, phone numbers, IBANs, secrets, `.env*` files, private IP addresses, or absolute local file paths.
    - Use exclusively synthetic dummy data (e.g., `Max Mustermann`, `alice@example.com`, RFC-5737 IPs `192.0.2.x`, official test IBANs) and relative paths.
    - Never commit large third-party model weights (`models/ner_mbert_*`, `models/lfm_bpe.bin`) or compiled binaries (`*.exe`, `*.dll`).
-   - **Use a GitHub noreply address as author and committer.** The hygiene gate scans the full history (`git log --all`) and rejects every commit whose author or committer used any other address, so a personal primary address would fail CI:
+   - **Use a GitHub noreply address as author and committer.** The hygiene gate scans the history of the checked-out head (`git log HEAD -p` plus commit headers) and rejects every commit whose author or committer used any other address; branch leaks surface at the PR/merge boundary, so a personal primary address would fail CI:
      ```powershell
      git config user.name  "Your GitHub Name"
      git config user.email "<your-id>+<your-name>@users.noreply.github.com"

@@ -1526,7 +1526,7 @@ void FileGuardView::Paint(
 
                 if (cur_ry + excl_hdr_h >= roots_list_clip_.Y && cur_ry <= roots_list_clip_.Y + roots_list_clip_.Height) {
                     wchar_t ex_hdr[80];
-                    swprintf_s(ex_hdr, L"\U0001F6AB Ausgeschlossene Ordner (%zu)", excluded_folders_.size());
+                    swprintf_s(ex_hdr, L"Ausgeschlossene Ordner (%zu)", excluded_folders_.size());
                     gr.DrawString(
                         ex_hdr, -1, &fBadge,
                         Gdiplus::RectF(roots_list_clip_.X + 6.0f * s, cur_ry, inner_row_w - 8.0f * s, excl_hdr_h),
@@ -1684,8 +1684,8 @@ void FileGuardView::Paint(
     Gdiplus::Font fDiagLbl(&ff, 10.2f * s, Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
     Gdiplus::Font fDiagSub(&ff, 9.4f * s, Gdiplus::FontStyleRegular, Gdiplus::UnitPixel);
     const wchar_t* diag_title = diag_on
-        ? L"\U0001F7E2 Lokale Diagnose-Pipe: AKTIV (SID+DPAPI)"
-        : L"\U0001F512 Lokale Diagnose-Pipe: AUS";
+        ? L"Lokale Diagnose-Pipe: AKTIV (SID+DPAPI)"
+        : L"Lokale Diagnose-Pipe: AUS";
     wchar_t diag_sub[160];
     if (diag_on) {
         swprintf_s(
@@ -1771,9 +1771,9 @@ void FileGuardView::Paint(
         privateshot::guard::GuardFilterMode::ALL_FINDINGS
     };
     wchar_t pill_lbls[3][80];
-    swprintf_s(pill_lbls[0], L"\U0001F3AF DSGVO-Kontext (%d)", open_context_count_);
-    swprintf_s(pill_lbls[1], L"\U0001F4B3 Harte Daten (%d)", open_hard_count_);
-    swprintf_s(pill_lbls[2], L"\U0001F4CB Alle (%d)", open_all_count_);
+    swprintf_s(pill_lbls[0], L"DSGVO-Kontext (%d)", open_context_count_);
+    swprintf_s(pill_lbls[1], L"Harte Daten (%d)", open_hard_count_);
+    swprintf_s(pill_lbls[2], L"Alle (%d)", open_all_count_);
 
     Gdiplus::Font fPill(&ff, 9.7f * s, Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
     for (int m = 0; m < 3; ++m) {
@@ -1838,12 +1838,12 @@ void FileGuardView::Paint(
                 emp_str =
                     L"Keine Dateien mit DSGVO-Dokumentkontext in dieser Ansicht.\n\n"
                     L"Isolierte Einzelnamen ohne Dokumentbezug (z. B. aus Spielen oder Videos) werden automatisch herausgefiltert.\n\n"
-                    L"\u00DCber den Filter \u201E\U0001F4CB Alle (" + std::to_wstring(open_all_count_) +
+                    L"\u00DCber den Filter \u201EAlle (" + std::to_wstring(open_all_count_) +
                     L")\u201C oben kannst du bei Bedarf s\u00E4mtliche Einzelfunde ohne Neu-Scan einsehen.";
             } else {
                 emp_str =
                     L"Keine Dateien mit harten Personendaten (IBAN, E-Mail, Telefon, Adresse, Steuer-ID, Geburtsdatum, Kreditkarte) in dieser Ansicht.\n\n"
-                    L"Wechsle oben auf \u201E\U0001F3AF DSGVO-Kontext\u201C oder \u201E\U0001F4CB Alle\u201C, um weitere Funde sofort ohne Neu-Scan einzusehen.";
+                    L"Wechsle oben auf \u201EDSGVO-Kontext\u201C oder \u201EAlle\u201C, um weitere Funde sofort ohne Neu-Scan einzusehen.";
             }
             gr.DrawString(
                 emp_str.c_str(), -1, &fBody,
@@ -2027,7 +2027,7 @@ void FileGuardView::Paint(
             L"2. Sofort schw\u00E4rzen & Original ersetzen (Zeitstempel bleibt exakt erhalten)\n"
             L"3. Datei l\u00F6schen (Papierkorb oder 0x00-Sicherheitsl\u00F6schung)\n"
             L"4. Unbedenklich / Ignorieren\n"
-            L"5. \U0001F6AB Ordner ausschlie\u00DFen (dauerhaft ausblenden)",
+            L"5. Ordner ausschlie\u00DFen (dauerhaft ausblenden)",
             -1, &fBody,
             Gdiplus::RectF(hintRc.X + 18.0f * s, hintRc.Y + 20.0f * s, hintRc.Width - 36.0f * s, hintRc.Height - 40.0f * s),
             nullptr, &mutedBr
@@ -2082,8 +2082,8 @@ void FileGuardView::Paint(
     FillRRect(gr, hit_preview_mode_, 5.5f * s, Gdiplus::Color(pm_bg));
     DrawRRect(gr, hit_preview_mode_, 5.5f * s, Gdiplus::Color(pm_brd), 1.2f);
     const wchar_t* pmode_lbl = preview_blackout_mode_
-        ? L"\U0001F441 Vorschau: Geschw\u00E4rzt testen"
-        : L"\U0001F441 Vorschau: Pr\u00FCfmodus (lesbar)";
+        ? L"Vorschau: Geschw\u00E4rzt testen"
+        : L"Vorschau: Pr\u00FCfmodus (lesbar)";
     gr.DrawString(pmode_lbl, -1, &fSmall, hit_preview_mode_, &sfC, preview_blackout_mode_ ? &whiteBr : &mainBr);
     ry += prev_hdr_h + 5.0f * s;
 
@@ -2275,7 +2275,7 @@ void FileGuardView::Paint(
     gr.DrawString(L"4. Unbedenklich / Ignorieren", -1, &fBtn, hit_act_ignore_, &sfC, file_usable ? &mainBr : &mutedBr);
     ay += btn_h2 + btn_gap;
 
-    // Row 4: [🚫 Ordner ausschließen]
+    // Row 4: [⊘ Ordner ausschließen]
     float btn_h3 = std::max(30.0f * s, col_right_.Y + col_right_.Height - ay - 10.0f * s);
     hit_act_exclude_folder_ = Gdiplus::RectF(rx, ay, rw, btn_h3);
     bool hov_excl = (can_excl_folder && hover_zone_ == HZ_ACT_EXCLUDE_FOLDER);
@@ -2287,10 +2287,10 @@ void FileGuardView::Paint(
     std::wstring sel_parent = ExtractParentFolder(sel->file_path);
     std::wstring sel_leaf = (!sel_parent.empty() && !IsBareDriveRootPath(sel_parent)) ? ExtractLeafName(sel_parent) : L"";
     std::wstring excl_lbl = sel_leaf.empty()
-        ? L"\U0001F6AB Ordner ausschlie\u00DFen"
-        : (L"\U0001F6AB Ordner ausschlie\u00DFen  \u2022  \u201E" + sel_leaf + L"\u201C");
-    gr.DrawString(
-        excl_lbl.c_str(), -1, &fBtn,
+        ? L"\u2298 Ordner ausschlie\u00DFen"
+        : (L"\u2298 Ordner ausschlie\u00DFen  \u2022  \u201E" + sel_leaf + L"\u201C");
+    ui::DrawText(
+        gr, excl_lbl.c_str(), fBtn,
         Gdiplus::RectF(hit_act_exclude_folder_.X + 8.0f * s, hit_act_exclude_folder_.Y, hit_act_exclude_folder_.Width - 16.0f * s, hit_act_exclude_folder_.Height),
         &sfC, can_excl_folder ? &mainBr : &mutedBr
     );
@@ -2561,8 +2561,8 @@ bool FileGuardView::OnLButtonDown(HWND hwnd, float fx, float fy, float ui_scale)
             bool ok = diag_toggle_cb_(next_on, err);
             if (ok) {
                 status_banner_ = next_on
-                    ? L"\U0001F7E2 Lokale Diagnose-Pipe aktiviert (SID-DACL + DPAPI gesch\u00FCtzt, 0 Netzwerk)."
-                    : L"\U0001F512 Lokale Diagnose-Pipe deaktiviert & Sitzungs-Token gel\u00F6scht.";
+                    ? L"Lokale Diagnose-Pipe aktiviert (SID-DACL + DPAPI gesch\u00FCtzt, 0 Netzwerk)."
+                    : L"Lokale Diagnose-Pipe deaktiviert & Sitzungs-Token gel\u00F6scht.";
                 status_banner_ok_ = true;
             } else {
                 status_banner_ = L"\u26A0 Diagnose-Pipe konnte nicht gestartet werden: " + (err.empty() ? L"Fehler" : err);

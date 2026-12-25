@@ -369,6 +369,51 @@ def test_package_cleanup_only_removes_own_output(tmp_path: Path):
     assert (other_dir / "keep.txt").is_file()
 
 
+def test_package_skips_lfm_native_without_model_and_cleans_on_failure(tmp_path: Path, monkeypatch):
+    """Issue #19: missing optional d1-2B-ONNX must not fail packaging; failures clean up."""
+    import subprocess
+
+    sys.path.insert(0, str(ROOT))
+    import package_portable
+
+    src_dir = tmp_path / "build"
+    src_dir.mkdir()
+    (src_dir / "PrivateShot.exe").write_bytes(b"exe")
+    (src_dir / "onnxruntime.dll").write_bytes(b"dll")
+    (tmp_path / "PrivateShot_Hilfe.html").write_text("<html></html>", encoding="utf-8")
+    monkeypatch.delenv("PRIVATESHOT_BUNDLE_LFM", raising=False)
+
+    calls: list[list[str]] = []
+
+    def fake_run(cmd, **kwargs):
+        calls.append(list(cmd))
+        return subprocess.CompletedProcess(cmd, 0, stdout='{"initialized":true,"ort_loaded":true,"ner_mbert_loaded":true,"zero_network_dlls":true}', stderr="")
+
+    monkeypatch.setattr(package_portable.subprocess, "run", fake_run)
+
+    out_dir = tmp_path / f"PrivateShot_Portable_v{package_portable.APP_VERSION}"
+    out_zip = tmp_path / f"PrivateShot_Portable_v{package_portable.APP_VERSION}.zip"
+    out_dir.mkdir()
+    package_portable._build_portable_package(tmp_path, out_dir.name, out_dir, out_zip)
+    assert out_zip.is_file()
+    assert all("--test-lfm-native" not in c for c in calls)
+    assert "Not included in this archive" in (out_dir / "NOTICE.txt").read_text(encoding="utf-8")
+
+    def boom_run(cmd, **kwargs):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(package_portable.subprocess, "run", boom_run)
+    package_portable.remove_previous_output(out_dir, out_zip)
+    out_dir.mkdir()
+    with pytest.raises(RuntimeError, match="boom"):
+        try:
+            package_portable._build_portable_package(tmp_path, out_dir.name, out_dir, out_zip)
+        except BaseException:
+            package_portable.remove_previous_output(out_dir, out_zip)
+            raise
+    assert not out_dir.exists() and not out_zip.exists()
+
+
 def test_package_metadata_is_consistent():
     """README/CHANGELOG version and package_portable must not drift apart."""
     import package_portable

@@ -276,13 +276,40 @@ int RunDevDiagCli(int argc, wchar_t** argv) {
     PS_DeepScanOptions lfm_opt;
     for (int i = 1; i < argc; ++i) {
         if (wcscmp(argv[i], L"--dev-diag") == 0) continue;
+        if (wcscmp(argv[i], L"--help") == 0 || wcscmp(argv[i], L"-h") == 0) {
+            std::cout << "Usage: PrivateShot.exe --dev-diag <in.png> <out.json> [--run-lfm] [--lfm-numbers-only] [--lfm-with-image] [--lfm-no-fallback] [--learn-boxes \"x,y,w,h;...\"] [--rescan <in2.png>] [--redact-png <out.png>]\n";
+            return 0;
+        }
         if (wcscmp(argv[i], L"--run-lfm") == 0) { run_lfm = true; continue; }
         if (wcscmp(argv[i], L"--lfm-numbers-only") == 0) { lfm_opt.ask_names = false; lfm_opt.visual_fallback = false; continue; }
         if (wcscmp(argv[i], L"--lfm-with-image") == 0) { lfm_opt.numbers_text_only = false; continue; }
         if (wcscmp(argv[i], L"--lfm-no-fallback") == 0) { lfm_opt.visual_fallback = false; continue; }
-        if (wcscmp(argv[i], L"--learn-boxes") == 0 && i + 1 < argc) { learn_boxes_arg = argv[++i]; continue; }
-        if (wcscmp(argv[i], L"--rescan") == 0 && i + 1 < argc) { rescan_png = argv[++i]; continue; }
-        if (wcscmp(argv[i], L"--redact-png") == 0 && i + 1 < argc) { redact_png = argv[++i]; continue; }
+        if (wcscmp(argv[i], L"--learn-boxes") == 0) {
+            if (i + 1 >= argc || argv[i + 1][0] == L'-') {
+                std::cerr << "[FAIL] --learn-boxes requires a value.\n";
+                return 1;
+            }
+            learn_boxes_arg = argv[++i]; continue;
+        }
+        if (wcscmp(argv[i], L"--rescan") == 0) {
+            if (i + 1 >= argc || argv[i + 1][0] == L'-') {
+                std::cerr << "[FAIL] --rescan requires an image path.\n";
+                return 1;
+            }
+            rescan_png = argv[++i]; continue;
+        }
+        if (wcscmp(argv[i], L"--redact-png") == 0) {
+            if (i + 1 >= argc || argv[i + 1][0] == L'-') {
+                std::cerr << "[FAIL] --redact-png requires an output PNG path.\n";
+                return 1;
+            }
+            redact_png = argv[++i]; continue;
+        }
+        if (argv[i][0] == L'-') {
+            std::wcerr << L"[FAIL] Unknown --dev-diag option: " << argv[i] << L"\n";
+            std::cerr << "Usage: PrivateShot.exe --dev-diag <in.png> <out.json> [--run-lfm] [--lfm-numbers-only] [--lfm-with-image] [--lfm-no-fallback] [--learn-boxes \"x,y,w,h;...\"] [--rescan <in2.png>] [--redact-png <out.png>]\n";
+            return 1;
+        }
         if (in_png.empty()) in_png = argv[i];
         else if (out_json.empty()) out_json = argv[i];
     }
@@ -580,6 +607,49 @@ int RunDevDiagCli(int argc, wchar_t** argv) {
         DeleteFileW(temp_db_path.c_str());
     }
     return rc_code;
+}
+
+void PrintCliUsage(std::ostream& out) {
+    out << "PrivateShot Studio v" << PRIVATESHOT_VERSION_STR << " — Offline Windows PII Redaction & Annotation Studio\n\n"
+        << "Usage:\n"
+        << "  PrivateShot.exe [options] [image_file]\n\n"
+        << "GUI options:\n"
+        << "  --open-image <file>             Open an image file in the Studio editor\n"
+        << "  --guard-tab                     Open directly on the File Guard (Datei-Waechter) tab\n"
+        << "  --enable-diag-pipe              Enable the opt-in local diagnostic named pipe\n"
+        << "  --enable-ip-address             Enable the opt-in IPv4/IPv6 detection layer for this run\n\n"
+        << "CLI / inspection options:\n"
+        << "  -h, --help                      Print this help text and exit\n"
+        << "  --version                       Print the version string and exit\n"
+        << "  --inspect-resources             Print embedded model & zero-network IAT status JSON\n"
+        << "  --validate-knowledge-pack <f>   Validate a Zero-PII Knowledge Pack JSON file\n"
+        << "  --export-knowledge-pack <f>     Export a Zero-PII Knowledge Pack JSON file\n"
+        << "  --merge-knowledge-pack <f>      Merge a Zero-PII Knowledge Pack JSON file\n"
+        << "  --bench <in.png> <out.json>     Benchmark detection on a synthetic image\n"
+        << "  --dev-diag <in.png> <out.json>  Run isolated developer diagnostics (see --dev-diag --help)\n\n"
+        << "Self-tests & proof renderers:\n"
+        << "  --self-test [out.png]           Run core native inference & redaction self-test\n"
+        << "  --test-v2-workflow              Run v2 redaction/export/clipboard self-tests\n"
+        << "  --test-v3-annotations           Run v3 annotation engine self-tests\n"
+        << "  --test-export-policy            Run export doubt policy self-tests\n"
+        << "  --test-ink-growth               Run ink-growth box coverage self-tests\n"
+        << "  --test-blur-scale               Run height-adaptive blur radius self-tests\n"
+        << "  --test-image-file-io            Run image decoder self-tests\n"
+        << "  --test-window-capture           Run window capture targeting self-tests\n"
+        << "  --test-snip-overlay             Run snip overlay self-tests\n"
+        << "  --test-scroll-capture           Run scroll stitcher & capture self-tests\n"
+        << "  --test-session-tray             Run session tray self-tests\n"
+        << "  --test-editor-view [dir]        Run editor pan/zoom self-tests\n"
+        << "  --test-file-guard               Run file guard self-tests\n"
+        << "  --test-diag-pipe                Run diagnostic pipe self-tests\n"
+        << "  --test-knowledge-pack           Run Zero-PII knowledge pack self-tests\n"
+        << "  --test-learning <dir>           Run offline learning regression self-test\n"
+        << "  --test-lfm-native               Run native LFM deep-scan self-test\n"
+        << "  --test-lfm-background <p> <o>   Run background deep-scan window self-test\n"
+        << "  --render-studio-proof <dir>     Render showcase Studio proof PNGs\n"
+        << "  --render-tray-proof <dir>       Render session tray proof PNGs\n"
+        << "  --render-capture-proof <dir>    Render capture proof PNGs\n"
+        << "  --proof-scene <dir>             Run the synthetic capture proof scene process\n";
 }
 
 } // namespace

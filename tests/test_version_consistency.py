@@ -93,3 +93,18 @@ def test_version_is_not_duplicated_as_a_literal_in_rc_files(app_version: str):
         for match in re.finditer(r"FILEVERSION\s+([\d,]+)", text):
             parts = match.group(1).split(",")
             assert ".".join(parts[:3]) == f"{major}.{minor}.{patch}", f"{path.name} FILEVERSION is stale"
+
+
+def test_app_version_header_and_ui_labels_stay_in_sync(app_version: str):
+    """Window title, empty-state headline, About dialog and README alt texts must not lag."""
+    hdr = (NATIVE / "app_version.h").read_text(encoding="utf-8")
+    assert f'#define PRIVATESHOT_VERSION_STR  "{app_version}"' in hdr
+    assert f'#define PRIVATESHOT_VERSION_WSTR L"{app_version}"' in hdr
+
+    for name in ("win32_app_state.h", "win32_main_window_paint.h", "dialogs_ui.cpp"):
+        text = (NATIVE / name).read_text(encoding="utf-8")
+        assert "PRIVATESHOT_VERSION_WSTR" in text, f"{name} must use PRIVATESHOT_VERSION_WSTR"
+        assert "v3.0" not in text, f"{name} still carries stale v3.0 label"
+
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    assert "![PrivateShot v3.0" not in readme, "README.md screenshot alt texts still carry v3.0"
