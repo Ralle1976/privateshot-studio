@@ -127,6 +127,10 @@ Das Enterprise-Vokabular wird deshalb ehrlich abgebildet, nicht behauptet:
 | Mandanten-/Sitzungs-Isolation | Aufnahme-Sitzung, Wächter-Sitzung, Editordokument, Ablage-Platz (Welle 22) | Jede Sitzung nullt ihre Puffer (`SecureZeroAndVerify`), auch bei Abbruch; sitzungsübergreifender Zustand sind nur die lokalen Lernkorrekturen und das Rechteck der letzten Region (vier Ganzzahlen, nur für die Laufzeit des Programms). |
 | Export-Scopes | 4 Exportwege: Speichern-Dialog, Wächter-Ersetzen, Zwischenablage (`F10`), Schnellspeichern (`F11`) | Alle 4 stehen hinter der einen Pforte (`ResolveExportDoubts`). Ein neuer Exportweg wird erst erlaubt, wenn er dieselbe Pforte nimmt — das ist die Erweiterungsnaht, keine Ausnahme. Die Ablage exportiert je Platz, nie gesammelt (B-10). |
 | Tier 1/2/3 | Datenklassen der Erkennung | **Tier 1** Geheimnisse (Schlüssel, Passwörter hinter Labeln, Karten, IBAN): harte Schwärzung, kein Prüfkasten. **Tier 2** Personendaten (Namen, Adressen, opt-in IP): Schwärzung, Unsicherheiten als gelbe Prüfkästen. **Tier 3** Oberflächen-Chrome (UI-Wortlisten, Stoppwörter): wird nie geschwärzt. Jeder neue Detektor benennt beim Einbau seine Klasse. |
+| Prozessrechte / Elevation | kein erhöhter Modus: Start „als Administrator" endet mit Meldung (Wand Block N) | Die Rechteprüfung liegt im Startpfad vor der Fenstererzeugung; alle Schreibpfade sind Benutzerpfade (Nutzer-Installer, portables ZIP, `%APPDATA%`). |
+| Sitzungs- und Anzeige-Wechsel | Sperre, Abmeldung, RDP-Trennung, Standby, Monitor-Hotplug, DPI-Wechsel | Jede laufende Aufnahme bricht ab und nullt — dieselben Wege wie `Esc`; der Editor klemmt die Ansicht; die letzte Region folgt der H4-Regel; nichts wird fortgesetzt (Wand Block N). |
+| Lokale IPC | Diagnose-Pipe (opt-in) | DACL auf die Benutzer-SID, `PIPE_REJECT_REMOTE_CLIENTS`, maschinengebundener Schlüssel; Antworten tragen Koordinaten und Vertrauenswerte, keinen OCR-Text, keine Bilder, keine Pfade (Wand Block N). |
+| Absturzberichte | Windows darf Minidumps mit Prozessspeicher schreiben | Benannte Grenze neben T6 (T16); Betriebsempfehlung: Fehlerberichte für PrivateShot unterdrücken — steht in Hilfe und Release-Text (Wand Block N). |
 
 ### Bedrohungstabelle (bestehende Abwehr, offener Rest)
 
@@ -150,6 +154,9 @@ Das Enterprise-Vokabular wird deshalb ehrlich abgebildet, nicht behauptet:
 | T8 | Gespeicherte „letzte Region“ wird zur Spur oder nimmt etwas anderes als erwartet | Nur vier Ganzzahlen, die Herkunft und ein Gültigkeitszeichen im RAM, nie Fenstertitel, auf den virtuellen Desktop geklemmt, Banner „Rahmen prüfen“ | Block H |
 | T9 | Lokalisierung übersetzt Erkennungs-Wortlisten mit oder bricht Format-Platzhalter | Katalog nur für Oberflächentext; Wortlisten sind Inhalts-Vokabular; Platzhalter-Parität je Zeichenkette als Test; keine Sprachdateien von der Platte | Block M |
 | T10 | Neue Tasten rangeln mit Inline-Textfeld, Zuschnitt, gewählter Annotation, Wächter-Reiter | Rangfolge festgeschrieben: Textfeld > Wächter-Reiter > Zuschnitt-Entwurf > gewählte Annotation > Ansicht; Fokusverlust und `Esc` beenden jeden Tastatur-Span | Blöcke I, K |
+| T14 | Erhöhter Prozess erreicht Bilddaten und Schreibpfade über den nötigen Bedarf hinaus | Start mit erhöhten Rechten wird abgelehnt (Meldung, Ende); kein erhöhter Modus | Block N; Abnahme N1 |
+| T15 | Sperre, Standby, Abmeldung oder RDP-Trennung lässt Aufnahme- und Sitzungszustand weiterlaufen | `WM_WTSSESSION_CHANGE` und `WM_POWERBROADCAST` rufen denselben Abbruch- und Nullungspfad wie `Esc`; nach dem Fortsetzen wird nichts fortgesetzt | Block N; Abnahme N2 |
+| T16 | Absturzberichte (WER/Minidumps) schreiben ungeschwärzten Prozessspeicher auf die Platte — Erweiterung von T6 | benannte Grenze; Betriebsempfehlung (WER-Dumps für PrivateShot unterdrücken) in Hilfe und Release-Text | Block N; bekannte Grenzen |
 
 ---
 

@@ -1,6 +1,6 @@
 # ACCEPTANCE_TESTS — Abnahme der Funktionswand
 
-Die Blöcke A bis E, H und I gehören zu einem Block in `docs/SPEC_WALL.md`; G, J, K, L und M
+Die Blöcke A bis E, H und I gehören zu einem Block in `docs/SPEC_WALL.md`; G, J, K, L, M und N
 zu einem Block in `docs/SPEC_WALL_SESSION.md`; Block F ist ein Messgerät ohne Wand-Block.
 „Grün“ heißt: der genannte Selbsttest läuft auf einem Windows-Knoten mit Exit-Code 0, der
 pytest-Wrapper ist grün, und der Screenshot-Beweis liegt vor. Was nicht grün ist, steht im
@@ -31,7 +31,9 @@ Was die festgeschriebenen Blöcke dazubringen: `--test-last-region` (H, neuer Sc
 erweitert `--test-snip-overlay` und bekommt dafür einen Ausgabeordner (heute nimmt der Schalter
 keinen an; Vorbild `--test-editor-view [dir]`); J und K erweitern `--test-session-tray` und
 `--test-editor-view`; L ist ein Quelltext-Wächter; M kommt ohne Schalter aus (neuer pytest
-`tests/test_ui_string_catalog.py`). Jeder neue Renderer kommt als eigener CI-Schritt dazu und
+`tests/test_ui_string_catalog.py`); N bringt Quelltext-Wächter und Hand-Tests mit —
+die Prüfung steht je Zeile, und was nur am echten Schreibtisch geht, ist als Hand-Test
+genannt und gehört ins Wellenprotokoll der Umsetzung. Jeder neue Renderer kommt als eigener CI-Schritt dazu und
 sein Beweisbild in die erwartete Liste der Windows-CI (`.github/workflows/ci.yml`, die Liste
 `wanted` im jeweiligen Schritt) und in die Tabelle des Wellenprotokolls
 (`docs/wave-23-privateshot-studio.md`, §6.1).
@@ -312,6 +314,19 @@ den pytest-Wrapper auf und den Renderer gar nicht. Beides als eigener Schritt is
 | M7 | Zahlen folgen der Sprache, Einheiten nicht | Formatfunktion: `0,99` (de) / `0.99` (en); `256 MiB` und `44 px` in beiden Sprachen gleich |
 | M8 | Die Antwort des Installers wird `lang=` — in der Datei, die das Programm zuerst liest | der Test wählt je einmal Deutsch und Englisch, unabhängig vom Knoten: nach der Antwort enthält `privateshot_ui.cfg` im Zielordner die Zeile mit der Wahl, und das Programm liest sie über denselben Pfad; `lang=de` und Wahl „English“: `lang=en`; `lang=de` und unveränderte Vorgabe: bleibt `lang=de` |
 
+## N. Betriebsgrenzen der Sitzung — Quelltext-Wächter und Hand-Tests *(noch nicht gebaut)*
+| # | Prüfung | Beleg |
+| --- | --- | --- |
+| N1 | Ein Start mit erhöhten Rechten endet mit Meldung, ehe ein Fenster oder eine Aufnahme entsteht; der Standardstart läuft | Quelltext-Wächter: die Rechteprüfung liegt im Startpfad vor der Fenstererzeugung; Hand-Test: Start „als Administrator“, Meldung, Ende |
+| N2 | Sperre, Abmeldung, RDP-Trennung und Standby brechen laufende Aufnahmen ab und nullen alle Puffer | Quelltext-Wächter: `WTSRegisterSessionNotification` ist registriert, und Sperre/Abmeldung/Trennung wie `WM_POWERBROADCAST` rufen denselben Abbruchpfad wie `Esc`; Nullung im Selbsttest geprüft. Hand-Test: Sitzung sperren und trennen, Pufferprüfung im Protokoll |
+| N3 | Anzeige-Wechsel bricht Overlay und Scroll-Aufnahme ab; im Editor wird die Ansicht geklemmt | Quelltext-Wächter: `WM_DISPLAYCHANGE` und `WM_DPICHANGED` rufen im Overlay den Abbruchpfad, im Editor dieselbe Klemmrechnung wie D10; Hand-Test Monitor an/ab und DPI-Wechsel |
+| N4 | Die letzte Region folgt nach einem Anzeige-Wechsel derselben Klemm-Regel wie H4 | dieselbe Rechenfunktion wie H4, kein zweiter Pfad (Quelltext-Wächter) |
+| N5 | Eine zweite Instanz (gleicher Benutzer) zeigt eine Meldung und endet | Quelltext-Wächter: benannter Mutex im Startpfad, vor Hotkey-Registrierung und Einstellungslesen; Hand-Test zweiter Start |
+| N6 | Beschädigte Werte der Einstellungsdatei fallen je Feld auf die Vorgabe; das Schreiben ist atomar | Selbsttest: Datei mit Müll-Werten laden → Vorgaben je Feld; Quelltext-Wächter: Schreiben über temporäre Datei und `ReplaceFileW`, kein direktes `trunc` |
+| N7 | Die Diagnose-Pipe weist fremde Benutzer und ferne Verbindungen ab; Antworten ohne OCR-Text, Bilder oder Pfade | bestehender Selbsttest (SID-DACL, `PIPE_REJECT_REMOTE_CLIENTS`) läuft unverändert grün; neue Zeile: der Antworttext enthält kein Text-, Bild- oder Pfadfeld |
+| N8 | Ein fremdes oder manipuliertes Lernpaket wird abgelehnt, ohne zu schreiben | Selbsttest: Paket einer fremden Maschine (Entschlüsselung scheitert) und Paket mit geänderter Prüfsumme → Meldung, Profilbyte-Vergleich vor/nach: unverändert; bestehende `pack_format`-Prüfung läuft unverändert |
+| N9 | Der Wächter verarbeitet die eigene Ausgabe nicht erneut, und eine Datei geht nicht zweimal durch einen Scan | Hand-Test: beobachteter Ordner, Datei schwärzen, Kopie erscheint ohne erneuten Scan; Quelltext-Wächter: Ausgabenamen sind übersprungen |
+
 ---
 
 ## Übergreifend
@@ -322,3 +337,4 @@ den pytest-Wrapper auf und den Renderer gar nicht. Beides als eigener Schritt is
 | X2 | Keine absoluten lokalen Pfade, keine privaten Adressen, keine KI-Artefakte | `python scripts/check_public_hygiene.py --history` |
 | X3 | Hilfe, Wiki, CHANGELOG, README nennen die Wege, die gebaut sind — je Scheibe: nach A1 die Tasten der Blöcke G; nach A4 den zweiten Hotkey mit Vorgabe `Umschalt+Druck`, seinem „Aus“ und dem Weg, ihn zu ändern; nach A3 den `F1`-Eintrag; nach A5 die Tasten der Blöcke I (mit den Sprungtasten) und K; nach A6 die Grenzen des Vergleichsblick-Schutzes in Hilfe und Release-Text | Lesen gegen die Liste der fertigen Scheiben: `PrivateShot_Hilfe.html` §1 + §6, `docs/wiki/Anleitung-Deutsch.md` §2, `docs/wiki/Architecture-and-Code-Map.md`, `CHANGELOG.md` `[Unreleased]`, `README.md`, `README.de.md` |
 | X4 | Build der Binärdatei auf einem Windows-Knoten | `python build_native.py` endet mit Exit-Code 0 |
+| X5 | Release-Manifeste tragen die freigegebene Version und ihre Herkunft | `release_readiness.py`/`release_checks.py`: die winget- und Scoop-Manifeste im Baum nennen die freigegebene Version, die URL zeigt auf das Release, der SHA-256 entspricht `SHA256SUMS.txt`, `DocumentUrl` ist gesetzt und permanent; der Release-Text trägt die Warnung zu `v3.0.0`/`v3.1.0` (das Schließen des offenen winget-PR #500041 bleibt §8 Schritt 6, Eigentümer) |

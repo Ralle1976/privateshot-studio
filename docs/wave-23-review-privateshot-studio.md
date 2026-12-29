@@ -125,3 +125,52 @@ erreichbar; H9 prüft ihn in beide Richtungen.
 - S — der Schreibtisch-Spike — ist Voraussetzung für A4 und A6 und kann in der CI nicht geleistet
   werden. Er ist die erste Handlung der Umsetzung.
 - Die Zahl der Zeichenketten je Bereich bleibt eine Schätzung bis zum Katalog.
+
+---
+
+## Teil 3 — Cross-Family Gegenaudit der Spec-Stufe 2 (2026-12-29)
+
+Ein dritter, kontextblinder Lauf — diesmal die Abnahmestufe selbst (Stage 2, „blinder
+Cross-Family EGM & Lücken-Veto"): ein Arbeiter der SubQ-Familie (`subq-savant-1.5` über den
+subq-MCP; fremd zur Modellfamilie der Stage-1-Kritiker), ohne Vorgeschichte, geladen mit
+`ROADMAP.md`, `DESIGN.md`, beiden Wänden, der Abnahme, dem Wellenprotokoll 23, der
+Release-Checkliste und der CI-Definition. Rolle im Auftrag: feindlicher Enterprise-Einkäufer
+(500 Arbeitsplätze) mit Chef-Architekten, Self-Pentest Stufe 1; die Scope-Grenzen
+(lokale Desktop-App, kein Netz, kein Konten-/Rollen-Modell) waren im Auftrag benannt und wurden
+respektiert — seine fünf Out-of-Scope-Hinweise fallen mit den Non-Goals zusammen.
+
+### 3.1 Urteil des Laufs
+
+**REJECT**: 12 Befunde (5 Blocker, 7 Major), fünf Freigabebedingungen. Jeder Befund wurde danach
+am Quelltext nachgeprüft; die Einordnung steht unten. Nach Übernahme der Schärfungen gelten die
+Bedingungen als erfüllt — das Endurteil dieser Stufe steht in 3.3.
+
+### 3.2 Einordnung der 12 Befunde
+
+| # | Befund (Schwere) | Am Quelltext | Einordnung und Fundstelle der Änderung |
+|---|---|---|---|
+| 1 | Erhöhter Prozess gegen Standardnutzer-Desktop; fehlende Entscheidung (Blocker) | kein Elevation-Check im Baum | **übernommen**: erhöhter Start wird abgelehnt (Wand Block N), `DESIGN.md` §3 + T14, Abnahme N1; Alternative (erhöhter Modus mit Warnung) verworfen — Nutzer-Installer braucht keine Adminrechte |
+| 2 | Sperre, RDP-Trennung, Standby, Benutzerwechsel ohne Vertrag (Blocker) | kein `WM_WTSSESSION_CHANGE`/`WM_POWERBROADCAST` im Baum | **übernommen**: Abbruch + Nullung über denselben Weg wie `Esc`, nichts wird fortgesetzt (Wand N, T15, Abnahme N2) |
+| 3 | Einstellungsdatei-Vertrag fehlt (Blocker) | bestätigt, aber **korrigiert**: kein `key=value`-Schema, sondern Zahlen-Tokens in fester Reihenfolge + `schlüssel=wert`-Zeilen (`win32_theme_prefs.h`, `LoadUiPreferences`/`SaveUiPreferences`); kaputte Werte fallen je Feld auf die Vorgabe. Nicht atomar (`std::ios::trunc` direkt) | **übernommen, geschärft**: Vertrag auf der Wand (Block N), atomares Schreiben als V1-Regel, Abnahme N6. ACL-/Symlink-Kapitel nicht übernommen — die Datei liegt je Benutzer im eigenen Profil bzw. neben der EXE des Benutzerordners |
+| 4 | Wissenspaket: Maschinenbindung und Fremd-Paket nicht spezifiziert (Blocker) | DPAPI + HMAC, `pack_format`-Prüfung, Fails-closed (`privateshot_inference.cpp`); Verhalten gebaut, Wandtext fehlte | **übernommen als Wandtext**: fremdes/manipuliertes Paket wird abgelehnt, kein Schreiben (Block N, Abnahme N8); die Rückfrage vor `--merge-knowledge-pack` steht bereits in §6.4 g |
+| 5 | Diagnose-Pipe ohne Zugriffskontrolle (Blocker) | **so nicht**: SID-DACL, `PIPE_REJECT_REMOTE_CLIENTS` und DPAPI-Token sind gebaut und im Selbsttest geprüft (`diag_pipe.cpp`, `CreateUserRestrictedPipeInstance`); Antworten tragen Koordinaten und Vertrauenswerte, keinen OCR-Text | **übernommen als Wandtext** (bestehender Vertrag, jetzt benannt): Block N, Abnahme N7 |
+| 6 | Zwischenablage `F10` als unkontrollierter Nebenausgang (Major) | Export-Tor deckt F10; Verlauf/Cloud der Zwischenablage ist OS-Verhalten | **teilweise übernommen**: Grenze als bekannte Grenze auf Block N; automatisches Leeren **abgelehnt** (neues Feature, YAGNI — im Wächter-Muster „Bekannte Grenzen“ gut aufgehoben) |
+| 7 | Wächter auf Netzlaufwerken/OneDrive (Major) | `GetDriveTypeW` erlaubt DRIVE_REMOTE bewusst; Reparse-Points werden übersprungen (`file_guard_engine.cpp`) | **teilweise übernommen**: Verhalten benannt (Block N), V1-Regel „eigene Ausgabe wird nicht erneut verarbeitet“ (Abnahme N9); OneDrive-Platzhalter sind Reparse-Points und heute schon übersprungen — jetzt dokumentiert |
+| 8 | Monitor-Hotplug/DPI während Overlay, Editor, Ablage (Major) | `WM_DISPLAYCHANGE` initialisiert nur die Edge-Slider (`win32_wndproc.h`) | **übernommen**: Overlay/Scroll brechen ab, Editor klemmt, letzte Region folgt H4 (Block N, T15-Nähe, Abnahme N3, N4) |
+| 9 | Mehrfachstart und konkurrierende Schreiber (Major) | kein Mutex im Baum | **übernommen**: zweite Instanz endet mit Meldung (Block N, Abnahme N5); Alternative (Argumente weiterreichen) notiert, verworfen |
+| 10 | Absturz-/WER-Dumps als Leckpfad jenseits von T6 (Major) | T6 nennt nur Auslagerung/Ruhezustand | **übernommen**: T16 (Erweiterung von T6), bekannte Grenze auf Block N, Betriebsempfehlung in Hilfe/Release-Text; `ROADMAP.md` (Carried forward) erweitert |
+| 11 | winget/Scoop-Manifest ohne prüfbaren Vertrag (Major) | §8 Schritt 6 nennt Inhalte, keine Prüfung | **übernommen**: Abnahme X5 — Release-Tor prüft Version, URL, SHA-256, `DocumentUrl`, Warnung im Release-Text |
+| 12 | Unsichere Tags bleiben Verteilstände (Major) | Warnung steht in Release-Text-Schritt und S10 | **teilweise übernommen**: prüfbarer Anteil in X5; das Schließen des offenen PR #500041 bleibt Eigentümer-Schritt (§8 Schritt 6) |
+
+### 3.3 Endurteil der Spec-Stufe 2
+
+Die fünf Bedingungen des Laufs: (1) Blocker 1–5 als Wandtext mit Abnahme — **erfüllt** (Block N,
+T14–T16, N1–N9); (2) Major 6–12 geschlossen oder als benannte Grenze — **erfüllt**; (3) die
+Entscheidungen §6.4 e/f/g/h vor Baubeginn und der Spike S vor A4 — **bereits erfüllt** (§6.1,
+S ist eigene Zeile vor A4); (4) das Release-Tor sperrt unsichere Verteilstände — **erfüllt**
+(X5); (5) schriftliches Review der Punkte — **dieser Teil 3**.
+
+**PASS für die Umsetzungsstufe (Stage 3)** — mit zwei ehrlichen Vorbehalten: Die Hand-Testzeilen
+(N1–N3, N5, N9) sind erst im Wellenprotokoll der Umsetzung Belege, und die Betriebsgrenzen (A8)
+sind ein neuer Scheibenplatz im Rahmenplan, den die Umsetzungswelle einhalten muss.
+

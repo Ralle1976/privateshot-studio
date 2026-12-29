@@ -9,7 +9,7 @@ Regeln der ersten Wand (RAM only, 0 Netzwerk-DLLs, keine Pfade nach außen, ein 
 Kette) gelten hier unverändert.
 
 Stand: Wave 23 (Spec-Stufe, 2026-12-29). Block G ist gebaut (Welle 22) und steht hier zum
-ersten Mal auf einer Wand. Die Blöcke J, K, L und M sind festgeschrieben und **noch nicht
+ersten Mal auf einer Wand. Die Blöcke J, K, L, M und N sind festgeschrieben und **noch nicht
 gebaut**; der Rahmenplan dafür steht in `docs/wave-23-privateshot-studio.md`.
 
 ---
@@ -232,6 +232,52 @@ Eine Taste hat genau einen Eigentümer. Von oben nach unten gewinnt die erste zu
 ### Bekannte Grenzen (bewusst akzeptiert)
 - Mehr als zwei Sprachen sind nicht geplant.
 - Die Texte der Erkennungs-Diagnose (Techniker-Ausgaben) bleiben deutsch.
+
+---
+
+## N. Betriebsgrenzen der Sitzung *(V1, festgeschrieben — noch nicht gebaut)*
+
+### Warum
+Der bisherige Umfang beschreibt die Sitzung am ruhigen Schreibtisch. Ein feindlicher
+Enterprise-Käufer fragt zuerst die Ränder ab: Was geschieht bei Sitzungssperre, Monitorwechsel,
+zweiter Instanz, erhöhtem Start — und wer darf die Diagnose-Pipe lesen? Dieser Block legt die
+Antworten fest, bevor Code entsteht. Er stammt aus dem Stage-2-Gegenaudit der Welle 23
+(`docs/wave-23-review-privateshot-studio.md`, Teil 3).
+
+### Verhalten
+| Situation | Verhalten |
+| --- | --- |
+| Programmstart mit erhöhten Rechten („als Administrator") | startet nicht: Meldung, Programm endet. PrivateShot braucht keine Adminrechte (Nutzer-Installer, portables ZIP); Drag & Drop in erhöhte Fenster blockiert Windows ohnehin |
+| Sitzung wird gesperrt, abgemeldet, RDP getrennt oder in Standby versetzt | laufende Aufnahmen (Overlay, Scroll-Aufnahme) brechen ab, Overlays werden zerstört, alle Puffer genullt und geprüft — dieselben Wege wie `Esc`. Nach dem Fortsetzen wird nichts fortgesetzt: keine angefangene Aufnahme, kein Vergleichsblick, kein offener Spann |
+| Monitor wechselt oder DPI ändert sich, während das Auswahl-Overlay oder eine Scroll-Aufnahme läuft | die Aufnahme bricht ab und nullt — dieselben Wege wie `Esc` |
+| Monitor wechselt oder DPI ändert sich im Editor | die Ansicht wird geklemmt (mindestens eine Bildzeile sichtbar, wie Block D), der Einpass-Modus rechnet neu; die Ablage bleibt |
+| Monitor wechselt mit gespeicherter letzter Region | dieselbe Klemm-Regel wie Block H (≥ 50 % Fläche, ≥ 2 × 2 px) |
+| Zweite Instanz startet (gleicher Windows-Benutzer) | die zweite Instanz zeigt eine Meldung und endet. Hotkeys und die Einstellungsdatei haben genau einen Eigentümer |
+| Die Einstellungsdatei fehlt, ist beschädigt oder enthält unplausible Werte | jedes Feld fällt auf seine Vorgabe zurück (heutiges Verhalten, jetzt Wandtext); die Datei wird erst beim nächsten Speichern neu geschrieben |
+| Das Programm wird beim Schreiben der Einstellungsdatei beendet | das Schreiben ist atomar: es überlebt entweder die alte oder die neue Datei — nie eine halbe |
+| Ein fremdes oder manipuliertes Lernpaket wird importiert | es wird abgelehnt: die Entschlüsselung ist maschinengebunden (DPAPI) und die Paketprüfung schlägt fehl — Meldung, kein Schreiben. Die Zusammenführung läuft nur über die bestehenden Wege (§6.4 g des Protokolls) |
+| Ein anderer Benutzer oder ein ferner Rechner verbindet sich zur Diagnose-Pipe | wird abgewiesen. Die Antworten enthalten Koordinaten und Vertrauenswerte, keinen OCR-Text, keine Bilder, keine Pfade. Die Pipe ist opt-in (heutiger Vertrag, jetzt Wandtext) |
+| Der Wächter hat eine Datei geschwärzt | seine eigene Kopie wird nicht erneut verarbeitet; eine beobachtete Datei geht nicht zweimal durch einen Scan |
+
+### Einstellungsdatei — Vertrag
+- Ort: portables ZIP → neben der EXE; installiert → `%APPDATA%\PrivateShot\privateshot_ui.cfg`.
+  Jeder Windows-Benutzer hat seine eigene Datei.
+- Format: Zahlenwerte in fester Reihenfolge (Maßstab, Dunkel, CVD, Muster, Verzögerung,
+  Aufnahme-Hotkey, Auto-Tiefenscan, Kategorien, Kategorien-Version), gefolgt von
+  `schlüssel=wert`-Zeilen (`diag_pipe=`, `quick_pattern=`; in V1: `lang=` und der zweite
+  Hotkey). Kein anderes Format, keine Sprachdatei, keine neue Datei.
+- Unbekannte `schlüssel=wert`-Zeilen werden gelesen und ignoriert; beim Schreiben gehen sie
+  verloren (bewusst akzeptiert — die Datei gehört dem Programm).
+- Leser und Schreiber ändern sich nur zusammen (Regel 6 dieser Wand).
+
+### Bekannte Grenzen (bewusst akzeptiert; Hilfe und Release-Text nennen sie)
+- Windows darf Prozessspeicher in die Auslagerungsdatei, den Ruhezustand und in
+  Absturzberichte (WER/Minidumps) schreiben (`DESIGN.md`, T6 und T16). Für verwaltete
+  Arbeitsplätze gilt die Betriebsempfehlung, Fehlerberichte für PrivateShot zu unterdrücken.
+- Die Zwischenablage (`F10`) nimmt nur das Ergebnis des Export-Tors; der
+  Zwischenablage-Verlauf und die Cloudbereitstellung der Zwischenablage sind
+  Betriebssystem-Verhalten außerhalb des Programms.
+- Ein erhöhter Modus ist keine Option — der erhöhte Start wird abgelehnt, nicht unterstützt.
 
 ---
 

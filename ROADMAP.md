@@ -109,12 +109,14 @@
 | A3 | `F1` opens the manual | L | L1–L4 |
 | A6 | Screen-share protection of the compare peek | J | J1–J6 |
 | A5 | Keyboard in the capture overlay (point, span, monitor jumps) and in the editor | I, K | I1–I8, K1–K6 |
+| A8 | Runtime boundaries from the Stage-2 audit: elevated start refused; lock, logoff, RDP disconnect, standby and display/DPI changes abort and zero running captures; single instance per user; atomic settings write; the file guard skips its own output | N | N1–N9 |
 
-Slices that share a file run one after another (`win32_wndproc.h`: A4, A3, A6, A5b;
-`win32_theme_prefs.h` and `dialogs_ui.cpp`: A4 and A7c; `win32_session_tray.h`: A6 and A5b;
-`studio_ui.*`: A5b and A7b/A7c; `main_win32.cpp`: A4 and A5a). The order, the owned paths and
-the three things that are called `A1` are in `docs/wave-23-privateshot-studio.md`, §6.1. Every
-slice that adds a line to the settings file changes its reader and its writer together (H10, M5).
+Slices that share a file run one after another (`win32_wndproc.h`: A4, A3, A6, A5b and A8;
+`win32_theme_prefs.h`: A4, A7c and A8; `dialogs_ui.cpp`: A4 and A7c; `win32_session_tray.h`:
+A6 and A5b; `studio_ui.*`: A5b and A7b/A7c; `main_win32.cpp`: A4, A5a and A8). The order, the
+owned paths and the three things that are called `A1` are in
+`docs/wave-23-privateshot-studio.md`, §6.1. Every slice that adds a line to the settings file
+changes its reader and its writer together (H10, M5).
 
 ### 4. English interface — `v3.4.0`
 - Block M. The catalog exists since B-6 (`v3.3.0`) with German text only; the translation
@@ -133,7 +135,7 @@ slice that adds a line to the settings file changes its reader and its writer to
 | Running prose, ~11 px print, heavy JPEG, slashed zeros; faces, handwriting, signatures, stamps | recognition limits; the manual mask is the way |
 | File guard: no Office documents, `.pst`, archives, file metadata | out of the promised formats (`README.md`, Known Limitations) |
 | Published accuracy figures are synthetic | `BENCHMARK_REPORT.md`; `benchmarks/run_benchmarks.py` does not run from the tree and `dataset_50` is not in the repository |
-| Windows may page RAM to disk or hibernation (`DESIGN.md`, T6) | not preventable without kernel rights; a named residual risk |
+| Windows may page RAM to disk or hibernation, and crash reports (WER minidumps) capture process memory (`DESIGN.md`, T6/T16) | not preventable without kernel rights; a named residual risk; the deployment note (suppress WER dumps for PrivateShot) sits in the help and the release text |
 | Releases carry a self-signed certificate; SmartScreen warns | a commercial EV/OV certificate is an owner decision |
 | No accessibility provider for UI automation | the hit rectangles exist (`ComputeStudioLayout`); keyboard paths I and K are the bridge until a provider is built (hook B-8) |
 | The compare peek (held Space) is visible to everyone who sees the screen or a screen share of it | it shows the original on purpose; block J closes this with `v3.3.0` (`docs/SPEC_WALL_SESSION.md`) |

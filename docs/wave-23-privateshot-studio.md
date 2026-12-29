@@ -355,7 +355,7 @@ bereitet die Artefakte vor und veröffentlicht nichts davon aus eigenem Antrieb.
 
 ---
 
-## 9. Kontextblinder Gegentest (zwei Läufe, Arbeiter anderer Modellfamilien)
+## 9. Kontextblinder Gegentest (drei Läufe, Arbeiter anderer Modellfamilien)
 
 Der vollständige Bericht — beide Urteile, jede übernommene und jede abgelehnte Änderung mit
 Fundstelle, der Beleg-Audit der neuen Code-Angaben — liegt in eigener Datei, weil dieses Protokoll
@@ -368,10 +368,12 @@ sonst die 500-Zeilen-Grenze des Projekts überschreitet:
 | 1 — Kritiker | **nicht freigegeben**: 1 Blocker, 18 Major, 6 Minor/Notiz | nur die Befunde 19 bis 25 kamen an |
 | 2 — Kritiker | **nicht freigegeben**: 2 Blocker, 6 Major, 5 Minor | 13 Befunde, vollständig; alle vier Freigabebedingungen abgearbeitet (Review-Datei, Teil 2) |
 | 2 — Auditor | erste Liste: 8 stimmen, 2 teils, 1 falsch (eine Annahme des Prüfauftrags, nicht der Spezifikation); neue Code-Angaben: 11 stimmen, 1 teils | — |
+| 3 — Stage-2-Gegenaudit (`subq-savant-1.5`, fremde Familie, kontextblind) | **REJECT**: 12 Befunde (5 Blocker, 7 Major) mit 5 Bedingungen, feindlicher Enterprise-Einkäufer; jede Code-Angabe danach am Baum geprüft, Schärfung übernommen — Endurteil der Stufe: **PASS** | `docs/wave-23-review-privateshot-studio.md`, Teil 3; Änderungen: Block N (Wand 2), T14–T16 (`DESIGN.md`), Abnahme N1–N9 und X5, Scheibe A8 (`ROADMAP.md`) |
 
 Stand danach: Beide Blocker des zweiten Laufs sind am Quelltext bestätigt und in Wänden, Abnahme
-und Schnitt-Tabelle behoben. Kein dritter Lauf hat die zuletzt geänderten Abschnitte gelesen
-(§11 Nr. 12).
+und Schnitt-Tabelle behoben. Der dritte Lauf hat die korrigierte Fassung kontextblind gelesen,
+REJECT gesprochen und seine Bedingungen wurden durch die Schärfung erfüllt (Teil 3, Abschnitt
+3.3). Kein vierter Lauf hat die durch Teil 3 geänderten Abschnitte gelesen (§11 Nr. 14).
 
 ---
 
@@ -472,3 +474,7 @@ mit den vier Datenschutz-Fixes, nicht an einer Prozentangabe.
 13. **Der Schreibtisch-Spike S ist nicht geleistet.** Ob `Umschalt+Druck` neben dem Aufnahme-Hotkey
     (`Strg+Umschalt+S`) registriert und was der Schutz auf einem echten Bildschirm einer
     Übertragung zeigt, ist weiterhin ungemessen. S ist die erste Handlung der Umsetzung, vor A4.
+14. **Der dritte Lauf (Stage 2) sprach REJECT zu dieser Fassung** — 12 Befunde, 5 Bedingungen
+    (Teil 3 der Review-Datei). Seine Schärfungen (Block N, T14–T16, Abnahme N1–N9 und X5,
+    Scheibe A8) hat kein weiterer kontextblinder Lauf gelesen; ihre Code-Angaben sind am Baum
+    nachgeprüft, die Hand-Testzeilen von N sind erst Belege, wenn die Umsetzung sie läuft.
