@@ -1,9 +1,14 @@
 # ACCEPTANCE_TESTS — Abnahme der Funktionswand
 
-Die Blöcke A bis E gehören zu einem Block in `docs/SPEC_WALL.md`; Block F ist ein
-Messgerät ohne Wand-Block. „Grün“ heißt: der genannte Selbsttest läuft auf einem
-Windows-Knoten mit Exit-Code 0, der pytest-Wrapper ist grün, und der Screenshot-Beweis
-liegt vor. Was nicht grün ist, steht im Wellenprotokoll unter „Grenzen“.
+Die Blöcke A bis E, H und I gehören zu einem Block in `docs/SPEC_WALL.md`; G, J, K, L und M
+zu einem Block in `docs/SPEC_WALL_SESSION.md`; Block F ist ein Messgerät ohne Wand-Block.
+„Grün“ heißt: der genannte Selbsttest läuft auf einem Windows-Knoten mit Exit-Code 0, der
+pytest-Wrapper ist grün, und der Screenshot-Beweis liegt vor. Was nicht grün ist, steht im
+Wellenprotokoll unter „Grenzen“.
+
+**Gebaut ist nur, was einen Lauf hat:** A bis G. Die Zeilen H bis M sind festgeschrieben und
+noch nicht gebaut (`docs/wave-23-privateshot-studio.md`) — sie nennen den Selbsttest, den die
+Umsetzungswelle liefert, und sind bis dahin kein Beleg.
 
 Alle Selbsttests laufen gegen die ausgelieferte Binärdatei:
 
@@ -13,16 +18,29 @@ Alle Selbsttests laufen gegen die ausgelieferte Binärdatei:
 .\build\PrivateShot.exe --test-snip-overlay
 .\build\PrivateShot.exe --test-scroll-capture
 .\build\PrivateShot.exe --test-editor-view
+.\build\PrivateShot.exe --test-session-tray
 .\build\PrivateShot.exe --render-capture-proof .\build\proofs
+.\build\PrivateShot.exe --render-tray-proof .\build\proofs
 ```
 
 Die pytest-Wrapper (`tests/test_image_file_io.py`, `tests/test_window_capture.py`,
-`tests/test_snip_overlay.py`, `tests/test_scroll_capture.py`, `tests/test_editor_view.py`)
-rufen dieselben Schalter auf und werten die Zeilen aus.
+`tests/test_snip_overlay.py`, `tests/test_scroll_capture.py`, `tests/test_editor_view.py`,
+`tests/test_session_tray.py`) rufen dieselben Schalter auf und werten die Zeilen aus.
 
-Die Windows-CI rendert die sechs Beweisbilder bei jedem Lauf und hält sie drei Tage als
-Artefakt `capture-proofs` bereit; der Lauf ist rot, wenn der Renderer scheitert oder eines
-fehlt. Angesehen werden sie von Menschen — das Rücklesen des Renderers prüft nur Stichproben.
+Was die festgeschriebenen Blöcke dazubringen: `--test-last-region` (H, neuer Schalter); I
+erweitert `--test-snip-overlay` und bekommt dafür einen Ausgabeordner (heute nimmt der Schalter
+keinen an; Vorbild `--test-editor-view [dir]`); J und K erweitern `--test-session-tray` und
+`--test-editor-view`; L ist ein Quelltext-Wächter; M kommt ohne Schalter aus (neuer pytest
+`tests/test_ui_string_catalog.py`). Jeder neue Renderer kommt als eigener CI-Schritt dazu und
+sein Beweisbild in die erwartete Liste der Windows-CI (`.github/workflows/ci.yml`, die Liste
+`wanted` im jeweiligen Schritt) und in die Tabelle des Wellenprotokolls
+(`docs/wave-23-privateshot-studio.md`, §6.1).
+
+Die Windows-CI erwartet heute elf Beweisbilder — sechs vom Aufnahme-Renderer
+(`--render-capture-proof`), fünf vom Editor-Selbsttest — und hält alles unter `build/proofs`
+drei Tage als Artefakt `capture-proofs` bereit; der Lauf ist rot, wenn der Renderer scheitert
+oder eines fehlt. Angesehen werden sie von Menschen — das Rücklesen des Renderers prüft nur
+Stichproben.
 
 Den Exit-Code des Renderers bekommt nur ein Aufrufer, der wartet: `PrivateShot.exe` ist ein
 Fensterprogramm, ein bloßer Aufruf in einem Skript wartet nicht und reicht den Code nicht
@@ -207,11 +225,100 @@ wird davon nichts.
 
 ---
 
+## G. Ablage, Prüfdurchlauf, Vergleichsblick — `--test-session-tray` *(gebaut, Welle 22)*
+
+Block G der Sitzungs-Wand (`docs/SPEC_WALL_SESSION.md`). Der pytest-Wrapper heißt
+`tests/test_session_tray.py`; die Zeilen folgen dem Wellenprotokoll 22.
+
+| # | Prüfung | Beleg im Selbsttest |
+| --- | --- | --- |
+| G1 | Budget-Rechnung unter normalem und knappem Arbeitsspeicher | 16 GiB frei → 5 Plätze / 256 MiB; 384 MiB frei → 1 Platz / 0 B |
+| G2 | Räumen bevorzugt exportierte Plätze und nullt beide Puffer | nach dem Einfügen von Platz 6 ist der älteste exportierte Platz weg; alle Bytes `0x00`, geprüft |
+| G3 | Vorschaubild enthält keine ungeschwärzten Pixel | klare Quelle unter einer Schwärzungs-Box → an der Stelle nur Schwarz (≤ 0x05) |
+| G4 | Der Wechsel ist verlustfrei | 1 → 2 → 1 ergibt Regionen, Annotationen und Verlaufstiefe von Platz 1 zurück |
+| G5 | „Alle nullen“ und Programmende räumen alles | alle Puffer aller Plätze `0x00`, Zähler 0 |
+| G6 | Prüfdurchlauf vorwärts und rückwärts mit Umlauf | Sprung über bereits entschiedene Kästen |
+| G7 | Der Ein-Bild-Modus bleibt pixelgleich | `check_showcase_freshness.py` Exit 0 (4/4 byte-identisch) |
+| G8 | Offline- und Null-Leck-Invarianten | 0 Netzwerk-DLLs in der PE-IAT; Hygiene-Gate Exit 0 |
+
+Screenshot-Beweis: `--render-tray-proof` schreibt `privateshot_wave22_single_clean.png`,
+`privateshot_wave22_tray_multi.png`, `privateshot_wave22_rapid_review.png` und
+`privateshot_wave22_compare_peek.png`. **Stand Wave 23:** Die CI ruft den Selbsttest nur über
+den pytest-Wrapper auf und den Renderer gar nicht. Beides als eigener Schritt ist Scheibe A1.
+
+## H. Letzte Region erneut aufnehmen — `--test-last-region` *(noch nicht gebaut)*
+| # | Prüfung | Beleg im Selbsttest |
+| --- | --- | --- |
+| H1 | Nach einer Bereichsaufnahme nimmt der Eintrag denselben Ausschnitt auf | Lage und Größe des zweiten Bildes gleich der ersten Auswahl; kein Overlay-Fenster wurde erzeugt |
+| H2 | Fenster-Klick und Monitor-Doppelklick hinterlassen deren Rechteck, nie einen Titel | Quelltext-Wächter: der Zustand trägt vier Ganzzahlen, die Herkunft und ein Gültigkeitszeichen, kein Textfeld; kein Leseaufruf für Fenstertitel im Code-Pfad |
+| H3 | Leerer Zustand | Menüeintrag ausgegraut; der Hotkey öffnet das Overlay mit der Hinweiszeile „Noch keine Region …“; kein Bild |
+| H4 | Monitor weggeklemmt | Rest ≥ 50 % und ≥ 2 × 2 px → Aufnahme des Rests, Banner nennt die neue Größe; darunter kein Bild, Overlay mit Hinweis „passt nicht mehr …“. Geprüft wird die Klemm-Rechnung rein: letzte Region und kleinerer virtueller Desktop als Werte, kein Monitor wird umgesteckt. Der echte Monitorwechsel ist ein Hand-Test am Schreibtisch; sein Ergebnis steht im Wellenprotokoll der Umsetzung |
+| H5 | Dieselbe Kette wie eine Bereichsaufnahme | gleiche Szene, gleiche Vorschlagsboxen wie der Overlay-Weg; automatische Zone-Maske an |
+| H6 | Nichts auf der Platte | Quelltext-Wächter: kein Schreibaufruf im Code-Pfad; die Einstellungsdatei enthält kein Rechteck |
+| H7 | Ein abgebrochenes Overlay ändert die letzte Region nicht | Rechteck vorher = nachher |
+| H8 | Das Hauptfenster kommt nie ins Bild — auch nicht auf dem Menüweg | Markierung im Hauptfenster vor der Aufnahme: 0 Pixel davon im aufgenommenen Bild |
+| H9 | Fehlerzustände der beiden Hotkeys | Vorgabe `Umschalt+Druck` nicht registrierbar (von einem anderen Fenster vorregistriert): kein Dialog, Menüeintrag nimmt weiter auf, Hotkey-Dialog zeigt „belegt“; selbst gewählte Kombination nicht registrierbar: Meldung; gleiche Kombination wie der Aufnahme-Hotkey — in **beide** Richtungen gesetzt: wird abgelehnt; „Aus“: kein zweiter Aufruf von `RegisterHotKey` |
+| H10 | Die gewählte Kombination überlebt das nächste Speichern | Roundtrip im Selbsttest: zweite Hotkey-Zeile setzen, eine andere Einstellung ändern (speichert die Datei neu), Datei neu laden: Kombination unverändert; „Aus“ bleibt „Aus“ |
+
+## I. Tastaturwahl im Overlay — `--test-snip-overlay` *(Erweiterung, noch nicht gebaut)*
+| # | Prüfung | Beleg im Selbsttest |
+| --- | --- | --- |
+| I1 | Pfeiltasten bewegen den Punkt um 1 px, `Strg` 10 px, geklemmt | Punkte am Desktop-Rand bleiben im Rand |
+| I2 | Das Ziel unter dem Tastatur-Punkt ist das der Maus an derselben Stelle | Trefferrechteck Tastatur = Trefferrechteck Maus, Punkt für Punkt |
+| I3 | `Umschalt+Pfeil` spannt auf, die Ecke folgt den Pfeiltasten | Anker bleibt, gegenüberliegende Ecke wandert |
+| I4 | `Eingabe` übernimmt einen Spann ab 2 × 2 px; darunter „Bereich zu klein“ | Bildgröße = Spann; kleiner Spann → Overlay bleibt |
+| I5 | Ohne Spann bleiben `Eingabe`/`Leertaste` = alle Monitore; `Strg+Eingabe` = Fenster | bestehende Zeile B11 läuft unverändert; Fensterfall über den Tastatur-Punkt |
+| I6 | `Esc` mit Spann: Spann weg, Overlay bleibt; zweiter `Esc`: Abbruch, Puffer genullt | Fenster vorhanden, Puffer nur Nullen |
+| I7 | Die Tastatur-Hinweiszeile erscheint erst nach dem ersten Tastendruck; **beide Fassungen nennen alle fünf Tasten** | Hinweiszeile vorher = „Ziehen = Bereich …“, nach Tastendruck mit Tastaturtext; Quelltext-Wächter: Lang- und Kurzfassung enthalten „Strg+Eingabe“ und „Esc“; Bild `privateshot_capture_overlay_keys.png` |
+| I8 | Sprungtasten: `Bild ↑`/`Bild ↓` in die Mitte des Monitors darüber/darunter, `Pos1`/`Ende` in die Mitte des linken/rechten Randmonitors | Punkt nach dem Sprung = Monitor-Mitte; kein Monitor dort: Punkt unverändert; mit Spann springt der Bereichs-Punkt, die Anker-Ecke nicht |
+
+## J. Vergleichsblick unter Bildschirmübertragung — `--test-session-tray` *(Erweiterung, noch nicht gebaut)*
+| # | Prüfung | Beleg im Selbsttest |
+| --- | --- | --- |
+| J1 | Während des Vergleichsblicks ist das Fenster von Aufnahmen ausgeschlossen | Rücklesen `GetWindowDisplayAffinity` direkt nach dem Start des Vergleichs: `WDA_EXCLUDEFROMCAPTURE`, auf Windows vor 10 2004 `WDA_MONITOR` — beides gilt als „geschützt“. Quelltext-Wächter: `SetWindowDisplayAffinity` wird im Programm mit genau einem Schutzwert aufgerufen, kein zweiter Versuch |
+| J2 | Jeder Weg, der den Vergleich beendet, hebt den Ausschluss auf — auch die ohne eigenes Fenster | Loslassen, Fokusverlust, Fensterwechsel, `Esc`, Export, Platzwechsel, Platz schließen, „Alle nullen“: Rücklesen = `WDA_NONE` |
+| J3 | Die Pille sagt die Wahrheit — in beide Richtungen | Rückleswert geschützt → „nur auf Ihrem Bildschirm“; nicht geschützt → „für Zuschauer sichtbar“. Den ungeschützten Fall erzwingt der Test mit einem Fenster, das keinen Ausschluss annimmt (untergeordnetes Fenster — der in der Microsoft-Beschreibung genannte Fehlerfall) — sonst bliebe der zweite Text nie geprüft |
+| J4 | Kein Zustand hält den Ausschluss ohne Vergleich | nach jedem Ereignis von J2 ist der Vergleichsblick aus und der Ausschluss weg; Quelltext-Wächter: das Zeichen „Vergleich aktiv“ wird nur in den zwei Befehlen (Beginn, Ende) gesetzt |
+| J5 | **Pixel-Beweis am echten Fenster:** ein echter Bildschirm-Ausschnitt enthält während des Vergleichs kein Originalpixel | Fenster sichtbar auf dem Schreibtisch, Original mit einer nur dort vorhandenen Kennfarbe; Bildschirm-Ausschnitt (BitBlt vom Bildschirm-DC) über dem Fensterrechteck: 0 Pixel der Kennfarbe. **Positive Kontrolle zuerst:** derselbe Ausschnitt ohne Vergleich muss die Kennfarbe zeigen; zeigt er sie nicht (kein sichtbarer Schreibtisch, z. B. im CI-Knoten), heißt die Zeile `[SKIP]` mit Grund — nie PASS. Auf jedem Knoten mit Schreibtisch (Entwicklerrechner, Release-Maschine) ist diese Zeile vor einem Release mit Block J Pflicht; das Release-Tor verlangt den Spike-Bericht (`docs/wave-23-privateshot-studio.md`, §6.4 e) |
+| J6 | Öffentliche Beweisbilder bleiben byte-identisch | `check_showcase_freshness.py` Exit 0 nach dem Einbau (4/4). Die Bilder malen in einen Speicher-DC und belegen J5 dadurch nicht — sie sind die Regression, nicht der Beweis |
+
+## K. Tastatur im Editor — `--test-editor-view` *(Erweiterung, noch nicht gebaut)*
+| # | Prüfung | Beleg im Selbsttest |
+| --- | --- | --- |
+| K1 | Pfeiltasten verschieben die Ansicht um 44 px auf dem Bildschirm (`Strg` 440 px) — bei jedem Maßstab dieselbe Strecke wie eine Mausrad-Rastung; Bild ↑/↓ um eine Arbeitsflächen-Höhe; Pos1/Ende an die Enden | Versatz auf dem Bildschirm vor/nach, bei 100 % und bei 10 % dieselbe Zahl; erste und letzte Zeile sichtbar (Beweisbild wie D4) |
+| K2 | Bei gewählter Vektor-Annotation bewegen die Pfeiltasten die Annotation (1 px, `Strg` 10 px) mit Verlaufsschritt | Annotationslage ändert sich, Versatz nicht; Verlauf +1 |
+| K3 | Ohne Auswahl schreiben die Tasten keinen Verlauf und keine Kopie | Verlaufsgröße gleich; Pufferzahl gleich (wie D11) |
+| K4 | Inline-Textfeld und Wächter-Reiter bekommen jede Taste | Tastendruck ändert den Versatz nicht |
+| K5 | Die Klemmung gilt | weit über die Enden hinaus: mindestens eine Zeile sichtbar |
+| K6 | Ohne Bild tun die Tasten nichts | Versatz und Maßstab unverändert |
+
+## L. F1 öffnet das Handbuch — Quelltext-Wächter (pytest) *(noch nicht gebaut)*
+| # | Prüfung | Beleg |
+| --- | --- | --- |
+| L1 | `F1` ruft den Handbuch-Öffner, nicht den Info-Dialog | der `VK_F1`-Zweig endet im Handbuch-Aufruf |
+| L2 | Der Info-Dialog bleibt an seinen Wegen | Marke, `ID_BTN_ABOUT` und Systemmenü rufen weiter den Info-Dialog |
+| L3 | Der Menüeintrag, die Hilfe-Tabelle und das CHANGELOG nennen `F1` | X3 |
+| L4 | Fehlt die Handbuchdatei, kommt die bestehende Meldung — kein Browser-Fenster | Quelltext-Wächter: `F1` endet im Handbuch-Öffner, der die Datei vor dem Aufruf prüft (heute `OpenHelpHtml`) |
+
+## M. Sprache der Oberfläche — `tests/test_ui_string_catalog.py` *(noch nicht gebaut)*
+| # | Prüfung | Beleg |
+| --- | --- | --- |
+| M1 | Jede sichtbare Zeichenkette kommt aus dem Katalog | Zahl der literalen breiten Zeichenketten **je überwachter Datei** gegen eine festgelegte Baseline. Überwacht: jede `.cpp`- und `.h`-Datei unter `src/native/` außer Selbsttests und Renderern (`*_selftest.*`, `win32_proofs.h`, `win32_tray_proof.h`), der CLI-Hilfe (`win32_cli_devtools.h`) und dem Katalog selbst (`ui_strings.*`). Dateiliste und Zahlen liegen im Test; eine fehlende Datei der Liste ist ein Fehler. Die Zahlen dürfen nur sinken; mit A7c stehen die Bereiche von Block M bei 0 |
+| M2 | Vollständig: jede Zeichenkette hat Deutsch und Englisch | ab dem Sprachschalter: fehlende Übersetzung = Testfehler; davor ist die Zahl der Einträge ohne Englisch eine Ratchet-Zahl, die nur sinkt |
+| M3 | Format-Platzhalter sind je Zeichenkette gleich | Anzahl und Reihenfolge der Platzhalter verglichen |
+| M4 | Erkennungs-Wortlisten sind nicht im Katalog | kein Eintrag des Katalogs ist Teil einer Wortliste |
+| M5 | `lang=` wird gelesen; fehlt die Zeile in einer vorhandenen Datei: Deutsch; keine Datei: Anzeigesprache | die Vorgabe ist eine reine Rechnung aus „Steht `lang=` in der Datei?“, „Gibt es eine Datei?“ und der Anzeigesprache; der Test füttert beide Sprachen (`de…` und eine andere), unabhängig vom Knoten: Datei mit `lang=en` → Englisch in beiden Fällen; Datei ohne `lang=` → Deutsch in beiden Fällen; keine Datei → Deutsch bzw. Englisch. **Roundtrip:** nach jedem Speichern steht die geltende Sprache in der Datei, auch die aus der Anzeigesprache gefolgerte |
+| M6 | Keine Sprachdatei von der Platte | Quelltext-Wächter: der Katalog hat keinen Leseaufruf |
+| M7 | Zahlen folgen der Sprache, Einheiten nicht | Formatfunktion: `0,99` (de) / `0.99` (en); `256 MiB` und `44 px` in beiden Sprachen gleich |
+| M8 | Die Antwort des Installers wird `lang=` — in der Datei, die das Programm zuerst liest | der Test wählt je einmal Deutsch und Englisch, unabhängig vom Knoten: nach der Antwort enthält `privateshot_ui.cfg` im Zielordner die Zeile mit der Wahl, und das Programm liest sie über denselben Pfad; `lang=de` und Wahl „English“: `lang=en`; `lang=de` und unveränderte Vorgabe: bleibt `lang=de` |
+
+---
+
 ## Übergreifend
 
 | # | Prüfung | Beleg |
 | --- | --- | --- |
 | X1 | Keine Netzwerk-DLL in der Importtabelle | `--inspect-resources` (bestehendes Gate) |
 | X2 | Keine absoluten lokalen Pfade, keine privaten Adressen, keine KI-Artefakte | `python scripts/check_public_hygiene.py --history` |
-| X3 | Hilfe, Wiki, CHANGELOG, README nennen die neuen Wege | Lesen gegen diese Liste: `PrivateShot_Hilfe.html` §1 + §6, `docs/wiki/Anleitung-Deutsch.md` §2, `docs/wiki/Architecture-and-Code-Map.md`, `CHANGELOG.md` `[Unreleased]`, `README.md`, `README.de.md` |
+| X3 | Hilfe, Wiki, CHANGELOG, README nennen die Wege, die gebaut sind — je Scheibe: nach A1 die Tasten der Blöcke G; nach A4 den zweiten Hotkey mit Vorgabe `Umschalt+Druck`, seinem „Aus“ und dem Weg, ihn zu ändern; nach A3 den `F1`-Eintrag; nach A5 die Tasten der Blöcke I (mit den Sprungtasten) und K; nach A6 die Grenzen des Vergleichsblick-Schutzes in Hilfe und Release-Text | Lesen gegen die Liste der fertigen Scheiben: `PrivateShot_Hilfe.html` §1 + §6, `docs/wiki/Anleitung-Deutsch.md` §2, `docs/wiki/Architecture-and-Code-Map.md`, `CHANGELOG.md` `[Unreleased]`, `README.md`, `README.de.md` |
 | X4 | Build der Binärdatei auf einem Windows-Knoten | `python build_native.py` endet mit Exit-Code 0 |

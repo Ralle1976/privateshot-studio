@@ -10,11 +10,13 @@ Referenzprodukte für den Vergleich sind ShareX und Greenshot (Datenschutz-Editi
 PrivatShot-eigener Anspruch: alles bleibt im RAM, nichts wird geschrieben). Beschrieben wird
 ausschließlich öffentlich sichtbares Verhalten.
 
-Stand: Wave 17. Die Editor-Anzeige (Block D) und die zweite Token-Lesung (Block E) sind die
-durch die Wave-17-Blaupause (`DESIGN.md`, `docs/wave-17-privateshot-studio.md`) festgelegten
-Kernfunktionen der nächsten Umsetzungswelle. Ältere Module (Bereichsaufnahme, Monitor-Wähler,
-Timer, Export) beschreibt diese Wand nicht nachträglich; sie werden ergänzt, sobald sie das
-nächste Mal angefasst werden.
+Stand: Wave 23 (Spec-Stufe, 2026-12-29). Die Blöcke A bis E sind umgesetzt und abgenommen.
+H und I sind festgeschrieben und **noch nicht gebaut** — sie sind der Umfang der nächsten
+Code-Wellen (`docs/wave-23-privateshot-studio.md`). Was in der Editor-Sitzung geschieht
+(Ablage, Prüfdurchlauf, Vergleichsblick, Tastatur im Editor, Handbuch, Sprache), steht auf der
+zweiten Wand: `docs/SPEC_WALL_SESSION.md`. Ältere Module (Monitor-Wähler, Timer, Export)
+beschreibt diese Wand nicht nachträglich; sie werden ergänzt, sobald sie das nächste Mal
+angefasst werden.
 
 ---
 
@@ -204,8 +206,9 @@ Produkt; Verschieben ist ein eigener Eingang (Rad, mittlere Taste) am selben Bef
 - Das Bild verdeckt nie das Banner oder die Knöpfe des Datei-Wächters (Wellen-16-Regel bleibt).
 
 ### Bekannte Grenzen (bis entschieden)
-- Tastatur-Verschiebung (Pfeiltasten, Bild auf/ab), `Strg`+Rad-Zoom und `Umschalt`+Rad
-  (waagerecht) sind Erweiterungshaken (B-1), kein Umfang dieser Stufe.
+- `Strg`+Rad zoomt auf den Zeiger (gebaut). Tastatur-Verschiebung (Pfeiltasten, Bild auf/ab,
+  Pos1/Ende) ist als Block K auf der Sitzungs-Wand festgeschrieben (noch nicht gebaut).
+  `Umschalt`+Rad (waagerecht) bleibt Erweiterungshaken B-1.
 - Der 26-px-Neuanpass, wenn ein Banner erscheint oder verschwindet, bleibt — die
   Eigentümer-Entscheidung über die immer freie Zeile steht aus; der Blueprint-Default ist
   „bei Bedarf" (`DESIGN.md` §1).
@@ -238,6 +241,118 @@ für den Fallback-Zweig der Erkennung; das Windows-OCR-Frontend hat die Lücke n
 
 ---
 
+## H. Letzte Region erneut aufnehmen *(V1, festgeschrieben — noch nicht gebaut)*
+
+### Warum
+Serienaufnahmen desselben Ausschnitts (ein Dialog, ein Protokoll, ein Kartenbereich) kosten
+heute jedes Mal das volle Auswahl-Overlay. ShareX und Greenshot nehmen die letzte Region mit
+einem Tastendruck neu auf.
+
+### Einstiege
+| Einstieg | Erwartung |
+| --- | --- |
+| **„Ansicht ▾“ → „Letzte Region erneut aufnehmen“** (mit Tastenangabe, sobald der zweite Hotkey registriert ist) | nimmt denselben Bildschirmausschnitt sofort neu auf — ohne Auswahl-Overlay |
+| zweiter Hotkey (Vorgabe **Umschalt+Druck**; im Hotkey-Dialog abschaltbar oder neu belegt) | derselbe Befehl |
+
+### Regeln
+- Gespeichert wird **nur das Rechteck**: Lage und Größe auf dem virtuellen Desktop und die
+  Herkunft (Bereich, Fenster, Monitor, alle Monitore) — vier Ganzzahlen, die Herkunft und ein
+  Gültigkeitszeichen im RAM, sonst nichts (`DESIGN.md`, B-7). Nie ein Fenstertitel (Titel tragen
+  Namen), nie Bilddaten, nichts auf der Platte.
+- Jede vollendete Overlay-Auswahl überschreibt die letzte Region: Ziehen, Klick, Doppelklick,
+  `Eingabe`/`Leertaste` und die Tastaturwahl aus Block I. Der gewählte Bereich einer
+  Scroll-Aufnahme zählt ebenfalls — die erneute Aufnahme zeigt dann den jetzigen Stand, ohne zu
+  scrollen. Ein abgebrochenes Overlay ändert nichts.
+- Die erneute Aufnahme ist eine Aufnahme wie jede andere: dieselbe Kette (Scan → Boxen →
+  Schutz-Ebene → Export-Tor), automatische Zone-Maske an, die eingestellte Verzögerung gilt,
+  das vorherige Bild wandert in die Ablage. Kein Overlay, kein Klick, kein zweiter Pfad.
+- Das Rechteck wird auf den **aktuellen** virtuellen Desktop geklemmt. Bleiben weniger als
+  50 % der Fläche oder weniger als 2 × 2 px übrig, wird **nichts** aufgenommen: das normale
+  Overlay öffnet, seine Hinweiszeile sagt „Letzte Region passt nicht mehr auf diese
+  Bildschirme — Bereich neu wählen“.
+- Noch keine Region gespeichert: der Menüeintrag ist ausgegraut; der Hotkey öffnet das normale
+  Overlay mit „Noch keine Region aufgenommen — Bereich ziehen“.
+- Das Hauptfenster wird vor der Aufnahme wie bei jeder Aufnahme aus dem Weg geräumt — auch vom
+  Menüweg aus kommt es nie ins Bild.
+- Im Hotkey-Dialog steht eine zweite Zeile „Letzte Region“: **Umschalt+Druck** · **Taste …** ·
+  **Aus**. Steht dort „belegt“, ist die gewählte Kombination nicht registriert. Gespeichert wird
+  als eine zusätzliche Zeile der bestehenden Einstellungsdatei; eine neue Datei gibt es nicht.
+  **Die Zeile überlebt jedes spätere Speichern:** Die Datei entsteht bei jedem Speichern neu
+  (Theme, Verzögerung, Aufnahme-Hotkey), deshalb schreibt das Programm sie jedes Mal mit —
+  sonst stünde nach der nächsten Einstellungsänderung ein toter Hotkey im Dialog.
+
+### Banner
+„Letzte Region erneut aufgenommen — Rahmen prüfen (B × H px).“ Der Hinweis bleibt, weil
+**derselbe Bereich nicht dasselbe Fenster** ist: zwischen zwei Aufnahmen kann dort etwas anderes
+stehen.
+
+### Fehlerzustände
+| Situation | Verhalten |
+| --- | --- |
+| Die **Vorgabe** `Umschalt+Druck` lässt sich nicht registrieren (von einem anderen Programm belegt, z. B. einem zweiten Screenshot-Werkzeug) | **kein Dialog** — niemand wird beim Start gestört, der die Funktion nie nutzt; der Menüeintrag funktioniert weiter, der Hotkey-Dialog zeigt an der Zeile „belegt“; beim nächsten Start wird erneut registriert |
+| Eine **selbst gewählte** Kombination lässt sich nicht registrieren | dieselbe Meldung wie beim Aufnahme-Hotkey; die bisherige Kombination bleibt gültig |
+| Der zweite Hotkey ist mit der Kombination des Aufnahme-Hotkeys belegt (oder umgekehrt) | wird nicht angenommen; der Dialog sagt „Für die Aufnahme belegt“ bzw. „Für die letzte Region belegt“ |
+| Der zweite Hotkey ist aus | Menüeintrag bleibt; beim Start wird nichts zweites registriert |
+
+### Bekannte Grenzen (bewusst akzeptiert)
+- Keine benannten Bereiche, kein Verlauf, keine Region je Programm (Erweiterungshaken B-7).
+- Die eingestellte Verzögerung gilt wie bei jeder Aufnahme. Einen Monitor-Wähler gibt es hier
+  nicht: das Rechteck bestimmt die Bildschirme. Ein eigenes Verhalten je Region gibt es nicht.
+
+---
+
+## I. Bereich mit der Tastatur auswählen *(V1, festgeschrieben — noch nicht gebaut)*
+
+### Warum
+Heute geht ohne Maus nur „alle Monitore“ (`Eingabe`/`Leertaste`). Ein Bereich, ein Fenster
+oder ein Monitor sind nur mit der Maus wählbar — für Tastatur-Nutzer ein echter Ausschluss.
+ShareX und Greenshot können beides.
+
+### Gesten (im Auswahl-Overlay)
+| Taste | Ergebnis |
+| --- | --- |
+| **Pfeiltasten** | bewegen den Punkt um 1 px (`Strg`: 10 px), geklemmt auf den virtuellen Desktop. Der Punkt startet an der Zeigerposition. Das Ziel unter dem Punkt wird sofort markiert — wie beim Überfahren mit der Maus |
+| **Umschalt+Pfeil** | beginnt an der Stelle des Punktes einen Bereich: der Punkt wird zur Anker-Ecke. Danach bewegen die Pfeiltasten (mit oder ohne `Umschalt`) die gegenüberliegende Ecke — den Bereichs-Punkt |
+| **Bild ↑ / Bild ↓** · **Pos1 / Ende** | springen denselben Punkt in die Mitte des Monitors darüber / darunter · des linken / rechten Randmonitors. Mit Spann springt der Bereichs-Punkt, die Anker-Ecke bleibt. Gibt es dort keinen Monitor, ändert sich nichts |
+| **Eingabe / Leertaste** | ohne Spann: alle Monitore (unverändert); mit Spann ab 2 × 2 px: genau dieser Bereich |
+| **Strg+Eingabe** | Fenster unter dem Punkt (Trefferregel Block B); nur ohne Spann |
+| **Esc** | mit Spann: Spann zurück, Punkt bleibt; ohne Spann: Abbruch wie bisher |
+
+Bewegt sich die Maus, folgt der Punkt dem Zeiger — auch der Bereichs-Punkt eines laufenden
+Bereichs; dessen Anker-Ecke bleibt, wo sie begonnen wurde.
+
+### Regeln
+- **Ein Pfad.** Die Tastatur setzt nur den Punkt bzw. die Ecke; Treffer, Rahmen und Übernahme
+  sind dieselben Funktionen wie für die Maus. Was die Tastatur übernimmt, ist genau das, was
+  der Rahmen zeigt.
+- **Maus zuerst.** Die Hinweiszeile bleibt, wie sie ist. Erst nach dem ersten Tastendruck steht
+  dort zusätzlich „Pfeile = Punkt · Umschalt+Pfeile = Bereich · Eingabe = übernehmen ·
+  Strg+Eingabe = Fenster · Esc = zurück“ — sie schrumpft wie bisher bis 9 px. Passt sie bei
+  9 px nicht in die Breite, steht die Kurzfassung „Pfeile · Umschalt spannt · Eingabe übernimmt ·
+  Strg+Eingabe Fenster · Esc zurück“. **Beide Fassungen nennen alle fünf Tasten** — keine lässt
+  eine weg. Ab welcher Breite die Kurzfassung gilt, ist eine Pixelzahl, die A5a beim Bau misst
+  (Textbreite der Langfassung bei 9 px) und im Selbsttest festhält. Die Sprungtasten stehen in
+  der Hilfe-Tabelle, nicht in der Hinweiszeile.
+- Ein Spann unter 2 × 2 px wird nicht übernommen: Hinweis „Bereich zu klein“, Overlay bleibt.
+- Verliert das Overlay den Tastaturfokus, endet der Spann (der Punkt bleibt). Das Overlay
+  selbst verhält sich dabei wie heute.
+- Während der Tastaturwahl gilt die Maßangabe am Rahmen wie beim Ziehen.
+- Die Reihenfolge der Tasten ist fest: `Esc` zuerst, dann die Tasten dieser Tabelle. Eine Taste
+  hat **je Zustand** genau eine Bedeutung; die Zustände sind „ohne Spann“ und „mit Spann“. Die
+  Tabelle nennt je Taste beide Zustände; eine weitere Bedeutung bekommt keine Taste.
+
+### Bekannte Grenzen (bewusst akzeptiert)
+- Keine Lupe und keine Koordinatenanzeige im Overlay (Erweiterungshaken B-13).
+- Das Tempo der Pfeiltasten ist die Tastaturwiederholung von Windows; `Strg` ist die
+  Grobstufe, eine eigene Beschleunigung gibt es nicht. Über größere Entfernung springen die
+  Tasten der Tabelle (Monitor für Monitor), nicht die Wiederholung.
+- Der Punkt beginnt an der Zeigerposition; wo die liegt, entscheidet die letzte Maus- oder
+  Touch-Bewegung. Der Weg ganz ohne Maus sind die Sprungtasten.
+- Für Touch ändert dieser Block nichts: Die Auswahl im Overlay bleibt eine Finger-Geste
+  (Erweiterungshaken B-14); der Editor wird über Block K tastaturfähig.
+
+---
+
 ## Übergreifende Regeln (PrivateShot-Edition)
 
 1. **RAM only.** Keiner dieser Workflows schreibt eine Datei, außer über das bestehende
@@ -247,3 +362,5 @@ für den Fallback-Zweig der Erkennung; das Windows-OCR-Frontend hat die Lücke n
 3. **Keine Pfade nach außen.** Dateinamen ja, Pfade nein — nicht im Banner, nicht im Log.
 4. **Ein Editor, eine Kette.** Ob Aufnahme, Datei oder Scrollbild: immer dieselbe Übernahme
    (Scan → Boxen → Schutz-Ebene → Export-Gate).
+5. **Eine Geste, ein Pfad.** Tastatur und Maus laufen in dieselben Treffer- und Befehlsfunktionen
+   (Blöcke I und K) — die Tastatur ist ein zweiter Eingang, kein zweites Verhalten.
