@@ -227,7 +227,8 @@ void RenderEdgeSlider(EdgeSliderWindow* sw);
 void OpenHelpHtml(HWND owner_hwnd);
 void RunLfmDeepScanInRAM(HWND hwnd);
 void MaybeAutoTriggerLfmFallback(HWND hwnd);
-void ShowAppToast(const std::wstring& text, bool success, int duration_ms);
+// The default duration stands here, where every part of the unit sees it; the definition adds none.
+void ShowAppToast(const std::wstring& text, bool success, int duration_ms = 2800);
 // Preference (privateshot_ui.cfg): start the deep scan by itself when the fast scan leaves open questions
 static bool g_auto_deepscan = true;
 // Preference (privateshot_ui.cfg, last field): active protection layers (PS_Category bit mask)

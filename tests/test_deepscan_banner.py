@@ -8,7 +8,9 @@ read it. The scan owns its indicator while it runs and a toast when a scan the
 user clicked for is discarded - it never writes the banner.
 
 These tests read the scan's source and, where there is a C++ compiler, build the
-function that takes the report and run it.
+function that takes the report and run it. They also hold where the toast's
+default duration stands: the scan lies before the toast's definition in the
+unit, so its call builds only with the default on the first declaration.
 """
 from __future__ import annotations
 
@@ -27,10 +29,13 @@ ROOT = Path(__file__).resolve().parents[1]
 
 DONE_HEAD = "static void OnLfmDeepScanDone(HWND hwnd, int gen, const PS_DeepScanReport* rep_ptr) {"
 SAID = "if (!was_auto) ShowAppToast(ui::Str(ui::UiKey::DeepScanDiscarded), false, "
+TOAST = "void ShowAppToast("
 
 SOURCES = {
     "deepscan": (NATIVE / "win32_lfm_deepscan.h").read_text(encoding="utf-8"),
     "catalog": (NATIVE / "ui_strings.cpp").read_text(encoding="utf-8"),
+    "state": (NATIVE / "win32_app_state.h").read_text(encoding="utf-8"),
+    "actions": (NATIVE / "win32_studio_actions.h").read_text(encoding="utf-8"),
 }
 
 
@@ -57,7 +62,23 @@ def _guard_the_catalog_carries_the_toast(src: dict[str, str]) -> None:
     assert "{" not in german and "{" not in english, "the toast takes an argument nobody fills"
 
 
-GUARDS = (_guard_the_scan_writes_no_banner, _guard_a_discarded_scan_is_said, _guard_the_catalog_carries_the_toast)
+def _guard_the_toast_default_comes_first(src: dict[str, str]) -> None:
+    """A call with two arguments builds only where the default duration was declared before it."""
+    unit = (NATIVE / "main_win32.cpp").read_text(encoding="utf-8")
+    scan, definition = unit.index('#include "win32_lfm_deepscan.h"'), unit.index('#include "win32_studio_actions.h"')
+    assert scan < definition, "the scan lies after the toast's definition: this guard has nothing to hold"
+    declared = src["state"].split(TOAST, 1)[1].split("\n", 1)[0]
+    assert "int duration_ms = 2800)" in declared, "the first declaration of the toast carries no default duration"
+    defined = src["actions"].split(TOAST, 1)[1].split("\n", 1)[0]
+    assert "=" not in defined, "the default stands a second time: the compiler refuses that"
+
+
+GUARDS = (
+    _guard_the_scan_writes_no_banner,
+    _guard_a_discarded_scan_is_said,
+    _guard_the_catalog_carries_the_toast,
+    _guard_the_toast_default_comes_first,
+)
 
 
 def test_the_scan_writes_no_banner() -> None:
@@ -70,6 +91,10 @@ def test_a_discarded_scan_is_said() -> None:
 
 def test_the_catalog_carries_the_toast() -> None:
     _guard_the_catalog_carries_the_toast(SOURCES)
+
+
+def test_the_toast_default_comes_first() -> None:
+    _guard_the_toast_default_comes_first(SOURCES)
 
 
 MUTATIONS = [
@@ -86,6 +111,8 @@ MUTATIONS = [
         'L"LFM deep scan discarded: the image was replaced, recaptured or saved in the meantime."',
         'L""',
     ),
+    ("state", "int duration_ms = 2800);", "int duration_ms);"),
+    ("actions", "int duration_ms) {", "int duration_ms = 2800) {"),
 ]
 
 

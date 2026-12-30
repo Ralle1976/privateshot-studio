@@ -62,7 +62,7 @@ void PushRegionHistory() {
     g_app->history.Record(snap);
 }
 
-void ShowAppToast(const std::wstring& text, bool success, int duration_ms = 2800) {
+void ShowAppToast(const std::wstring& text, bool success, int duration_ms) {
     if (!g_app) return;
     v2::ShowToast(g_app->toast, text, success, duration_ms);
     if (g_app->hwnd && IsWindow(g_app->hwnd)) {
