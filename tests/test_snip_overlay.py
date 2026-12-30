@@ -205,7 +205,7 @@ def test_the_overlay_lives_in_its_own_module() -> None:
 def test_the_screen_pixels_are_zeroed_after_the_pick() -> None:
     """Both copies hold the whole screen; neither may outlive the capture."""
     overlay = _body(_source("snip_overlay.cpp"), "SelectionResult RunSelectionOverlay(")
-    assert "InferenceEngine::SecureZeroAndVerify(ov.dim);" in overlay
+    assert "EndOverlay(ov);" in overlay, "the overlay does not end by the one function that zeroes the darkened copy"
     run = _body(app_source(), RUN_SIGNATURE)
     zeroed = run.index("InferenceEngine::SecureZeroAndVerify(frozen);")
     assert zeroed < run.index("FinishScreenCapture(owner_hwnd, adopted);")

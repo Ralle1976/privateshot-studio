@@ -60,11 +60,10 @@ int CheckSessionEnds() {
         const std::string text = std::string("the capture stays when ") + m.name;
         Check(kept, text.c_str(), failures);
     }
-    // The way RunSelectionOverlay() ends: the windows go, then the darkened copy.
+    // The way RunSelectionOverlay() ends, by the function that ends it: the windows go, then the darkened copy.
     ov.st.dim.assign(64 * 64 * 4, 0xAB);
-    DestroyOverlayWindows(ov.st);
-    InferenceEngine::SecureZeroAndVerify(ov.st.dim);
-    bool zero = true;
+    EndOverlay(ov.st);
+    bool zero = !ov.st.dim.empty();
     for (uint8_t byte : ov.st.dim) zero = zero && byte == 0;
     Check(zero, "the darkened copy of the screen is zeroed after the capture ended", failures);
     return failures;

@@ -348,6 +348,11 @@ void DestroyOverlayWindows(OverlayState& st) {
     }
 }
 
+void EndOverlay(OverlayState& st) {
+    DestroyOverlayWindows(st);
+    InferenceEngine::SecureZeroAndVerify(st.dim);
+}
+
 bool HandleKey(HWND hwnd, OverlayState& st, int key, bool ctrl, bool shift) {
     // While a mouse action is under way the point keys wait; Enter and Space
     // keep their first meaning, everything.
@@ -458,13 +463,11 @@ SelectionResult RunSelectionOverlay(
         // A quit message that arrived meanwhile was meant for the caller's loop.
         if (got == 0) PostQuitMessage(0);
     }
-    DestroyOverlayWindows(ov);
+    EndOverlay(ov);
     if (ov.accepted) {
         result.accepted = true;
         result.rect = ov.sel;
     }
-    // The darkened copy holds screen pixels just like the frozen screen itself.
-    InferenceEngine::SecureZeroAndVerify(ov.dim);
     return result;
 }
 

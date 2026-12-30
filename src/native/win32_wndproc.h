@@ -108,7 +108,8 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         // Block N: on a new scale the window takes the size Windows suggests
         // for it. The next paint computes the layout again - the view clamped
         // as ever, the fit mode anew - and the edge bars take their new places.
-        if (msg == WM_DPICHANGED) {
+        if (msg == WM_DPICHANGED && lParam != 0) {
+            // Any local process can post this message: the size is read only when it came.
             const RECT* suggested = reinterpret_cast<const RECT*>(lParam);
             SetWindowPos(hwnd, nullptr, suggested->left, suggested->top, suggested->right - suggested->left,
                          suggested->bottom - suggested->top, SWP_NOZORDER | SWP_NOACTIVATE);

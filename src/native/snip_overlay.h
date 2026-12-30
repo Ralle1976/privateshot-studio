@@ -151,6 +151,10 @@ HWND CreateOverlayWindow(OverlayState& st, const MonitorSurface& mon, bool visib
 // Destroys every overlay window of the state.
 void DestroyOverlayWindows(OverlayState& st);
 
+// The end of an overlay, the one way: the windows go, then the darkened copy - it
+// holds screen pixels just like the frozen screen itself.
+void EndOverlay(OverlayState& st);
+
 // The overlay's self-test. Given an output directory, the picture of the
 // keyboard choice (acceptance I7) is written into it; the caller starts GDI+.
 int RunSnipOverlaySelfTest(const std::wstring& out_dir);

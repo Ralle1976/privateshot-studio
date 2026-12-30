@@ -196,7 +196,8 @@ int RunSettingsSelfTest() {
 
     wchar_t tmp_dir[MAX_PATH] = {0};
     const DWORD tmp_len = GetTempPathW(MAX_PATH, tmp_dir);
-    const std::wstring dir = std::wstring(tmp_dir, tmp_len) + L"PrivateShotSettingsSelfTest";
+    // Named after the process: two self-tests on one machine do not hold each other's file.
+    const std::wstring dir = std::wstring(tmp_dir, tmp_len) + L"PrivateShotSettingsSelfTest." + std::to_wstring(GetCurrentProcessId());
     CreateDirectoryW(dir.c_str(), nullptr);
     const std::wstring path = dir + L"\\privateshot_ui.cfg";
     const std::wstring tmp = path + L".tmp";

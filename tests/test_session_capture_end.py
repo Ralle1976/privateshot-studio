@@ -58,12 +58,26 @@ def test_the_overlay_ends_the_way_esc_ends() -> None:
 
 def test_the_overlay_zeroes_the_darkened_copy_after_every_end() -> None:
     run = _case(OVERLAY, "SelectionResult RunSelectionOverlay(", "\n}\n")
-    loop_end = run.index("DestroyOverlayWindows(ov);")
+    loop_end = run.index("EndOverlay(ov);")
     assert run.index("while (!ov.done") < loop_end
+    # Nothing stands between the end of the loop and the end of the overlay that could
+    # leave the loop with pixels in memory; the run zeroes on no path of its own.
     after = run[loop_end:]
-    assert after.index("InferenceEngine::SecureZeroAndVerify(ov.dim);") < after.index("return result;")
-    # Nothing stands between the two that could leave the loop with pixels in memory.
-    assert "return" not in after[: after.index("InferenceEngine::SecureZeroAndVerify(ov.dim);")]
+    assert after.index("return") == after.index("return result;")
+    assert "SecureZeroAndVerify(" not in run, "the run ends an overlay on a path of its own"
+    end = _case(OVERLAY, "void EndOverlay(OverlayState& st) {", "\n}\n")
+    assert end.index("DestroyOverlayWindows(st);") < end.index("InferenceEngine::SecureZeroAndVerify(st.dim);")
+    assert "return" not in end, "the end of an overlay has a way around the darkened copy"
+
+
+def test_the_self_test_drives_the_end_of_the_overlay_and_ends_nothing_by_hand() -> None:
+    """A self-test that zeroes the copy itself stays green when the run stops doing it."""
+    check = _case(
+        (NATIVE / "snip_overlay_selftest_session.cpp").read_text(encoding="utf-8"), "int CheckSessionEnds() {", "\n}\n"
+    )
+    assert "EndOverlay(ov.st);" in check, "the self-test does not end the overlay by the function the run ends it with"
+    assert "SecureZeroAndVerify(" not in check and "DestroyOverlayWindows(" not in check, "the self-test ends by hand"
+    assert "bool zero = !ov.st.dim.empty();" in check, "an emptied copy would pass the check"
 
 
 def test_the_scroll_pill_ends_like_cancel() -> None:
@@ -87,6 +101,12 @@ def test_the_editor_takes_the_new_scale_and_lays_out_again() -> None:
     shell = app_source()
     branch = _case(shell, "case WM_DISPLAYCHANGE:\n    case WM_DPICHANGED: {", "\n    }\n")
     assert "reinterpret_cast<const RECT*>(lParam)" in branch and "SetWindowPos(hwnd," in branch, "the window ignores the size the new scale suggests"
+    # Any local process can post the message: the rectangle is read only when it came.
+    guard = "if (msg == WM_DPICHANGED && lParam != 0) {"
+    assert guard in branch, "the size is read from a message that carries none"
+    assert branch.index(guard) < branch.index("reinterpret_cast<const RECT*>(lParam)") < branch.index("SetWindowPos(hwnd,"), (
+        "the rectangle is read outside the guard"
+    )
     assert "InitEdgeSliders(hwnd);" in branch and "InvalidateRect(hwnd, nullptr, FALSE);" in branch, "the layout is not computed again"
     # The way there: the paint lays out through the one function that clamps the view (D10).
     assert "LayoutUI(cw, ch);" in (NATIVE / "win32_main_window_paint.h").read_text(encoding="utf-8").split("void PaintMainWindow(", 1)[1][:200]
