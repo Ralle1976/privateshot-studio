@@ -100,6 +100,9 @@ Jeder Commit verlinkt auf seine Läufe.
 | [`ed0e94e`](https://github.com/Ralle1976/privateshot-studio/commit/ed0e94e/checks) | [beide Jobs grün](https://github.com/Ralle1976/privateshot-studio/commit/ed0e94e/checks) |
 | [`b83e7b0`](https://github.com/Ralle1976/privateshot-studio/commit/b83e7b0/checks), [`b49e1e5`](https://github.com/Ralle1976/privateshot-studio/commit/b49e1e5/checks) | [beide Jobs grün](https://github.com/Ralle1976/privateshot-studio/commit/b49e1e5/checks) — der Lauf des Zweigstands: 1669 passed, 11 skipped; der native Bau grün, das Warnungs-Tor grün |
 | [`8a9eaf4`](https://github.com/Ralle1976/privateshot-studio/commit/8a9eaf4/checks) | [beide Jobs grün](https://github.com/Ralle1976/privateshot-studio/actions/runs/52706436968), von Hand ausgelöst (der Zweig ist nicht `main`); 1688 passed, 12 skipped; `no compiler warning in the build log`, null `warning C` und null `warning LNK` im ganzen Log; der Bau der Schale mit den fünf Wegen (§4.6) |
+| [`1b02a26`](https://github.com/Ralle1976/privateshot-studio/actions/runs/52758040717) | [rot](https://github.com/Ralle1976/privateshot-studio/actions/runs/52758040717), der Windows-Bau: `error C2660` — der Toast des Scans wurde mit zwei Argumenten gerufen, sein Standardmaß stand nur auf der Definition. Auf dem Linux-Knoten nicht zu sehen (Grenze 5) |
+| [`ebfb170`](https://github.com/Ralle1976/privateshot-studio/actions/runs/52762388745) | [rot](https://github.com/Ralle1976/privateshot-studio/actions/runs/52762388745), der Selbsttest des Dekoders: Die Vorlage war eine BMP mit kürzeren Pixeldaten, als ihr Kopf versprach; Windows' Leser öffnet sie nicht (§4.7) |
+| [`71af1a6`](https://github.com/Ralle1976/privateshot-studio/actions/runs/52764938922) | [beide Jobs grün](https://github.com/Ralle1976/privateshot-studio/actions/runs/52764938922); 1702 passed, 13 skipped; `no compiler warning in the build log`; null `warning C` und null `warning LNK` im ganzen Log; die 16 Beweisbilder angesehen (§4.7) |
 
 ### 2.2 Suite, lokal und auf Windows
 
@@ -113,6 +116,14 @@ Beobachter misst.
 Am Ende der Abnahme (2026-12-30, `ed0e94e`): lokal 1419 passed, 237 skipped — zwanzig Prüfungen mehr
 als zu Beginn der Abnahme; `ruff check .` ohne Befund, `mypy` ohne Befund (37 Dateien unter
 `src/pipeline`), das Hygiene-Tor mit 0 Befunden über Arbeitsbaum und Vorgeschichte. Der CI-Lauf des Zweigstands auf `ed0e94e` ([52667222274](https://github.com/Ralle1976/privateshot-studio/actions/runs/52667222274)) endete mit beiden Jobs grün.
+
+Die Welle-2-Abnahme (2026-12-30, `71af1a6`): lokal 1480 passed, 235 skipped — fünfzehn Prüfungen
+mehr als auf `main` (`9e2aca9`: 1465 passed, 235 skipped); `ruff check .` ohne Befund, `mypy` ohne
+Befund (41 Dateien), das Hygiene-Tor mit 0 Befunden über Arbeitsbaum und Vorgeschichte. Auf Windows
+im Lauf [52764938922](https://github.com/Ralle1976/privateshot-studio/actions/runs/52764938922):
+1702 passed, 13 skipped — auf `main`
+([52729314734](https://github.com/Ralle1976/privateshot-studio/actions/runs/52729314734))
+1688 passed, 12 skipped. Der Skip mehr ist der mit `g++` gebaute Test des Scans (§4.7).
 
 ### 2.3 Größen der Dateien, Basis gegen Ende
 
@@ -321,6 +332,118 @@ ein Lauf der Schale mit einem echten Schreiberfehler am Profil: Den stellt kein 
   neu; die zwei neuen Wächter sind gegen den alten Code rot).
 - `ROADMAP.md` nannte #42 noch offen; die Zeile nennt jetzt den Stand von §3.
 
+### 4.7 Welle-2-Abnahme, Stufe 4, 2026-12-30: Suite, Gegen-Audit, Beweisbilder
+
+**Ausgangspunkt und Rückblick.** Die Abnahme der zweiten Welle begann auf `9e2aca9`, dem Stand von
+`main`: Die Welle ist dort inhaltlich zusammengeführt, ihr Zwischenstand des vierten Schritts
+(`c9ecb0f`) lag nur auf seinem Zweig. Der Rückblick durch die Kette der Welle — Blueprint, Lesung
+der Lücken, Umsetzung — fand keinen Stand, der einem späteren widerspricht oder den Blueprint
+verlässt. Kein Rückbau, keine Zurücksetzung; fünf Commits gingen aus diesem Schritt hervor.
+
+**Verifizierter Funktions-Fix — der Tiefenscan lässt das Banner des Lernschritts stehen (`1b02a26`,
+N12).** Der Tiefenscan läuft in einem Arbeitsthread und meldet sich, wenn er fertig ist; bis dahin
+zeigt der Bildschirm vielleicht die Warnung, dass ein Lernschritt im Arbeitsspeicher blieb, oder
+schon das nächste Bild. `ApplyDeepScanReport` endete damit, dieses Banner zu leeren, und die Meldung
+eines verworfenen Laufs schrieb ihren Text über das Banner des Bilds, das danach kam: Die Warnung war
+weg, ehe der Benutzer sie las. Der Scan besitzt jetzt nur seinen Fortschritts-Anzeiger und schreibt
+kein Banner; ein Lauf, den der Benutzer verlangt hat und der verworfen wird, sagt es in einem Toast
+(Katalogzeile `DeepScanDiscarded`, deutsch und englisch); ein Lauf, den niemand verlangt hat, ist
+Routine und sagt nichts. Der Bestätigungs-Toast nach dem Dialog des optionalen Modells geht durch
+`ShowAppToast` wie jeder Toast und verschwindet auf Zeit, statt auf einen erneuten Anstrich zu
+warten. `tests/test_deepscan_banner.py` liest den Quelltext des Scans und baut `OnLfmDeepScanDone`
+aus der Funktion der Schale selbst (`tests/native/deepscan_done_check_main.cpp`, sieben Fälle); gegen
+den Quelltext von `9e2aca9` sind die Wächter des Scans rot. Hilfe, Wiki-Seite und Abnahme (N12)
+nennen es.
+
+**Selbst-Pentest, Stufe 3, auf eigene Ziele begrenzt.** Das Programm hat keine Webfläche, kein Konto
+und keine Schnittstelle im Netz.
+
+| Stufe | Was geprüft wurde | Ergebnis |
+|---|---|---|
+| 1 — fremde Rechte, Rollen, Sitzungen | Die Diagnose-Pipe (DACL der SID, Ablehnung fern, Token per DPAPI), die zweite Instanz (N5), das Starttor (erhöhtes Recht), das Laden von DLLs | nichts gefunden; Rollen, Bereiche einer Schnittstelle, CSP und TLS haben hier kein Objekt |
+| 2 — Privatsphäre | Kein Aufruf ins Netz im Quelltext der Schale; Importtabelle ohne Netz-DLL und das Tor für ausgehende Verbindungen, beides in der CI; Zufall aus `BCryptGenRandom`; die Grenzen des Bildes (Seite, Megapixel, Dateigröße); die Regexe mit gemessener Länge | ein Befund — die Bildgröße galt erst nach dem Dekodieren (E, unten), geschlossen |
+| 3 — leichtes SAST, Null Leck | Hygiene-Tor über Arbeitsbaum und Vorgeschichte; der Diff auf Kennworte, Adressen und Wege | 0 Befunde |
+
+Was an Restrisiken niedriger Höhe blieb, steht in Grenze 25.
+
+| Befund | Klasse | Was wurde daraus |
+|---|---|---|
+| **N12.** Der Tiefenscan leerte das Banner des Lernschritts | local_patch | `1b02a26`, oben |
+| **C2660.** `1b02a26` hielt den Windows-Bau an: Der Aufruf des Toasts übergibt zwei Argumente, das Standardmaß der Dauer stand nur auf der Definition, die nach dem Scan in der Einheit liegt | eigener Fehler der Abnahme | `e6f5879`: Das Standard steht auf der ersten Erklärung (`win32_app_state.h`), die Definition trägt keins. Der Wächter liest die Reihenfolge der drei Einbindungen in der zusammengesetzten Einheit, mit je einer Wegnahme je Seite |
+| **D1.** Der Sitzungs-Selbsttest nullte die abgedunkelte Bildschirmkopie selbst und prüfte dann, dass sie null ist — er blieb grün, wann immer der Lauf es unterließ | local_patch | `7eb9713`: `EndOverlay` ist das eine Ende (die Fenster weg, dann die Kopie); `RunSelectionOverlay` ruft es, der Selbsttest auch |
+| `WM_DPICHANGED` las die vorgeschlagene Größe ohne Blick auf `lParam` | local_patch | `7eb9713`: gelesen nur, wenn sie da ist. Das Ratchet der Fensterprozedur (1464) wurde nicht bewegt — die Prüfung kostet eine Kommentarzeile |
+| Das Handbuch nannte weder den 10-px-Schritt (`Strg`) noch die Sprungtasten (`Bild auf/ab`, `Pos 1/Ende`) noch `Strg+Eingabe` des Overlays | local_patch | `7eb9713`, `PrivateShot_Hilfe.html` |
+| Der Einstellungs-Selbsttest schrieb in einen Temp-Ordner festen Namens; zwei Läufe hielten die Datei des andern | local_patch | `7eb9713`: den Ordner nennt die Prozessnummer |
+| **E.** Der Dekoder maß ein Bild erst, nachdem GDI+ es dekodiert hatte: `FromStream` legt das ganze Bild an, und dann erst galt die Grenze. Eine Datei von 96 MB, die 20000 × 20000 px behauptet, wurde in 1,6 GB dekodiert, ehe sie verweigert wurde — im Editor und im Datei-Wächter, der Mail-Anhänge und PDF-Seiten denselben Weg schickt | local_patch | `ebfb170`: `IsImageHeaderSizeAccepted` liest die Größe über Windows' eigenen Leser aus dem Kopf, ehe GDI+ läuft; der WIC-Weg benutzt denselben Rahmen (`WicFrame`) und verweigert vor `CopyPixels`. Eine Datei, die kein Leser öffnet, geht wie zuvor zu GDI+ und wird nach dem Dekodieren gemessen (Grenze 21) |
+| **D2.** Die Selbsttest-Prüfung des Zahlformats konnte nicht fehlschlagen: Eine Prozentzahl ohne Stellen wurde mit sich selbst verglichen | local_patch | `ebfb170`: mit ihrem Text verglichen, aus 67,6 gerundet |
+| Die Vorlage des neuen Selbsttests war eine BMP mit kürzeren Pixeldaten als ihr Kopf versprach; Windows' Leser öffnet eine solche Datei nicht, der Check blieb bei „nichts gelesen" — am Linux-Knoten nicht zu sehen (Lauf 52762388745 rot) | eigener Fehler der Abnahme | `71af1a6`: Eine PNG trägt ihre Größe im ersten Block, mit Prüfsumme; der Helfer ist am bekannten Wert der CRC-32 geprüft, die geänderte Summe gleicht einer unabhängigen Referenz |
+| Ein Overlay-Fenster las in `WM_CREATE` eine Struktur aus `lParam` ohne Blick | local_patch | `71af1a6`: Ein Erzeugen, das den Zustand des Fensters schon gesetzt findet oder ohne Struktur kommt, wird abgewiesen, ehe etwas gelesen wird |
+| Das Beweisprogramm beendete sein Overlay mit zwei Anweisungen seiner eigenen | local_patch | `71af1a6`: ruft `snip::EndOverlay` |
+| `WM_GETMINMAXINFO` in der Fensterprozedur liest `lParam` ohne Prüfung | nicht geschlossen | Grenze 20 |
+| **N11.** Welches Profil gelesen wird, wenn neben der EXE ein älteres liegt | architectural_ripple | Entscheidung des Eigentümers — Grenze 10, §6 |
+
+**Unabhängiges Gegen-Audit (nicht der Umsetzer).** Vier Lesungen, keine vom Umsetzer:
+
+- Die freie Gegenlesung, die bevorzugt worden wäre, lieferte viermal ein leeres Ergebnis. Ein
+  fünfter Versuch wurde nicht unternommen; sie zählt nicht als Prüfung.
+- Ein kalibrierter Ja/Nein-Leser bekam fünf Abschnitte des Diffs der Welle: keine Frage über 0,5 —
+  eine flache Lesung mit wenig Vertrauen, kein Befund.
+- Ein freier Leser eines anderen Anbieters fand fünfzehn Stellen. Jede wurde am Code gelesen und
+  eingeteilt: N12 war der Funktionsfehler (oben), N11 die offene Entscheidung des Eigentümers, vier
+  wurden die Härtungen `7eb9713` — das eine Ende des Overlays, die Null bei `WM_DPICHANGED`, die
+  Handbuch-Tasten, das Selbsttest-Verzeichnis —, der Rest sind Grenzen, die seitdem in §7 stehen.
+- Ein zweiter, nur lesender Prüfer verglich den Stand der Welle mit dem des Hauptstands in fünf
+  Stücken (A bis E): A1, A2, B und C2 waren Fehler des Hauptstands — das geleerte Banner, die
+  Meldung darüber, der Bestätigungs-Toast, der nicht verschwand —, die `1b02a26` schloss; D1 wurde
+  `7eb9713`, D2 und E `ebfb170`.
+
+**Gegenlesung des eigenen Diff (nicht der Umsetzer).** Ein nur lesender Prüfer bekam den Diff
+`9e2aca9..ebfb170` in fünf Fragen und las jede Zeile am Ort: den Scan, den Dekoder mit seinem
+Selbsttest, den Wächter des Banners, die Nachrichten der Fensterprozedur und das Ende des Overlays
+auf jedem Weg. Sauber: der Scan, die Reihenfolge des Freigebens in `WicFrame`, der Wächter. Drei
+Funden folgte `71af1a6` (`WM_CREATE`, das Beweisprogramm, die Reihenfolge Erklärung-vor-Aufruf im
+Wächter), einer wurde Grenze 20. Eine Stelle konnte der Prüfer am Quelltext nicht entscheiden — ob
+Windows' Leser eine BMP mit kürzeren Pixeldaten öffnet —; der Windows-Lauf entschied sie.
+
+**Beweisbilder, angesehen.** Die 16 des Laufs auf `71af1a6`
+([52764938922](https://github.com/Ralle1976/privateshot-studio/actions/runs/52764938922)), jedes
+einzeln: Startbildschirm, Datei im Editor, Datei-Wächter nach dem Ersetzen, Overlay mit den drei
+Tastatur-Wegen auf drei Monitorgrößen, die fünf Bilder des hohen Streifens (Grenze 11), Hover mit
+Hinweiszeile und Maßangabe, Scroll-Aufnahme und ihr Ergebnis, Sitzungs-Ablage mit drei Sitzungen,
+Einzelschwärzung, Schnellprüfung, Vergleichsvorschau mit dem roten Banner — lesbar, nur synthetische
+Daten. Gegen die 16 Bilder des Laufs auf `main`
+([52729314734](https://github.com/Ralle1976/privateshot-studio/actions/runs/52729314734)) sind elf
+bytegleich; fünf unterscheiden sich in der Uhrzeit der Ablagefächer (`10:33` gegen `14:21`) und im
+Sitzungsbild der Scroll-Aufnahme, das ein Timer der Wanduhr nimmt, während die Szene weiterläuft
+(zwei Zeilen Versatz). Kein Käufer-Veto; drei Beobachtungen, unverändert gegen `main`, stehen als
+Grenze 23. Ein Browser ohne Fenster und ein Mobilgerät: nicht anwendbar, das Programm hat keine
+Webfläche. Was es an Ende-zu-Ende-Prüfung gibt, sind die Selbsttests der gebauten Datei, der Rauchtest
+der veröffentlichten Bilder und die Beweisbilder in der Windows-CI.
+
+**Gemessen.**
+
+| | `main` `9e2aca9` | `71af1a6` |
+|---|---|---|
+| Linux, ohne den großen Korpus | 1465 passed, 235 skipped | 1480 passed, 235 skipped |
+| Windows, im Lauf der CI | 1688 passed, 12 skipped (52729314734) | 1702 passed, 13 skipped (52764938922) |
+| Compiler- und Linker-Warnungen im Baulog | null | null |
+
+Der Skip mehr auf Windows ist der mit `g++` gebaute Test des Scans, den der Windows-Läufer bewusst
+auslässt — dort meldet die gebaute Datei den Bericht selbst. `ruff check .`, `mypy` (41 Dateien), das
+Hygiene-Tor über Arbeitsbaum und Vorgeschichte und `git diff --check`: ohne Befund, nach jedem
+Commit. Die neuen C++-Formen wurden vor jedem Push an einer Nachbildung der Windows-Schnittstellen
+übersetzt (`g++ -std=c++17`, Grenze 5): die des Dekoders in 17 Prüfungen, der PNG-Block mit dem
+bekannten Wert der CRC-32 und der Referenzsumme; je zwei Wegnahmen machen die zugehörigen Prüfungen
+rot. Die Nachbildung beweist die Logik, nicht das Verhalten von Windows — zwei der Commits waren auf
+dem Windows-Läufer rot, wo der Linux-Knoten grün war (unten).
+
+**Zwei rote Läufe, beide Fehler dieser Abnahme.** [52758040717](https://github.com/Ralle1976/privateshot-studio/actions/runs/52758040717)
+auf `1b02a26`: `error C2660`, der Toast ohne sein Standardmaß vor der Definition. [52762388745](https://github.com/Ralle1976/privateshot-studio/actions/runs/52762388745)
+auf `ebfb170`: die Selbsttestzeile des Kopf-Checks, weil Windows' Leser die BMP-Vorlage nicht öffnet.
+Der Linux-Job war in beiden Läufen grün. [52764938922](https://github.com/Ralle1976/privateshot-studio/actions/runs/52764938922)
+auf `71af1a6`: beide Jobs grün, null `[FAIL]` im ganzen Log, die beiden Prüfungen des Kopf-Checks
+auf echtem Windows `[OK]`.
+
 ---
 
 ## 5. Befunde der Doku-Gegenlesung (behoben)
@@ -479,6 +602,49 @@ RDP-Trennung und Standby. Es steht als Grenze auf der Wand.
 19. **Das Hygiene-Tor liest die Namen der Werkzeuge nur im Arbeitsbaum.** Die veröffentlichte
     Vorgeschichte trägt sie weiter; was dort steht, lässt sich nur mit einer Umordnung der
     Geschichte nehmen, und die ist nicht das Geschäft des Tors.
+20. **`WM_GETMINMAXINFO` in der Fensterprozedur liest `lParam` ohne Prüfung.** Jeder lokale Prozess
+    kann die Nachricht schicken; die Größe wird gelesen, ob sie da ist oder nicht. Behoben wurde die
+    gleichartige Stelle in `WM_DPICHANGED` (`7eb9713`); diese steht aus, weil `win32_wndproc.h` mit
+    1464 Zeilen an der Decke des Ratchets steht und jede Zeile dort einen Schnitt verlangt, der
+    anderswo welche freigibt. Ebenfalls ungeprüft: `WM_DROPFILES` wandelt `wParam` in ein
+    Ablage-Handle; ein falsches stürzt nicht ab, es liefert nichts.
+21. **Der Kopf-Check gilt nur für Formate, die Windows' Leser öffnet.** Seine Größe sagt er aus dem
+    Kopf von PNG, JPEG und was er sonst kennt. Eine BMP mit kürzeren Pixeldaten, als ihr Kopf
+    verspricht, öffnet er nicht; WebP liest er gar nicht: Beide gehen den alten Weg und werden nach
+    dem Dekodieren gemessen. Wie Windows' Leser sich verhält, ist am Linux-Knoten nur an einer
+    Nachbildung zu prüfen — dieser Unterschied war der zweite rote Lauf der Abnahme (§4.7).
+22. **`image_file_io.cpp` steht bei 310 Zeilen, `snip_overlay.cpp` bei 478** — über der Marke von
+    300, unter der Block-Grenze. Signal zum Teilen beim nächsten Anlass; die Abnahme teilte nicht,
+    weil der Baum stabil bleiben sollte.
+23. **Drei Beobachtungen an den Beweisbildern, unverändert gegen `main`.** (a) Im Sitzungsbild der
+    Scroll-Aufnahme liegt die Pille auf der Titelzeile des Bildlauffensters — der Makel aus Grenze 7
+    an einer zweiten Stelle. (b) Ein ergriffenes ganzes Fenster trägt seine Maßangabe auf der
+    Titelzeile. (c) Ein Bild, das höher ist als der Blick, lässt sich fast ganz aus dem Sichtfeld
+    schieben: Die Klemme hält eine Zeile sichtbar (Regel D10 des Editor-Selbsttests), nicht den
+    Blick voll. Ob sie enger soll, ist eine Frage des Entwurfs.
+24. **Der Ausnahmepfad des Overlays hat keinen Wächter.** `EndOverlay` steht am Ende des Laufs und
+    am Ende der Abbrüche; endet der Lauf über eine C++-Ausnahme, schließt nichts die Fenster und
+    nullt die abgedunkelte Kopie. Der Code des Overlays wirft nicht selbst; gefunden am Quelltext,
+    nicht ausgelöst.
+25. **Restrisiken des Selbst-Pentests, niedrig.** (a) Schnellspeichern weicht auf
+    `%TEMP%\PrivateShot` aus, wenn `%USERPROFILE%\Pictures\PrivateShot` nicht anlegbar ist — die
+    Datei steht dann, wo Aufräumwerkzeuge zugreifen. (b) Ein Lernpaket trägt keine Prüfsumme und
+    keine Herkunft; der Validator ist die einzige Schranke. (c) Ein Prozess derselben Sitzung kann
+    den Mutex des Programms besetzen und seinem Start als „zweite Instanz" absagen — derselbe
+    Benutzer, keine Grenze überschritten.
+26. **Beweisbilder streuen von Lauf zu Lauf.** Die Uhrzeit steht in den Ablagefächern, und das
+    Sitzungsbild der Scroll-Aufnahme nimmt ein Timer, während die Szene weiterläuft. Elf von
+    sechzehn sind zwischen zwei Läufen bytegleich; ein Byte-Vergleich zweier Läufe ist deshalb
+    kein Tor.
+27. **Kleineres, benannt und nicht angefasst.** Das Speichern der Einstellungen meldet einen
+    Fehlschlag nicht: Der Rückfall unter `%APPDATA%` wird nicht angesehen
+    (`win32_theme_prefs.h`). Die Rückfrage `ConfirmMergeIntoOwnProfile` des Entwickler-Werkzeugs
+    liest die Konsole — an diesem Knoten nicht zu fahren. Der Start mit erhöhtem Recht meldet sich
+    in einem Meldungsfenster, das kein Selbsttest liest. Die Regel der Pipe misst ihre Antworten
+    heuristisch, nicht gegen eine feste Vorgabe jeder Antwort. „Bereich zu klein" folgt jedem
+    Spann unter 2 × 2 px — ein zitternder Zeiger ruft die Meldung hervor. N5 hat einen Selbsttest
+    der Startlogik, keinen Lauf mit zwei gestarteten Programmen. N1, N1b, N2, N3 und N5 sind weiter
+    nicht am Schreibtisch gefahren (§6).
 
 ---
 
@@ -543,3 +709,13 @@ gelesenen Dateien nicht neu bewertet." Richtig — Grenze 2, der nächste Ordner
     Schreiberfehler am Profil.
 11. Entscheiden, ob die veröffentlichte Vorgeschichte vor einem Release bereinigt wird (Grenze 19);
     das Tor selbst bleibt beim Arbeitsbaum.
+12. `WM_GETMINMAXINFO` die Null prüfen, sobald die Fensterprozedur Zeilen freigibt, und den Blick
+    auf das Handle in `WM_DROPFILES` (Grenze 20).
+13. `image_file_io.cpp` (310 Zeilen) und `snip_overlay.cpp` (478) teilen (Grenze 22); den Kopf-Check
+    auf die Formate bringen, die Windows' Leser nicht öffnet (Grenze 21).
+14. Die Beweis-Szenen mit fester Uhrzeit rendern und das Timer-Bild der Scroll-Aufnahme an eine
+    feste Stelle der Szene binden — dann sind zwei Läufe bildgleich vergleichbar (Grenze 26).
+15. Die drei Beobachtungen der Beweisbilder entscheiden: die Pille auf der Titelzeile des
+    Bildlauffensters, die Maßangabe auf der Titelzeile, die weite Klemme des Blicks (Grenze 23).
+16. Den Ausnahmepfad des Overlays mit einem Wächter versehen, der `EndOverlay` ruft (Grenze 24);
+    das Speichern der Einstellungen meldet einen gescheiterten Rückfall (Grenze 27).
