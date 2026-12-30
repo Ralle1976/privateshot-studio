@@ -61,6 +61,7 @@
 #include <iostream>
 #include <iterator>
 #include <mutex>
+#include <new>
 #include <sstream>
 #include <string>
 #include <thread>

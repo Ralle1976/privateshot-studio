@@ -117,8 +117,21 @@ bool RunInteractiveSnipOverlay(HWND owner_hwnd, int delay_ms, RECT* out_region =
     std::vector<uint8_t> frozen;
     int frozen_w = 0, frozen_h = 0;
     snip::SelectionResult picked;
-    if (g_app->engine.CaptureRectToRAM(vx, vy, vw, vh, frozen, frozen_w, frozen_h) && !frozen.empty()) {
-        picked = snip::RunSelectionOverlay(frozen, vx, vy, vw, vh, out_region != nullptr);
+    // The screen is the largest picture the program holds. When the memory for it does
+    // not suffice, the capture throws: it is taken here, where nothing of the editor was
+    // touched yet. The capture ends and says why - the window comes back, the program
+    // goes on. No window procedure takes a throw.
+    try {
+        if (g_app->engine.CaptureRectToRAM(vx, vy, vw, vh, frozen, frozen_w, frozen_h) && !frozen.empty()) {
+            picked = snip::RunSelectionOverlay(frozen, vx, vy, vw, vh, out_region != nullptr);
+        }
+    } catch (const std::bad_alloc&) {
+        InferenceEngine::SecureZeroAndVerify(frozen);
+        RestoreOwnerWindow(owner_hwnd);
+        g_app->snipping_active = false;
+        ShowAppToast(ui::Str(ui::UiKey::CaptureNoMemory), false, 4200);
+        InvalidateRect(owner_hwnd, nullptr, FALSE);
+        return false;
     }
     bool adopted = false;
     if (picked.accepted) {

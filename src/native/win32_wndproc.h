@@ -154,15 +154,15 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         return 0;
     }
     case WM_GETMINMAXINFO: {
+        // Any local process can post this message: the size is written only when it came.
+        if (lParam == 0) return 0;
         auto* mmi = reinterpret_cast<MINMAXINFO*>(lParam);
         RECT wa{};
         SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0);
         HMONITOR hm = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
         MONITORINFO mi{};
         mi.cbSize = sizeof(mi);
-        if (hm && GetMonitorInfoW(hm, &mi)) {
-            wa = mi.rcWork;
-        }
+        if (hm && GetMonitorInfoW(hm, &mi)) wa = mi.rcWork;
         const float s = g_app ? std::max(1.0f, std::min(1.5f, g_app->ui_scale)) : 1.0f;
         const LONG wa_w = std::max<LONG>(640, wa.right - wa.left);
         const LONG wa_h = std::max<LONG>(480, wa.bottom - wa.top);

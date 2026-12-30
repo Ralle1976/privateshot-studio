@@ -3,7 +3,13 @@
 The rule stands once (session_messages.h) and every capture window asks it: the
 overlay, the pill of the scroll capture and the countdown. The self-tests feed
 the same tables to the overlay and the scroll pill; the editor answers a changed
-monitor setup or scale with a new layout, clamped the way block D clamps it.
+monitor setup or scale with a new layout, clamped the way block D clamps it, and
+writes a size only into a message that carries one.
+
+Memory belongs to that world too: the screen is the largest picture the program
+holds. The overlay ends on the unwinding of a throw as on every other way out,
+and a capture without memory ends the capture - the window comes back and says
+why - and not the program.
 """
 from __future__ import annotations
 
@@ -16,6 +22,8 @@ OVERLAY = (NATIVE / "snip_overlay.cpp").read_text(encoding="utf-8")
 RULE = (NATIVE / "session_messages.h").read_text(encoding="utf-8")
 SCROLL = (NATIVE / "scroll_capture_window.cpp").read_text(encoding="utf-8")
 BUILD = (ROOT / "build_native.py").read_text(encoding="utf-8")
+UNIT = (NATIVE / "main_win32.cpp").read_text(encoding="utf-8")
+ENGINE = (NATIVE / "privateshot_inference.cpp").read_text(encoding="utf-8")
 
 
 def _case(source: str, first: str, last: str) -> str:
@@ -58,16 +66,64 @@ def test_the_overlay_ends_the_way_esc_ends() -> None:
 
 def test_the_overlay_zeroes_the_darkened_copy_after_every_end() -> None:
     run = _case(OVERLAY, "SelectionResult RunSelectionOverlay(", "\n}\n")
-    loop_end = run.index("EndOverlay(ov);")
-    assert run.index("while (!ov.done") < loop_end
-    # Nothing stands between the end of the loop and the end of the overlay that could
-    # leave the loop with pixels in memory; the run zeroes on no path of its own.
-    after = run[loop_end:]
+    # The run ends the overlay on no path of its own: its end is the scope's (the next
+    # test reads where the scope is bound). Nothing between the loop and the return can
+    # leave the loop with pixels in memory.
+    assert "EndOverlay(" not in run, "the run ends an overlay on a path of its own"
+    assert "SecureZeroAndVerify(" not in run, "the run zeroes the copy on a path of its own"
+    after = run[run.index("while (!ov.done"):]
     assert after.index("return") == after.index("return result;")
-    assert "SecureZeroAndVerify(" not in run, "the run ends an overlay on a path of its own"
     end = _case(OVERLAY, "void EndOverlay(OverlayState& st) {", "\n}\n")
     assert end.index("DestroyOverlayWindows(st);") < end.index("InferenceEngine::SecureZeroAndVerify(st.dim);")
     assert "return" not in end, "the end of an overlay has a way around the darkened copy"
+
+
+def test_the_overlay_ends_when_the_run_throws() -> None:
+    """A memory that does not suffice throws out of the run. Windows and darkened copy go on
+    that way as on every other: the end is bound to the run's scope before the run makes
+    anything, and the scope's destructor is the one function that ends an overlay."""
+    guard = _case(OVERLAY, "struct OverlayEnd {", "};")
+    assert "~OverlayEnd() { EndOverlay(st); }" in guard, "the scope's end ends an overlay some other way"
+    run = _case(OVERLAY, "SelectionResult RunSelectionOverlay(", "\n}\n")
+    bound = run.index("const OverlayEnd end{ov};")
+    assert run.count("OverlayEnd end{") == 1, "the run binds the end of the overlay more than once"
+    assert bound < run.index("BuildDimmed(frozen, ov.dim);"), "the darkened copy is made before the end is bound"
+    assert bound < run.index("CreateOverlayWindow(ov, surface, true);"), "a window is made before the end is bound"
+
+
+def test_no_memory_ends_the_capture_not_the_program() -> None:
+    """The capture of the screen throws when the memory does not suffice, and no window
+    procedure takes a throw. The capture takes it where it began: the screen is wiped, the
+    window comes back and says why - before anything of the editor was touched."""
+    shell = app_source()
+    run = _case(shell, "bool RunInteractiveSnipOverlay(", "\n}\n")
+    taken = "} catch (const std::bad_alloc&) {"
+    assert taken in run, "a throw out of the capture reaches the window procedure"
+    capture = run.index("g_app->engine.CaptureRectToRAM(")
+    overlay = run.index("snip::RunSelectionOverlay(")
+    assert run.index("try {") < capture < overlay < run.index(taken), "the capture or the overlay runs outside the try"
+    assert run.index(taken) < run.index("bool adopted = false;"), "the editor is touched before the throw is taken"
+    back = run[run.index(taken):].split("return false;", 1)[0]
+    steps = (
+        "InferenceEngine::SecureZeroAndVerify(frozen);",
+        "RestoreOwnerWindow(owner_hwnd);",
+        "g_app->snipping_active = false;",
+        "ShowAppToast(ui::Str(ui::UiKey::CaptureNoMemory), false, 4200);",
+    )
+    places = [back.find(step) for step in steps]
+    assert -1 not in places, f"the way back from a capture without memory lacks: {[s for s, p in zip(steps, places) if p < 0]}"
+    assert places == sorted(places), "the way back runs in another order"
+    assert "throw" not in back, "the throw goes on after the capture took it"
+    assert "#include <new>" in UNIT, "the unit takes an exception whose header it does not name"
+
+
+def test_the_screen_is_asked_after_the_picture_has_memory() -> None:
+    """The program goes on after the throw, so nothing the capture took may stay taken: the
+    memory is laid out first - when that throws, the screen has not been asked yet."""
+    capture = _case(ENGINE, "bool InferenceEngine::CaptureRectToRAM(", "\n}\n")
+    assert capture.index("out_bgra.resize(") < capture.index("GetDC(nullptr);"), (
+        "the screen is asked for its picture before the picture has its memory"
+    )
 
 
 def test_the_self_test_drives_the_end_of_the_overlay_and_ends_nothing_by_hand() -> None:
@@ -122,6 +178,19 @@ def test_the_editor_takes_the_new_scale_and_lays_out_again() -> None:
     clamp = _case(studio, "void ComputeStudioLayout(", "\n}\n")
     assert "std::clamp(st.view.scale, kEditorMinZoom, kEditorMaxZoom)" in clamp
     assert "std::clamp(st.view.pan_x," in clamp and "std::clamp(st.view.pan_y," in clamp
+
+
+def test_a_size_message_without_a_size_writes_nothing() -> None:
+    """Any local process can post WM_GETMINMAXINFO. The tracked size is written through the
+    pointer the message carries: one that carries none is answered, and nothing is written."""
+    shell = app_source()
+    branch = _case(shell, "case WM_GETMINMAXINFO: {", "\n    }\n")
+    guard = "if (lParam == 0) return 0;"
+    assert guard in branch, "the size is written through a pointer the message did not carry"
+    assert branch.index(guard) < branch.index("reinterpret_cast<MINMAXINFO*>(lParam)"), "the pointer is read outside the guard"
+    # The default procedure writes through the pointer too: the case answers for itself.
+    assert "DefWindowProcW" not in branch, "the case hands a message without a size to the default procedure"
+    assert branch.rstrip().endswith("return 0;"), "the case falls through to the default procedure"
 
 
 def test_the_self_tests_feed_both_tables_to_both_windows_and_the_build_runs_them() -> None:

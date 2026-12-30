@@ -33,6 +33,7 @@ enum class UiKey : unsigned {
     LearningNotWrittenAfter,
     LearningNotWrittenNote,
     DeepScanDiscarded,
+    CaptureNoMemory,
     Count,
 };
 

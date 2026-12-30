@@ -8494,6 +8494,9 @@ bool InferenceEngine::CaptureRectToRAM(int src_x, int src_y, int w, int h, std::
     if (pSetCtx) pSetCtx(reinterpret_cast<DPI_AWARENESS_CONTEXT>(-4));
     else SetProcessDPIAware();
     if (w <= 0 || h <= 0) return false;
+    // The picture gets its memory before the screen is asked for it: when the memory does
+    // not suffice this throws, and nothing of the screen's is taken yet.
+    out_bgra.resize(static_cast<size_t>(w) * static_cast<size_t>(h) * 4);
 
     HDC hdcScreen = GetDC(nullptr);
     HDC hdcMem = CreateCompatibleDC(hdcScreen);
@@ -8508,8 +8511,6 @@ bool InferenceEngine::CaptureRectToRAM(int src_x, int src_y, int w, int h, std::
     bmi.bmiHeader.biPlanes = 1;
     bmi.bmiHeader.biBitCount = 32;
     bmi.bmiHeader.biCompression = BI_RGB;
-
-    out_bgra.resize(static_cast<size_t>(w) * static_cast<size_t>(h) * 4);
     int rows = GetDIBits(hdcMem, hBmp, 0, h, out_bgra.data(), &bmi, DIB_RGB_COLORS);
 
     SelectObject(hdcMem, hOld);

@@ -356,6 +356,18 @@ void EndOverlay(OverlayState& st) {
     InferenceEngine::SecureZeroAndVerify(st.dim);
 }
 
+namespace {
+
+// Ends an overlay on every way out of a scope, the unwinding of a throw included:
+// a run that runs out of memory leaves neither a window open nor the darkened
+// copy in memory.
+struct OverlayEnd {
+    OverlayState& st;
+    ~OverlayEnd() { EndOverlay(st); }
+};
+
+} // namespace
+
 bool HandleKey(HWND hwnd, OverlayState& st, int key, bool ctrl, bool shift) {
     // While a mouse action is under way the point keys wait; Enter and Space
     // keep their first meaning, everything.
@@ -447,6 +459,7 @@ SelectionResult RunSelectionOverlay(
     ov.vh = vh;
     ov.frozen = &frozen;
     ov.region_only = region_only;
+    const OverlayEnd end{ov};
     BuildDimmed(frozen, ov.dim);
 
     HWND focus_hwnd = nullptr;
@@ -466,7 +479,6 @@ SelectionResult RunSelectionOverlay(
         // A quit message that arrived meanwhile was meant for the caller's loop.
         if (got == 0) PostQuitMessage(0);
     }
-    EndOverlay(ov);
     if (ov.accepted) {
         result.accepted = true;
         result.rect = ov.sel;
