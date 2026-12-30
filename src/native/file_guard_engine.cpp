@@ -3300,7 +3300,7 @@ struct FileGuardController::Impl {
                 {
                     std::lock_guard<std::mutex> elk(eng_mu_);
                     toks = eng->ExtractTokensFromBGRA(bgra, w, h);
-                    regs = eng->ClassifyTokens(toks);
+                    regs = eng->ClassifyTokens(toks, &bgra, w, h);
                 }
                 // Immediately zero raw BGRA pixels after scanning this page!
                 InferenceEngine::SecureZeroAndVerify(bgra);
@@ -3977,7 +3977,7 @@ bool FileGuardController::LoadFindingPageForEditor(
     {
         std::lock_guard<std::mutex> elk(impl_->eng_mu_);
         out_tokens = eng->ExtractTokensFromBGRA(out_bgra, out_w, out_h);
-        out_regions = eng->ClassifyTokens(out_tokens);
+        out_regions = eng->ClassifyTokens(out_tokens, &out_bgra, out_w, out_h);
     }
     InferenceEngine::ApplyCategoryPolicy(out_regions, cat_mask);
     return true;
@@ -4107,7 +4107,7 @@ bool FileGuardController::RedactAndReplaceFinding(
         {
             std::lock_guard<std::mutex> elk(impl_->eng_mu_);
             toks = eng->ExtractTokensFromBGRA(bgra, w, h);
-            regs = eng->ClassifyTokens(toks);
+            regs = eng->ClassifyTokens(toks, &bgra, w, h);
         }
         for (auto& tk : toks) SecureZeroString(tk.text);
         InferenceEngine::ApplyCategoryPolicy(regs, cat_mask);

@@ -70,3 +70,30 @@ def test_selftest_reports_complete(reread_selftest: str) -> None:
     """Every check passed: the complete line is there, no failure line is."""
     assert PASS_LINE in reread_selftest
     assert "[FAIL]" not in reread_selftest
+
+
+def test_product_classify_tokens_callers_forward_bgra() -> None:
+    """All editor and File Guard ClassifyTokens product callers must forward BGRA pixels (#57)."""
+    import re
+
+    call_re = re.compile(r"ClassifyTokens\(([^;]+)\);")
+
+    # Editor callers: initial adopt, F5 learn reclassify, F4 IP-layer toggle, background proof.
+    for fname in ("win32_editor_layout.h", "win32_learning_ui.h", "win32_menus_dialogs.h", "win32_proofs.h"):
+        src = (NATIVE / fname).read_text(encoding="utf-8")
+        calls = call_re.findall(src)
+        assert calls, f"{fname}: expected at least one ClassifyTokens call"
+        for args in calls:
+            assert "raw_bgra" in args and "img_w" in args and "img_h" in args, (
+                f"{fname}: ClassifyTokens omits BGRA buffer: ClassifyTokens({args})"
+            )
+
+    # File Guard product callers (ScanSingleFileInternal, LoadFindingPageForEditor, RedactAndReplaceFinding).
+    guard_src = (NATIVE / "file_guard_engine.cpp").read_text(encoding="utf-8")
+    product_part = guard_src.split("int RunFileGuardSelfTest(", 1)[0]
+    guard_calls = call_re.findall(product_part)
+    assert len(guard_calls) == 3, f"expected 3 product ClassifyTokens calls in file_guard_engine.cpp, got {len(guard_calls)}"
+    for args in guard_calls:
+        assert "&bgra, w, h" in args or "&out_bgra, out_w, out_h" in args, (
+            f"file_guard_engine.cpp: ClassifyTokens omits BGRA buffer: ClassifyTokens({args})"
+        )

@@ -227,6 +227,16 @@ int RunKnowledgePackTest() {
     return 0;
 }
 
+// Whether the command line names --merge-knowledge-pack, wherever it stands. A switch that
+// ends the process inside the parse loop would drop the pack without a word, so the mix has
+// to be seen from both sides.
+bool CommandLineWantsMergePack(int argc, wchar_t** argv) {
+    for (int i = 1; i < argc; ++i) {
+        if (wcscmp(argv[i], L"--merge-knowledge-pack") == 0) return true;
+    }
+    return false;
+}
+
 // --merge-knowledge-pack without PRIVATESHOT_HEURISTICS_PATH writes into the own learning
 // profile. The command names that target (no path) and goes on only after "Ja". A pipe or a
 // closed stdin answers nothing, which declines; --yes skips the question for scripts.
@@ -660,6 +670,8 @@ void PrintCliUsage(std::ostream& out) {
         << "  --test-snip-overlay [dir]      Run snip overlay self-tests (dir: write the keyboard-choice proof)\n"
         << "  --test-scroll-capture           Run scroll stitcher & capture self-tests\n"
         << "  --test-session-tray             Run session tray self-tests\n"
+        << "  --test-session-limits           Run session limits (elevation/single-instance) self-tests\n"
+        << "  --test-settings                 Run settings file atomic-write & bounds self-tests\n"
         << "  --test-editor-view [dir]        Run editor pan/zoom self-tests\n"
         << "  --test-file-guard               Run file guard self-tests\n"
         << "  --test-diag-pipe                Run diagnostic pipe self-tests\n"
