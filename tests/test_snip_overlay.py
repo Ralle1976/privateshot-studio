@@ -193,6 +193,22 @@ def _body(source: str, signature: str) -> str:
     return source.split(signature, 1)[1].split("\n}\n", 1)[0]
 
 
+def test_the_overlay_refuses_a_create_without_its_state() -> None:
+    """WM_CREATE carries the window's state in its structure.
+
+    Any local process can send the message. A create whose structure carries
+    no state is refused before the state is used.
+    """
+    overlay = _source("snip_overlay.cpp")
+    create = overlay.split("case WM_CREATE:", 1)[1].split("case WM_ERASEBKGND:", 1)[0]
+    assert "if (w != nullptr || lParam == 0) return -1;" in create, "a create without the structure is not refused"
+    assert "cs->lpCreateParams" in create
+    assert "if (w == nullptr) return -1;" in create, "a create without the state is not refused"
+    # The state is checked before it is used.
+    assert create.index("if (w == nullptr) return -1;") < create.index("w->back_dc")
+    assert create.index("if (w == nullptr) return -1;") < create.index("w->shared->windows.push_back")
+
+
 def test_the_overlay_lives_in_its_own_module() -> None:
     """The editor file only starts and finish a capture; picking is the overlay's job."""
     main = app_source()

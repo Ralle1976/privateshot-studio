@@ -67,8 +67,10 @@ def test_native_selftest_reports_all_guarantees(image_file_io_output: str) -> No
         "orientation tag 1 (upright) leaves the image as stored",
         "garbage bytes rejected, output empty",
         "null input rejected",
-        "the size in a file's header is read without decoding, and a file no reader knows is left alone",
+        "the size in a file's header is read without decoding",
+        "a file no reader knows is refused before a decoder decodes it",
         "a file that claims a picture over the limit is refused before it is decoded",
+        "a GIF whose canvas is over the limit is refused before it is decoded",
         "missing file rejected with a reason",
         "unsupported file extension rejected before reading",
         "empty file rejected with a reason",
@@ -194,18 +196,64 @@ def test_the_decoder_refuses_oversized_images() -> None:
     checked = decode_file.index("if (size <= 0 || !IsImageFileSizeAccepted(")
     read = decode_file.index("std::vector<uint8_t> bytes(static_cast<size_t>(size));")
     assert checked < read, "the file size must be known before the file is read into RAM"
-    decode_bytes = _body(decoder, "bool DecodeImageBytesToBGRA(")
-    assert "if (IsImageSizeAccepted(w, h)) {" in decode_bytes
     # GDI+ decodes a picture as soon as it is asked for one. The size in the file's
-    # header refuses a picture over the limits first; a file Windows' own reader
-    # does not know reaches GDI+ and is measured after the decode, as before.
-    header = _body(decoder, "bool IsImageHeaderSizeAccepted(")
-    assert "WicFrame read;" in header, "the size comes from somewhere else than Windows' own reader"
-    assert "return !read.Open(data, len) || read.SizeAccepted();" in header, "a file no reader can open is refused"
-    gate = 'if (ext_hint != L".webp" && IsImageHeaderSizeAccepted(data, len)) {'
+    # header refuses a picture over the limits first, and a file Windows' own
+    # reader does not know is refused as well: it would reach GDI+ unchecked.
+    decode_bytes = _body(decoder, "bool DecodeImageBytesToBGRA(")
+    gate = "if (!IsImageHeaderSizeAccepted(data, len)) return false;"
     assert gate in decode_bytes, "a picture is decoded before the size in its header is known"
-    assert decode_bytes.index(gate) < decode_bytes.index("Gdiplus::Bitmap::FromStream")
+    assert decode_bytes.index(gate) < decode_bytes.index("DecodeImageViaGdiplus")
+    assert decode_bytes.index(gate) < decode_bytes.index("DecodeImageViaWic")
+    verdict = _body(decoder, "bool IsImageHeaderSizeAccepted(")
+    assert "if (!ReadFrameSize(data, len, w, h)) return false;" in verdict
+    assert "if (!IsImageSizeAccepted(w, h)) return false;" in verdict
     assert "bool IsImageHeaderSizeAccepted(const uint8_t* data, size_t len);" in _source("image_file_io.h")
+
+
+def test_a_file_no_reader_can_open_is_refused() -> None:
+    """GDI+ takes a file without asking and lays out the whole picture at once.
+
+    A file Windows' own reader does not open carries no size that could be
+    checked, so it never reaches a decoder.
+    """
+    verdict = _body(_source("image_file_io.cpp"), "bool IsImageHeaderSizeAccepted(")
+    assert "if (!ReadFrameSize(data, len, w, h)) return false;" in verdict, (
+        "a file no reader can open is not refused"
+    )
+    decode = _body(_source("image_file_io.cpp"), "bool DecodeImageBytesToBGRA(")
+    gate = "if (!IsImageHeaderSizeAccepted(data, len)) return false;"
+    assert gate in decode
+    assert decode.index(gate) < decode.index("DecodeImageViaGdiplus"), "GDI+ decodes a file no reader knows"
+    assert decode.index(gate) < decode.index("DecodeImageViaWic"), "the WIC way in runs after a refusal"
+
+
+def test_a_gif_is_measured_by_its_canvas() -> None:
+    """The frame a reader opens is only a piece of the canvas a GIF describes.
+
+    The picture is as large as the canvas, so the canvas is what the limits
+    are measured against.
+    """
+    canvas = _body(_source("image_decode.cpp"), "bool ReadGifCanvasSize(")
+    assert "data[6]" in canvas and "data[9]" in canvas, "the logical screen descriptor is not read"
+    verdict = _body(_source("image_file_io.cpp"), "bool IsImageHeaderSizeAccepted(")
+    assert "ReadGifCanvasSize(data, len, canvas_w, canvas_h)" in verdict
+    assert "IsImageSizeAccepted(canvas_w, canvas_h)" in verdict
+    assert verdict.index("IsImageSizeAccepted(canvas_w, canvas_h)") < verdict.index("return true;"), (
+        "the canvas is checked after the verdict is given"
+    )
+
+
+def test_the_decoders_live_in_their_own_unit() -> None:
+    """The way into a file and the decoders are two things: the file decides, the decoder decodes."""
+    decoder = _source("image_file_io.cpp")
+    assert "DecodeImageViaGdiplus(data, len, out_bgra, out_w, out_h)" in decoder
+    assert "DecodeImageViaWic(data, len, out_bgra, out_w, out_h)" in decoder
+    assert "Gdiplus::Bitmap::FromStream" not in decoder, "the GDI+ decode is back in the file's way in"
+    assert "Gdiplus::Bitmap::FromStream" in _source("image_decode.cpp")
+    # The public header of the module stays as it was: the header check keeps
+    # its name and its place.
+    assert "bool IsImageHeaderSizeAccepted(const uint8_t* data, size_t len);" in _source("image_file_io.h")
+    assert "bool IsImageHeaderSizeAccepted(const uint8_t* data, size_t len);" not in _source("image_decode.h")
 
 
 def test_the_file_bytes_do_not_outlive_the_decode() -> None:

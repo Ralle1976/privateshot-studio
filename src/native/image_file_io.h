@@ -33,16 +33,18 @@ bool IsImageSizeAccepted(int w, int h);
 bool IsImageFileSizeAccepted(uint64_t bytes);
 
 // The size as it stands in the file's header, read by Windows' own decoder
-// without decoding a pixel. False only when a reader could read the size and
-// it is over the limits; what no reader knows is left to the decoders.
+// without decoding a pixel. False when that size is over the limits and when
+// no reader can read a size at all: a file no reader knows is refused before a
+// decoder lays it out in memory.
 bool IsImageHeaderSizeAccepted(const uint8_t* data, size_t len);
 
 // NUL-terminated filter for GetOpenFileNameW ("PNG\0*.png\0...\0\0").
 const wchar_t* OpenImageFileFilter();
 
-// Decodes image bytes that are already in memory. `ext_hint` selects the
-// front-end (`.webp` skips GDI+ and goes straight to WIC). On failure the
-// output buffer is empty and zeroed.
+// Decodes image bytes that are already in memory. The size in the file's
+// header refuses a picture over the limits before a decoder decodes it.
+// `ext_hint` selects the front-end (`.webp` skips GDI+ and is read by
+// Windows' own reader). On failure the output buffer is empty and zeroed.
 bool DecodeImageBytesToBGRA(
     const uint8_t* data,
     size_t len,
