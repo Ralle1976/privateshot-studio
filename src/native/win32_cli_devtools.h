@@ -660,6 +660,8 @@ void PrintCliUsage(std::ostream& out) {
         << "  --test-snip-overlay [dir]      Run snip overlay self-tests (dir: write the keyboard-choice proof)\n"
         << "  --test-scroll-capture           Run scroll stitcher & capture self-tests\n"
         << "  --test-session-tray             Run session tray self-tests\n"
+        << "  --test-session-limits           Run session limits (elevation/single-instance) self-tests\n"
+        << "  --test-settings                 Run settings file atomic-write & bounds self-tests\n"
         << "  --test-editor-view [dir]        Run editor pan/zoom self-tests\n"
         << "  --test-file-guard               Run file guard self-tests\n"
         << "  --test-diag-pipe                Run diagnostic pipe self-tests\n"

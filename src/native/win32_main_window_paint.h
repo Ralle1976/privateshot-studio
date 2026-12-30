@@ -215,13 +215,36 @@ void PaintMainWindow(HWND hwnd, HDC hdc, int cw, int ch) {
                     const float by = lo.canvas_banner_rect.Y;
                     const float bw = lo.canvas_banner_rect.Width;
                     const float bh = lo.canvas_banner_rect.Height;
-                    const uint32_t bg_c = g_app->lfm_scanning ? st_theme.primary_bg : st_theme.accent_cyan_bg;
+                    const bool banner_is_warning =
+                        !g_app->lfm_scanning &&
+                        !g_app->last_banner_is_success &&
+                        (g_app->last_learn_banner.find(L'\u26A0') != std::wstring::npos);
+                    uint32_t bg_c = st_theme.accent_cyan_bg;
+                    uint32_t brd_c = st_theme.accent_cyan;
+                    uint32_t fg_c = st_theme.accent_cyan_fg;
+                    float brd_w = 1.0f;
+                    if (g_app->lfm_scanning) {
+                        bg_c = st_theme.primary_bg;
+                        brd_c = st_theme.accent_cyan;
+                        fg_c = 0xFFFFFFFFu;
+                    } else if (banner_is_warning) {
+                        bg_c = (g_app->cvd_mode == 0)
+                            ? (g_app->dark_mode ? 0xFF352610u : 0xFFFEF3C7u)
+                            : st_theme.surface_bg;
+                        brd_c = st_theme.review_col;
+                        fg_c = (g_app->cvd_mode == 0)
+                            ? (g_app->dark_mode ? 0xFFFDE68Au : 0xFF78350Fu)
+                            : st_theme.text_main;
+                        brd_w = 1.3f;
+                    }
                     FillRoundRect(gr, bx, by, bw, bh, 6.0f, Gdiplus::Color(bg_c));
-                    DrawRoundRect(gr, bx, by, bw, bh, 6.0f, Gdiplus::Color(st_theme.accent_cyan), 1.0f);
+                    DrawRoundRect(gr, bx, by, bw, bh, 6.0f, Gdiplus::Color(brd_c), brd_w);
                     Gdiplus::Font fBan(&ff, 11.2f, Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
-                    Gdiplus::SolidBrush banFg(Gdiplus::Color(g_app->lfm_scanning ? 0xFFFFFFFFu : st_theme.accent_cyan_fg));
+                    Gdiplus::SolidBrush banFg(Gdiplus::Color(fg_c));
                     Gdiplus::StringFormat sfVC;
                     sfVC.SetLineAlignment(Gdiplus::StringAlignmentCenter);
+                    sfVC.SetFormatFlags(Gdiplus::StringFormatFlagsNoWrap);
+                    sfVC.SetTrimming(Gdiplus::StringTrimmingEllipsisCharacter);
                     if (g_app->lfm_scanning) {
                         wchar_t progBuf[240];
                         swprintf_s(progBuf, L"LFM3 d1-2B-ONNX Tiefenscan l\u00E4uft lokal im RAM (0 Sockets) \u2014 %.1f s ...", g_app->lfm_elapsed_sec);

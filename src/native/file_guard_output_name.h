@@ -25,7 +25,14 @@ inline bool IsRedactedCopyName(const std::wstring& path) {
         stem.resize(open);
     }
     static const std::wstring kMark = L"_geschwaerzt";
-    return stem.size() > kMark.size() && stem.compare(stem.size() - kMark.size(), kMark.size(), kMark) == 0;
+    if (stem.size() <= kMark.size()) return false;
+    const size_t offset = stem.size() - kMark.size();
+    for (size_t i = 0; i < kMark.size(); ++i) {
+        wchar_t ch = stem[offset + i];
+        if (ch >= L'A' && ch <= L'Z') ch = static_cast<wchar_t>(ch + (L'a' - L'A'));
+        if (ch != kMark[i]) return false;
+    }
+    return true;
 }
 
 #endif // PRIVATESHOT_FILE_GUARD_OUTPUT_NAME_H

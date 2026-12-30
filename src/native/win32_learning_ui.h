@@ -200,11 +200,12 @@ void PaintLearnStepDialog(HWND hwnd, HDC hdc, LearnStepDialogState* st) {
         gr.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
         gr.SetTextRenderingHint(Gdiplus::TextRenderingHintClearTypeGridFit);
         gr.Clear(Gdiplus::Color(t.win_bg));
-        uint32_t frame_col = st->info.learned ? t.safe_col : t.primary_bg;
+        const bool learned_unsaved = st->info.learned && !st->info.saved;
+        uint32_t frame_col = learned_unsaved ? t.review_col : (st->info.learned ? t.safe_col : t.primary_bg);
         DrawRoundRect(gr, 1.0f, 1.0f, static_cast<float>(cw - 2), static_cast<float>(ch - 2), 10.0f, Gdiplus::Color(frame_col), 2.0f);
 
         // Header strip
-        float hdr_h = 68.0f * s;
+        float hdr_h = (learned_unsaved ? 82.0f : 68.0f) * s;
         Gdiplus::SolidBrush hdrBr(Gdiplus::Color(t.toolbar_bg));
         gr.FillRectangle(&hdrBr, 2.0f, 2.0f, static_cast<float>(cw - 4), hdr_h);
         Gdiplus::Pen divPen(Gdiplus::Color(t.divider), 1.0f);
@@ -212,7 +213,7 @@ void PaintLearnStepDialog(HWND hwnd, HDC hdc, LearnStepDialogState* st) {
 
         FillRoundRect(gr, pad, 14.0f * s, 42.0f * s, 42.0f * s, 9.0f * s, Gdiplus::Color(frame_col));
         DrawVectorIcon(gr, st->info.learned ? ID_BTN_LEARN_NOW : ID_BTN_SHORTCUTS_AI,
-                       pad + 21.0f * s, 35.0f * s, 21.0f * s, Gdiplus::Color(0xFFFFFFFF));
+                       pad + 21.0f * s, 35.0f * s, 21.0f * s, Gdiplus::Color(v3::ContrastTextForBg(frame_col)));
 
         Gdiplus::FontFamily ff(L"Segoe UI");
         Gdiplus::Font fTitle(&ff, 16.8f * s, Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
@@ -226,17 +227,26 @@ void PaintLearnStepDialog(HWND hwnd, HDC hdc, LearnStepDialogState* st) {
         Gdiplus::SolidBrush accBr{Gdiplus::Color(frame_col)};
         Gdiplus::SolidBrush whiteBr{Gdiplus::Color(0xFFFFFFFF)};
 
-        const wchar_t* title_txt = st->info.learned
-            ? L"Lernschritt erfolgreich ausgef\u00FChrt"
-            : L"Noch keine neuen Korrekturen zum Lernen";
+        std::wstring title_txt = learned_unsaved
+            ? ui::Str(ui::UiKey::LearningNotWrittenTitle)
+            : std::wstring(st->info.learned
+                ? L"Lernschritt erfolgreich ausgef\u00FChrt"
+                : L"Noch keine neuen Korrekturen zum Lernen");
         std::wstring sub_txt = st->info.learned
             ? L"System-1 KI-Ged\u00E4chtnis lokal aktualisiert  \u2022  0 Klartext-Namen gespeichert"
             : L"Auf dem aktuellen Bild wurden seit der Analyse noch keine Bereiche ge\u00E4ndert.";
         if (!st->info.saved) {
             sub_txt = ui::Str(ui::UiKey::LearningNotWritten, ui::Num(st->info.delta_hashes), ui::Num(st->info.new_regexes));
         }
-        gr.DrawString(title_txt, -1, &fTitle, Gdiplus::PointF(pad + 54.0f * s, 14.0f * s), &mainBr);
-        gr.DrawString(sub_txt.c_str(), -1, &fSub, Gdiplus::PointF(pad + 54.0f * s, 39.0f * s), &accBr);
+        const float hdr_txt_x = pad + 54.0f * s;
+        const float hdr_txt_w = std::max(40.0f, static_cast<float>(cw) - hdr_txt_x - pad);
+        Gdiplus::StringFormat sfTitle;
+        sfTitle.SetFormatFlags(Gdiplus::StringFormatFlagsNoWrap);
+        sfTitle.SetTrimming(Gdiplus::StringTrimmingEllipsisCharacter);
+        gr.DrawString(title_txt.c_str(), -1, &fTitle, Gdiplus::RectF(hdr_txt_x, 12.0f * s, hdr_txt_w, 24.0f * s), &sfTitle, &mainBr);
+        Gdiplus::StringFormat sfSub;
+        sfSub.SetTrimming(Gdiplus::StringTrimmingEllipsisWord);
+        ui::DrawText(gr, sub_txt.c_str(), fSub, Gdiplus::RectF(hdr_txt_x, 38.0f * s, hdr_txt_w, hdr_h - 40.0f * s), &sfSub, &accBr);
 
         float card_y = hdr_h + 14.0f * s;
         float card_h = static_cast<float>(ch) - card_y - 58.0f * s;
@@ -347,7 +357,7 @@ void PaintLearnStepDialog(HWND hwnd, HDC hdc, LearnStepDialogState* st) {
             gr.DrawString(L"Jetzt neu scannen (Test)", -1, &fBtn, st->rc_rescan, &sfC, &mainBr);
 
             FillRoundRect(gr, st->rc_ok.X, st->rc_ok.Y, st->rc_ok.Width, st->rc_ok.Height, 6.0f * s,
-                          Gdiplus::Color(st->hover_id == 3 ? t.primary_hover : t.safe_col));
+                          Gdiplus::Color(st->hover_id == 3 ? t.primary_hover : (learned_unsaved ? t.primary_bg : t.safe_col)));
             gr.DrawString(L"OK \u2014 Weiter im Bild", -1, &fBtn, st->rc_ok, &sfC, &whiteBr);
         } else {
             st->rc_f8     = Gdiplus::RectF(pad, by, 148.0f * s, bh);
@@ -460,8 +470,9 @@ int RunLearnStepDialog(HWND owner_hwnd, const LearnStepDialogInfo& info) {
     int mon_h = mi.rcWork.bottom - mi.rcWork.top;
 
     float s = std::min(1.45f, g_app->ui_scale);
+    const bool learned_unsaved = info.learned && !info.saved;
     int dw = std::min(mon_w - 36, static_cast<int>(std::round(610.0f * s)));
-    int dh = std::min(mon_h - 36, static_cast<int>(std::round(info.learned ? 360.0f * s : 340.0f * s)));
+    int dh = std::min(mon_h - 36, static_cast<int>(std::round((learned_unsaved ? 374.0f : (info.learned ? 360.0f : 340.0f)) * s)));
     int dx = mi.rcWork.left + (mon_w - dw) / 2;
     int dy = mi.rcWork.top + (mon_h - dh) / 2;
 
@@ -562,7 +573,13 @@ bool CommitActiveScreenLearning(HWND hwnd, bool live_reclassify_current, bool* p
     }
     if (live_reclassify_current) {
         std::vector<PS_Region> old_regs = g_app->regions;
-        std::vector<PS_Region> refreshed = g_app->engine.ClassifyTokens(g_app->last_tokens);
+        const bool has_raw = !g_app->raw_zeroed && !g_app->raw_bgra.empty() && g_app->img_w > 0 && g_app->img_h > 0;
+        std::vector<PS_Region> refreshed = g_app->engine.ClassifyTokens(
+            g_app->last_tokens,
+            has_raw ? &g_app->raw_bgra : nullptr,
+            has_raw ? g_app->img_w : 0,
+            has_raw ? g_app->img_h : 0
+        );
         InferenceEngine::ApplyCategoryPolicy(refreshed, g_cat_mask);
         PreserveUserEditsOnReclassify(old_regs, g_app->last_tokens, refreshed);
         g_app->regions = refreshed;

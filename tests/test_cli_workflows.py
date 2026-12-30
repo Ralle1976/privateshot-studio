@@ -148,3 +148,80 @@ def test_app_cli_preserves_redirected_stdout_and_has_attachconsole() -> None:
     assert res.returncode == 0, res.stderr
     payload = json.loads(res.stdout)
     assert payload["initialized"] is True
+
+
+def test_cli_usage_documents_all_main_switches() -> None:
+    """Every --test-* and CLI switch in wmain must appear in PrintCliUsage (#54)."""
+    import re
+
+    main_src = (ROOT / "src" / "native" / "main_win32.cpp").read_text(encoding="utf-8")
+    cli_src = (ROOT / "src" / "native" / "win32_cli_devtools.h").read_text(encoding="utf-8")
+    usage = cli_src.split("void PrintCliUsage(", 1)[1].split("\n}\n", 1)[0]
+
+    wmain_switches = set(re.findall(r'wcscmp\(argv\[i\],\s*L"(--[a-z0-9-]+)"\)', main_src))
+    assert "--test-session-limits" in wmain_switches
+    assert "--test-settings" in wmain_switches
+    assert "--yes" in wmain_switches
+    missing = sorted(sw for sw in wmain_switches if sw not in usage)
+    assert not missing, f"PrintCliUsage is missing CLI switches handled in wmain: {missing}"
+
+
+def test_merge_knowledge_pack_yes_order_and_strict_args_source() -> None:
+    """--yes works before or after --merge-knowledge-pack; standalone --yes and trailing unknowns exit 2 (#54)."""
+    main_src = (ROOT / "src" / "native" / "main_win32.cpp").read_text(encoding="utf-8")
+    wmain = main_src.split("int wmain(int argc, wchar_t** argv)", 1)[1]
+    loop_part = wmain.split("if (cli_yes && cli_merge_pack.empty())", 1)[0]
+    assert 'if (wcscmp(argv[i], L"--yes") == 0)' in loop_part
+    assert 'if (wcscmp(argv[i], L"--merge-knowledge-pack") == 0)' in loop_part
+    # --merge-knowledge-pack continues the loop so trailing unknown options are rejected.
+    merge_arm = loop_part.split('L"--merge-knowledge-pack") == 0', 1)[1].split("if (wcscmp(argv[i],", 1)[0]
+    assert "cli_merge_pack = argv[++i];" in merge_arm
+    assert "continue;" in merge_arm
+    assert "MergeKnowledgePackFile(" not in merge_arm
+    # Standalone --yes and GUI combinations are rejected after the loop.
+    post_loop = wmain.split("if (cli_yes && cli_merge_pack.empty())", 1)[1].split("HANDLE session_mutex", 1)[0]
+    assert "[FAIL] --yes requires --merge-knowledge-pack" in post_loop
+    assert "[FAIL] --merge-knowledge-pack cannot be combined with GUI options." in post_loop
+
+
+def test_merge_knowledge_pack_yes_order_and_unknown_trailing_runtime(tmp_path: Path) -> None:
+    """Runtime verification of --yes order and unknown trailing switches when PrivateShot.exe is built (#54)."""
+    app = _require_exe(APP_EXE)
+    seed_pack = ROOT / "models" / "seed_knowledge_pack.json"
+    dst_db = tmp_path / "heur.json"
+    env = dict(__import__("os").environ, PRIVATESHOT_HEURISTICS_PATH=str(dst_db))
+
+    # --help includes wave-2 switches
+    help_res = subprocess.run([str(app), "--help"], capture_output=True, text=True, errors="replace", timeout=30)
+    assert help_res.returncode == 0
+    assert "--test-session-limits" in help_res.stdout
+    assert "--test-settings" in help_res.stdout
+
+    # --yes before --merge-knowledge-pack works
+    ok_res = subprocess.run(
+        [str(app), "--yes", "--merge-knowledge-pack", str(seed_pack)],
+        env=env,
+        capture_output=True,
+        text=True,
+        errors="replace",
+        timeout=60,
+    )
+    assert ok_res.returncode == 0, ok_res.stdout + ok_res.stderr
+    assert json.loads(ok_res.stdout)["ok"] is True
+
+    # Standalone --yes fails with exit 2
+    lone_yes = subprocess.run([str(app), "--yes"], capture_output=True, text=True, errors="replace", timeout=30)
+    assert lone_yes.returncode == 2
+    assert "[FAIL]" in lone_yes.stderr
+
+    # Trailing unknown option fails with exit 2
+    bogus = subprocess.run(
+        [str(app), "--merge-knowledge-pack", str(seed_pack), "--bogus"],
+        env=env,
+        capture_output=True,
+        text=True,
+        errors="replace",
+        timeout=30,
+    )
+    assert bogus.returncode == 2
+    assert "[FAIL]" in bogus.stderr

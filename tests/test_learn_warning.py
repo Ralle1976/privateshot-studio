@@ -29,6 +29,7 @@ FILES = {
     "session_tray": "win32_session_tray.h",
     "actions": "win32_action_dispatch.h",
     "studio": "win32_studio_actions.h",
+    "paint": "win32_main_window_paint.h",
     "catalog": "ui_strings.cpp",
 }
 SOURCES = {key: (NATIVE / name).read_text(encoding="utf-8") for key, name in FILES.items()}
@@ -75,7 +76,12 @@ def _guard_paths_say_it(src: dict[str, str]) -> None:
         "the replace throws the result of the commit away"
     )
     assert "ui::Str(ui::UiKey::LearningNotWrittenNote)" in replace, "the message box of the replace lies"
-    assert "ui::Str(ui::UiKey::LearningNotWrittenPlain)" in replace, "the banner of the replace says nothing"
+    assert "} else if (!profile_written) {" in replace, (
+        "the failed/cancelled guard replace drops the unwritten-learning warning"
+    )
+    assert replace.count("LearningProfileWarning(false, g_app->last_learn_banner)") >= 2, (
+        "the guard replace must preserve the warning via LearningProfileWarning on both success and failure/cancel paths"
+    )
 
     # The dialog save: the message box announced a learning that was stored.
     save_as = _block(src["actions"], "if (GetSaveFileNameW(&ofn)) {", "\n    } else if (id == ID_BTN_WIPE")
@@ -85,6 +91,12 @@ def _guard_paths_say_it(src: dict[str, str]) -> None:
     assert "if (profile_written) {" in save_as, "the note of the save does not ask"
     assert "learn_note = ui::Str(ui::UiKey::LearningNotWrittenNote);" in save_as, (
         "the note of the save announces a learning that stayed in RAM"
+    )
+    assert save_as.count("LearningProfileWarning(false, g_app->last_learn_banner)") >= 2, (
+        "the dialog save must preserve the warning on the banner on both success and PNG-save-failure paths"
+    )
+    assert "err_msg += ui::Str(ui::UiKey::LearningNotWrittenNote);" in save_as, (
+        "PNG save failure error dialog drops the unwritten-learning warning"
     )
 
     # The quick save: the toast is about the file, the banner is about the learning.
@@ -195,13 +207,34 @@ def _guard_catalog(src: dict[str, str]) -> None:
         de, en = rows[key]
         assert de and en, f"{key} is without a German or an English text"
         assert "Lerndatei" in de and "learning file" in en, f"{key} does not name the learning file"
+    assert "LearningNotWrittenTitle" in rows, "the catalog has no row for LearningNotWrittenTitle"
+    assert all(rows["LearningNotWrittenTitle"]), "LearningNotWrittenTitle needs German and English text"
     # The row with a placeholder carries it in both languages.
     assert "{0}" in rows["LearningNotWrittenAfter"][0] and "{0}" in rows["LearningNotWrittenAfter"][1], (
         "the warning in front of a text loses its placeholder in one language"
     )
 
 
-GUARDS = (_guard_commit_tells, _guard_paths_say_it, _guard_no_result_thrown_away, _guard_catalog)
+def _guard_warning_ui_renders(src: dict[str, str]) -> None:
+    """Warning banners and the F5 learn dialog render visually distinct, non-clipped warnings (#58)."""
+    banner = _block(src["paint"], "if (in.canvas_banner) {", "\n                // Live 9x9 Pipette")
+    assert "!g_app->last_banner_is_success" in banner, "PaintMainWindow never reads last_banner_is_success"
+    assert "st_theme.review_col" in banner, "warning banner has no distinct warning border color"
+    assert "StringFormatFlagsNoWrap" in banner and "StringTrimmingEllipsisCharacter" in banner, (
+        "canvas banner must stay single-line with ellipsis trimming to avoid vertical clipping"
+    )
+
+    dialog = _block(src["learning_ui"], "void PaintLearnStepDialog(", "\nLRESULT CALLBACK LearnStepDialogWndProc(")
+    assert "const bool learned_unsaved = st->info.learned && !st->info.saved;" in dialog
+    assert "learned_unsaved ? t.review_col" in dialog, "F5 dialog stays green when !info.saved"
+    assert "ui::Str(ui::UiKey::LearningNotWrittenTitle)" in dialog, "F5 dialog still claims success when !info.saved"
+    assert "ui::DrawText(gr, sub_txt.c_str(), fSub, Gdiplus::RectF(" in dialog, (
+        "F5 dialog subtitle must draw through ui::DrawText inside a bounded RectF"
+    )
+    assert "gr.DrawString(sub_txt.c_str()" not in dialog, "unbounded DrawString clips warning subtitle"
+
+
+GUARDS = (_guard_commit_tells, _guard_paths_say_it, _guard_no_result_thrown_away, _guard_catalog, _guard_warning_ui_renders)
 
 
 def test_the_commit_says_whether_the_profile_took_it() -> None:
@@ -218,6 +251,10 @@ def test_no_path_throws_the_result_away() -> None:
 
 def test_the_catalog_carries_the_warning_in_both_languages() -> None:
     _guard_catalog(SOURCES)
+
+
+def test_warning_banners_and_dialog_render_distinctly() -> None:
+    _guard_warning_ui_renders(SOURCES)
 
 
 MUTATIONS = [
@@ -247,6 +284,11 @@ MUTATIONS = [
         "g_app->last_learn_banner = LearningProfileWarning(\n        profile_written,\n        L\"Datei-W",
         "g_app->last_learn_banner = std::wstring(\n        L\"Datei-W",
     ),
+    ("paint", "!g_app->last_banner_is_success", "false"),
+    ("paint", "sfVC.SetFormatFlags(Gdiplus::StringFormatFlagsNoWrap);", ""),
+    ("learning_ui", "ui::Str(ui::UiKey::LearningNotWrittenTitle)", 'L"Lernschritt erfolgreich"'),
+    ("actions", "} else if (!profile_written) {", "} else if (false) {"),
+    ("actions", "err_msg += ui::Str(ui::UiKey::LearningNotWrittenNote);", ""),
 ]
 
 

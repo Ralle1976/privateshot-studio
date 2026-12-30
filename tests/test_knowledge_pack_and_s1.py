@@ -174,10 +174,13 @@ def test_cli_validate_export_and_merge_roundtrip(tmp_path: Path) -> None:
 def test_merge_into_own_profile_asks_before_writing() -> None:
     """Without PRIVATESHOT_HEURISTICS_PATH the merge names its target and waits for "Ja" first."""
     source = (ROOT / "src" / "native" / "main_win32.cpp").read_text(encoding="utf-8")
-    branch = source.split('L"--merge-knowledge-pack") == 0', 1)[1].split('L"--bench") == 0', 1)[0]
-    assert branch.index("ConfirmMergeIntoOwnProfile()") < branch.index("MergeKnowledgePackFile(")
-    assert 'L"--yes"' in branch
-    assert "PRIVATESHOT_HEURISTICS_PATH" in branch
+    parse_loop = source.split("for (int i = 1; i < argc; ++i) {", 1)[1].split("if (cli_yes && cli_merge_pack.empty())", 1)[0]
+    assert 'L"--yes"' in parse_loop
+    assert 'L"--merge-knowledge-pack"' in parse_loop
+    merge_exec = source.split("if (!cli_merge_pack.empty()) {", 1)[1].split("HANDLE session_mutex", 1)[0]
+    assert merge_exec.index("ConfirmMergeIntoOwnProfile()") < merge_exec.index("MergeKnowledgePackFile(")
+    assert "!cli_yes" in merge_exec
+    assert "PRIVATESHOT_HEURISTICS_PATH" in merge_exec
     # The question lives in the CLI part, which wmain reaches through the shared unit.
     cli = (ROOT / "src" / "native" / "win32_cli_devtools.h").read_text(encoding="utf-8")
     assert "bool ConfirmMergeIntoOwnProfile()" in cli
