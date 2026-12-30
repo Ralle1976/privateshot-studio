@@ -83,7 +83,7 @@ BASELINE = {
     # and the two parts of the way to a profile there, one variable of the fallback - names, no text.
     "win32_knowledge_pack_reject.h": 8,
     "win32_learning_ui.h": 40,
-    "win32_lfm_deepscan.h": 25,
+    "win32_lfm_deepscan.h": 24,
     "win32_main_window_paint.h": 25,
     "win32_menus_dialogs.h": 47,
     "win32_monitor_picker.h": 21,

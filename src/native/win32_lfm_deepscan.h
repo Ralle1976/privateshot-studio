@@ -68,6 +68,9 @@ static void ApplyDeepScanReport(HWND hwnd, const PS_DeepScanReport& rep, bool is
 // WM_LFM_DONE: the worker finished (or noticed its cancel flag).
 // The report is owned by the caller (stack of the message handler); this function must
 // never free a pointer that reached it through a window message.
+// The scan owns its indicator while it runs and nothing else: the banner on the screen
+// belongs to the learning step or to the path that put the image there, and it stands
+// until that owner changes it - a warning the user has not read must survive the scan.
 static void OnLfmDeepScanDone(HWND hwnd, int gen, const PS_DeepScanReport* rep_ptr) {
     if (g_lfm.worker.joinable()) g_lfm.worker.join();
     KillTimer(hwnd, kLfmTimerId);
@@ -79,7 +82,8 @@ static void OnLfmDeepScanDone(HWND hwnd, int gen, const PS_DeepScanReport* rep_p
         const bool stale = !rep_ptr || gen != g_capture_gen || rep_ptr->cancelled || g_app->raw_zeroed;
         if (stale) {
             ++g_lfm_done_discarded;
-            g_app->last_learn_banner = L"LFM Tiefenscan verworfen: Bild wurde inzwischen ersetzt, neu gescannt oder gespeichert.";
+            // Said only when the user clicked for it: a scan nobody clicked is routine.
+            if (!was_auto) ShowAppToast(ui::Str(ui::UiKey::DeepScanDiscarded), false, 4200);
         } else {
             ApplyDeepScanReport(hwnd, *rep_ptr, was_auto);
         }
@@ -227,7 +231,6 @@ static void ApplyDeepScanReport(HWND hwnd, const PS_DeepScanReport& rep, bool is
     }
 
     g_app->last_lfm_hits = hits;
-    g_app->last_learn_banner.clear();
     if (hits > 0) g_app->has_uncommitted_learning = true;
     InvalidateRect(hwnd, nullptr, FALSE);
 
@@ -247,11 +250,7 @@ static void ApplyDeepScanReport(HWND hwnd, const PS_DeepScanReport& rep, bool is
                 hwnd,
                 L"powershell -NoProfile -ExecutionPolicy Bypass -File .\\scripts\\fetch_optional_lfm3.ps1"
             );
-            privateshot::v2::ShowToast(
-                g_app->toast,
-                L"LFM-3 Setup-Befehl (SHA-256) in Zwischenablage kopiert.",
-                true
-            );
+            ShowAppToast(L"LFM-3 Setup-Befehl (SHA-256) in Zwischenablage kopiert.", true);
         } else if (choice == IDNO) {
             wchar_t local_app[MAX_PATH] = {0};
             if (GetEnvironmentVariableW(L"LOCALAPPDATA", local_app, MAX_PATH) > 0) {

@@ -30,6 +30,8 @@ constexpr Row kRows[] = {
     // The same warning as a paragraph of a message box: two lines of its own, then the
     // sentence that says what the user loses.
     {L"\n\n\u26A0 Gelernt im Arbeitsspeicher: die Lerndatei konnte nicht geschrieben werden. Beim n\u00E4chsten Start ist das Gelernte weg.", L"\n\n\u26A0 Learned in memory: the learning file could not be written. The learning is gone at the next start."},  // LearningNotWrittenNote
+    // The toast for a deep scan the user clicked for, whose image was gone when it finished.
+    {L"LFM Tiefenscan verworfen: Das Bild wurde inzwischen ersetzt, neu aufgenommen oder gespeichert.", L"LFM deep scan discarded: the image was replaced, recaptured or saved in the meantime."},  // DeepScanDiscarded
 };
 
 static_assert(sizeof(kRows) / sizeof(kRows[0]) == static_cast<size_t>(UiKey::Count), "every key has its row");

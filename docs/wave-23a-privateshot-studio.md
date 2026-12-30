@@ -467,10 +467,15 @@ RDP-Trennung und Standby. Es steht als Grenze auf der Wand.
     müsste das Tor anpassen. Dasselbe galt für den Bench-Bau: Sein Link-Schritt druckte nur bei
     einem Fehler, eine Linker-Warnung auf einem gebauten `bench_eval.exe` lag vor dem Tor und
     erreichte es nicht. Der Schritt geht jetzt durch `build_step` (§4.6).
-18. **Der Tiefenscan mit eigenem Modell leert das Banner des Lernschritts.** `ApplyDeepScanReport`
-    (`win32_lfm_deepscan.h`) kommt asynchron und endet mit einem geleerten Banner: Trifft er ein,
-    während die Warnung eines Lernschritts steht, ist sie weg. Er ruft den Lernschritt nicht auf
-    und liegt damit vor dem Wächter. Nicht Teil der Nacharbeit; offen (N12).
+18. **Der Tiefenscan mit eigenem Modell leerte das Banner des Lernschritts — geschlossen (§4.7).**
+    `ApplyDeepScanReport` (`win32_lfm_deepscan.h`) kommt asynchron und endete mit einem geleerten
+    Banner: Trifft er ein, während die Warnung eines Lernschritts steht, war sie weg; die Meldung
+    eines verworfenen Laufs schrieb über das Banner des Bilds, das danach kam. Er ruft den
+    Lernschritt nicht auf und lag damit vor dem Wächter. Seit der Stufe 4 der Welle-2-Abnahme
+    (2026-12-30) schreibt der Tiefenscan kein Banner mehr, und ein eigener Wächter hält das
+    (`tests/test_deepscan_banner.py`). Was bleibt: Der Lauf an der Schale mit einem
+    Schreiberfehler am Profil ist nicht gefahren — gemessen sind der Quelltext und die gebaute
+    Endbehandlung.
 19. **Das Hygiene-Tor liest die Namen der Werkzeuge nur im Arbeitsbaum.** Die veröffentlichte
     Vorgeschichte trägt sie weiter; was dort steht, lässt sich nur mit einer Umordnung der
     Geschichte nehmen, und die ist nicht das Geschäft des Tors.
@@ -530,9 +535,11 @@ gelesenen Dateien nicht neu bewertet." Richtig — Grenze 2, der nächste Ordner
 8. `win32_knowledge_pack_reject.h` teilen, ehe weiterer Code hinzukommt (Grenze 14).
 9. Die Warnung an die Wege bringen, die kein Banner haben (Grenze 15) — oder entscheiden, dass
    sie keine brauchen: der Hintergrundtest und der Wächter melden einen Lernschritt, der im RAM
-   blieb, heute stumm.
-10. Das Banner des Lernschritts gegen den asynchronen Tiefenscan halten (Grenze 18): Die Warnung
-    steht, bis der Benutzer sie gelesen hat, oder der Tiefenscan lässt ein Banner stehen, das
-    nicht seines ist.
+   blieb, heute stumm. Am Stand `9e2aca9` nachgelesen (Stufe 4): Beides sind Selbsttests — der
+   Hintergrundtest und der N9-Lernfall des Wächter-Selbsttests —, kein Weg eines Benutzers.
+10. Das Banner des Lernschritts gegen den asynchronen Tiefenscan halten (Grenze 18) — gebaut
+    (§4.7): Der Tiefenscan schreibt kein Banner mehr; ein verworfener Lauf, den der Benutzer
+    gestartet hat, meldet sich als Hinweis. Offen bleibt der Lauf an der Schale mit einem
+    Schreiberfehler am Profil.
 11. Entscheiden, ob die veröffentlichte Vorgeschichte vor einem Release bereinigt wird (Grenze 19);
     das Tor selbst bleibt beim Arbeitsbaum.

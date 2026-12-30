@@ -28,7 +28,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\fetch_optional_lfm
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\fetch_optional_lfm3.ps1 -VerifyOnly
 ```
 
-Bei portabler Nutzung über `-TargetDir "<Portable-Ordner>\models\d1-2B-ONNX"` ablegen. Im Editor läuft der Tiefenscan asynchron im Arbeitsthread — die Oberfläche bleibt dabei bedienbar.
+Bei portabler Nutzung über `-TargetDir "<Portable-Ordner>\models\d1-2B-ONNX"` ablegen. Im Editor läuft der Tiefenscan asynchron im Arbeitsthread — die Oberfläche bleibt dabei bedienbar. Den Text über dem Bild lässt er stehen; ein von Hand gestarteter Lauf, der verworfen wird, weil das Bild inzwischen ersetzt, neu aufgenommen oder gespeichert wurde, meldet sich kurz als Hinweis.
 
 ---
 
