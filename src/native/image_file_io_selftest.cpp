@@ -21,6 +21,7 @@
 #include <cstdint>
 #include <fstream>
 #include <iostream>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -291,6 +292,29 @@ int RunImageFileIoSelfTest() {
           out.empty() && ow == 0 && oh == 0,
           "garbage bytes rejected, output empty");
     check(!DecodeImageBytesToBGRA(nullptr, 0, L".png", out, ow, oh), "null input rejected");
+
+    // The size a file claims stands in its header: a small BMP whose header says
+    // it is a huge one is refused before a decoder decodes it.
+    std::vector<uint8_t> bmp_bytes;
+    {
+        std::ifstream in(f_bmp, std::ios::binary);
+        bmp_bytes.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    }
+    check(IsImageHeaderSizeAccepted(bmp_bytes.data(), bmp_bytes.size()) && IsImageHeaderSizeAccepted(junk.data(), junk.size()),
+          "the size in a file's header is read without decoding, and a file no reader knows is left alone");
+    std::vector<uint8_t> huge_bmp = bmp_bytes;
+    if (huge_bmp.size() >= 26) {
+        // Width and height of the BMP header, little endian: 20000 each, over the limit of 12000.
+        for (const int at : {18, 22}) {
+            huge_bmp[at] = 0x20;
+            huge_bmp[at + 1] = 0x4E;
+            huge_bmp[at + 2] = 0x00;
+            huge_bmp[at + 3] = 0x00;
+        }
+    }
+    check(!IsImageHeaderSizeAccepted(huge_bmp.data(), huge_bmp.size()) &&
+              !DecodeImageBytesToBGRA(huge_bmp.data(), huge_bmp.size(), L".bmp", out, ow, oh) && out.empty(),
+          "a file that claims a picture over the limit is refused before it is decoded");
     err.clear();
     check(!DecodeImageFileToBGRA(L"does_not_exist.png", out, ow, oh, &err) && !err.empty(),
           "missing file rejected with a reason");

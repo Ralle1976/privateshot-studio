@@ -108,7 +108,8 @@ int RunUiStringsSelfTest() {
           "256 MiB reads the same in both languages", Both(Num(256, 0, UiLang::De) + L" MiB", L"256 MiB"));
     Check(Same(Num(44) + L" px", Num(44.0, 0, UiLang::En) + L" px") && Same(Num(44.0, 0, UiLang::De) + L" px", L"44 px"),
           "44 px reads the same in both languages", Both(Num(44.0, 0, UiLang::De) + L" px", L"44 px"));
-    Check(Same(Num(68.0, 0, UiLang::De) + L" %", Num(68.0, 0, UiLang::En) + L" %"), "a percentage is text around the number");
+    Check(Same(Num(68.0, 0, UiLang::De) + L" %", L"68 %") && Same(Num(67.6, 0, UiLang::En) + L" %", L"68 %"),
+          "a percentage is a whole number, the same text in both languages", Both(Num(67.6, 0, UiLang::En) + L" %", L"68 %"));
 
     // Str with arguments goes through the same fill
     Check(Same(Fill(Text(UiKey::OverlaySpanTooSmall, UiLang::De), nullptr, 0), L"Bereich zu klein"), "Text and Str agree on a row without placeholders");

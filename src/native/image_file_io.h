@@ -32,6 +32,11 @@ bool IsSupportedImageExtension(const std::wstring& path_or_ext);
 bool IsImageSizeAccepted(int w, int h);
 bool IsImageFileSizeAccepted(uint64_t bytes);
 
+// The size as it stands in the file's header, read by Windows' own decoder
+// without decoding a pixel. False only when a reader could read the size and
+// it is over the limits; what no reader knows is left to the decoders.
+bool IsImageHeaderSizeAccepted(const uint8_t* data, size_t len);
+
 // NUL-terminated filter for GetOpenFileNameW ("PNG\0*.png\0...\0\0").
 const wchar_t* OpenImageFileFilter();
 

@@ -69,6 +69,36 @@ void CompositeOverWhiteInPlace(std::vector<uint8_t>& bgra) {
     }
 }
 
+// Windows' own reader of an image, opened on its first frame. The frame's size
+// stands in the file's header: it is there as soon as the frame is open, before
+// a pixel is decoded. The interfaces are released the other way from the one
+// they came.
+struct WicFrame {
+    ScopedComInit com;
+    IWICImagingFactory* factory = nullptr;
+    IWICStream* stream = nullptr;
+    IWICBitmapDecoder* decoder = nullptr;
+    IWICBitmapFrameDecode* frame = nullptr;
+    UINT w = 0, h = 0;
+
+    ~WicFrame() {
+        if (frame) frame->Release();
+        if (decoder) decoder->Release();
+        if (stream) stream->Release();
+        if (factory) factory->Release();
+    }
+
+    bool Open(const uint8_t* data, size_t len) {
+        return SUCCEEDED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&factory))) && factory &&
+               SUCCEEDED(factory->CreateStream(&stream)) && stream &&
+               SUCCEEDED(stream->InitializeFromMemory(const_cast<BYTE*>(data), static_cast<DWORD>(len))) &&
+               SUCCEEDED(factory->CreateDecoderFromStream(stream, nullptr, WICDecodeMetadataCacheOnDemand, &decoder)) && decoder &&
+               SUCCEEDED(decoder->GetFrame(0, &frame)) && frame && SUCCEEDED(frame->GetSize(&w, &h));
+    }
+
+    bool SizeAccepted() const { return IsImageSizeAccepted(static_cast<int>(w), static_cast<int>(h)); }
+};
+
 bool DecodeImageViaWic(
     const uint8_t* data,
     size_t len,
@@ -77,64 +107,40 @@ bool DecodeImageViaWic(
     int& out_h
 ) {
     if (!data || len == 0 || len > 0x7FFFFFFFu) return false;
-    ScopedComInit com;
-
-    IWICImagingFactory* pFactory = nullptr;
-    HRESULT hr = CoCreateInstance(
-        CLSID_WICImagingFactory,
-        nullptr,
-        CLSCTX_INPROC_SERVER,
-        IID_PPV_ARGS(&pFactory)
-    );
-    if (FAILED(hr) || !pFactory) return false;
-
-    IWICStream* pStream = nullptr;
-    IWICBitmapDecoder* pDecoder = nullptr;
-    IWICBitmapFrameDecode* pFrame = nullptr;
+    WicFrame read;
     IWICFormatConverter* pConv = nullptr;
     bool ok = false;
 
-    if (SUCCEEDED(pFactory->CreateStream(&pStream)) && pStream &&
-        SUCCEEDED(pStream->InitializeFromMemory(const_cast<BYTE*>(data), static_cast<DWORD>(len))) &&
-        SUCCEEDED(pFactory->CreateDecoderFromStream(pStream, nullptr, WICDecodeMetadataCacheOnDemand, &pDecoder)) && pDecoder &&
-        SUCCEEDED(pDecoder->GetFrame(0, &pFrame)) && pFrame) {
-        UINT uw = 0, uh = 0;
-        if (SUCCEEDED(pFrame->GetSize(&uw, &uh)) &&
-            IsImageSizeAccepted(static_cast<int>(uw), static_cast<int>(uh))) {
-            if (SUCCEEDED(pFactory->CreateFormatConverter(&pConv)) && pConv &&
-                SUCCEEDED(pConv->Initialize(
-                    pFrame,
-                    GUID_WICPixelFormat32bppBGRA,
-                    WICBitmapDitherTypeNone,
-                    nullptr,
-                    0.0,
-                    WICBitmapPaletteTypeCustom))) {
-                const UINT stride = uw * 4u;
-                const size_t total = static_cast<size_t>(stride) * static_cast<size_t>(uh);
-                out_bgra.resize(total);
-                if (SUCCEEDED(pConv->CopyPixels(nullptr, stride, static_cast<UINT>(total), out_bgra.data()))) {
-                    // Read the tag while the frame is alive; it is lost afterwards.
-                    const int orientation = ReadExifOrientation(pFrame);
-                    int w = static_cast<int>(uw);
-                    int h = static_cast<int>(uh);
-                    CompositeOverWhiteInPlace(out_bgra);
-                    OrientBgra(out_bgra, w, h, orientation);
-                    out_w = w;
-                    out_h = h;
-                    ok = true;
-                } else {
-                    InferenceEngine::SecureZeroAndVerify(out_bgra);
-                    out_bgra.clear();
-                }
+    if (read.Open(data, len) && read.SizeAccepted()) {
+        if (SUCCEEDED(read.factory->CreateFormatConverter(&pConv)) && pConv &&
+            SUCCEEDED(pConv->Initialize(
+                read.frame,
+                GUID_WICPixelFormat32bppBGRA,
+                WICBitmapDitherTypeNone,
+                nullptr,
+                0.0,
+                WICBitmapPaletteTypeCustom))) {
+            const UINT stride = read.w * 4u;
+            const size_t total = static_cast<size_t>(stride) * static_cast<size_t>(read.h);
+            out_bgra.resize(total);
+            if (SUCCEEDED(pConv->CopyPixels(nullptr, stride, static_cast<UINT>(total), out_bgra.data()))) {
+                // Read the tag while the frame is alive; it is lost afterwards.
+                const int orientation = ReadExifOrientation(read.frame);
+                int w = static_cast<int>(read.w);
+                int h = static_cast<int>(read.h);
+                CompositeOverWhiteInPlace(out_bgra);
+                OrientBgra(out_bgra, w, h, orientation);
+                out_w = w;
+                out_h = h;
+                ok = true;
+            } else {
+                InferenceEngine::SecureZeroAndVerify(out_bgra);
+                out_bgra.clear();
             }
         }
     }
 
     if (pConv) pConv->Release();
-    if (pFrame) pFrame->Release();
-    if (pDecoder) pDecoder->Release();
-    if (pStream) pStream->Release();
-    pFactory->Release();
     return ok;
 }
 
@@ -163,6 +169,13 @@ bool IsImageSizeAccepted(int w, int h) {
 
 bool IsImageFileSizeAccepted(uint64_t bytes) {
     return bytes > 0 && bytes <= kMaxImageFileBytes;
+}
+
+bool IsImageHeaderSizeAccepted(const uint8_t* data, size_t len) {
+    if (!data || len == 0 || len > 0x7FFFFFFFu) return true;
+    WicFrame read;
+    // A file Windows' own reader cannot open is left to the decoders: nothing is refused here.
+    return !read.Open(data, len) || read.SizeAccepted();
 }
 
 bool IsSupportedImageExtension(const std::wstring& path_or_ext) {
@@ -198,7 +211,9 @@ bool DecodeImageBytesToBGRA(
     if (!data || len == 0 || len > 0x7FFFFFFFu) return false;
     EnsureGdiplusStarted();
 
-    if (ext_hint != L".webp") {
+    // GDI+ decodes a picture as soon as it is asked for one: the size in the file's
+    // header refuses a picture over the limits before that.
+    if (ext_hint != L".webp" && IsImageHeaderSizeAccepted(data, len)) {
         IStream* stm = SHCreateMemStream(data, static_cast<UINT>(len));
         if (stm) {
             {

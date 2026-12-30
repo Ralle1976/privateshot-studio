@@ -414,7 +414,7 @@ CHECKS = [
     "a negative integer keeps its sign",
     "256 MiB reads the same in both languages",
     "44 px reads the same in both languages",
-    "a percentage is text around the number",
+    "a percentage is a whole number, the same text in both languages",
     "Text and Str agree on a row without placeholders",
 ]
 
