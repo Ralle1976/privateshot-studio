@@ -274,6 +274,7 @@ def test_native_self_tests_verify_the_path_guards():
     assert diag.returncode == 0, diag.stdout + diag.stderr
     assert "[PASS] DiagPipe self-test" in diag.stdout
     assert "output-path guards verified" in diag.stdout
+    assert "answers carry no text, picture or path" in diag.stdout, "block N7: the answers of the pipe were not held against the rule"
 
 
 def test_uninstaller_refuses_a_directory_that_is_not_a_private_shot_install(tmp_path: Path):

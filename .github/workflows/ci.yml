@@ -4,7 +4,7 @@ on:
   push:
     branches: [ main ]
   pull_request:
-  # Manual run for a branch: the fleet verifies a branch without opening a PR.
+  # Manual run for a branch: the maintainers verify a branch without opening a PR.
   # Same jobs, same gates - only the trigger is added.
   workflow_dispatch:
 
@@ -45,6 +45,7 @@ jobs:
           python -m pytest tests/test_scroll_capture.py -k built_here -v
           python -m pytest tests/test_segment_reread.py -v
           python -m pytest tests/test_binary_spawn.py -v
+          python -m pytest tests/test_ui_string_catalog.py -v
 
   windows-build-and-firewall-test:
     name: Windows C++17 Build, Tests, ClearType Gate & Outbound Block Gate
@@ -70,10 +71,31 @@ jobs:
         run: python scripts/fetch_models.py
 
       - name: Compile native static library, PrivateShot.exe, and PrivateShot-Setup.exe
-        run: python build_native.py
+        # The log goes to a file: a warning that is allowed to stand is a warning
+        # nobody reads. The gate below reads it.
+        run: |
+          New-Item -ItemType Directory -Force -Path build | Out-Null
+          python build_native.py 2>&1 | Tee-Object -FilePath build/build.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Compile native headless evaluator (bench_eval.exe)
-        run: python benchmarks/build_bench.py
+        run: |
+          python benchmarks/build_bench.py 2>&1 | Tee-Object -FilePath build/bench_build.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: The build log must not carry a compiler warning
+        # The build was green while five warnings stood in its log, and nobody read
+        # them. A warning that is allowed to stand is a warning nobody reads.
+        shell: powershell
+        run: |
+          $bad = @()
+          foreach ($log in @("build/build.log", "build/bench_build.log")) {
+            if (-not (Test-Path -LiteralPath $log)) { Write-Host "the build log is missing: $log"; exit 1 }
+            $hits = Select-String -LiteralPath $log -Pattern "warning (C|LNK)\d+"
+            if ($hits) { $bad += $hits }
+          }
+          if ($bad) { $bad | ForEach-Object { Write-Host $_.Line }; Write-Host "the build carries a warning"; exit 1 }
+          Write-Host "no compiler warning in the build log"
 
       - name: Run full offline pytest suite
         # JUnit XML so a red run names its test in the failure artifact: the job log
@@ -154,6 +176,71 @@ jobs:
           $wanted = 'editor_strip_open', 'editor_zoom_anchor', 'editor_pan_bottom', 'editor_pan_top', 'editor_d6_scale100'
           $missing = $wanted | Where-Object { -not (Test-Path -LiteralPath "build/proofs/privateshot_capture_$($_).png") }
           if ($missing) { Write-Host "not rendered: $($missing -join ', ')"; exit 1 }
+
+      - name: Session-tray selftest (the tray, the doubt review, the hold-to-compare)
+        # Wave 22, block G, on the shipped window code. The pytest wrapper reads
+        # the same lines; this step keeps them in the job log.
+        timeout-minutes: 5
+        shell: powershell
+        run: |
+          $exe = (Resolve-Path "build/PrivateShot.exe").Path
+          $p = Start-Process -FilePath $exe -ArgumentList "--test-session-tray" -Wait -PassThru -NoNewWindow
+          if ($null -eq $p.ExitCode) { Write-Host "the selftest left no exit code"; exit 1 }
+          if ($p.ExitCode -ne 0) { exit $p.ExitCode }
+
+      - name: Render the tray proofs (the four pictures of wave 22)
+        # Same start as the capture proofs: the exit code alone is no verdict
+        # when a picture is skipped, so every wanted file is looked for.
+        timeout-minutes: 5
+        shell: powershell
+        run: |
+          $exe = (Resolve-Path "build/PrivateShot.exe").Path
+          $p = Start-Process -FilePath $exe -ArgumentList "--render-tray-proof", "build/proofs" -Wait -PassThru -NoNewWindow
+          if ($null -eq $p.ExitCode) { Write-Host "the renderer left no exit code"; exit 1 }
+          if ($p.ExitCode -ne 0) { exit $p.ExitCode }
+          $wanted = 'single_clean', 'tray_multi', 'rapid_review', 'compare_peek'
+          $missing = $wanted | Where-Object { -not (Test-Path -LiteralPath "build/proofs/privateshot_wave22_$($_).png") }
+          if ($missing) { Write-Host "not rendered: $($missing -join ', ')"; exit 1 }
+
+      - name: Overlay selftest with the keyboard-choice proof (block I)
+        # The keys of the capture overlay, acceptance I1 to I8, on the shipped
+        # window procedure. Without an interactive desktop the checks are
+        # skipped; the picture of I7 needs no desktop, so it is looked for.
+        timeout-minutes: 5
+        shell: powershell
+        run: |
+          $exe = (Resolve-Path "build/PrivateShot.exe").Path
+          $p = Start-Process -FilePath $exe -ArgumentList "--test-snip-overlay", "build/proofs" -Wait -PassThru -NoNewWindow
+          if ($null -eq $p.ExitCode) { Write-Host "the selftest left no exit code"; exit 1 }
+          if ($p.ExitCode -ne 0) { exit $p.ExitCode }
+          if (-not (Test-Path -LiteralPath "build/proofs/privateshot_capture_overlay_keys.png")) { Write-Host "not rendered: overlay_keys"; exit 1 }
+
+      - name: Session limits selftest (the session mutex, the raised token; block N)
+        # The runner is raised, so the start gate would refuse a plain start.
+        # The switch lies before that gate; the selftest runs the mutex
+        # mechanics under a name of its own and says what the token answers.
+        timeout-minutes: 2
+        shell: powershell
+        run: |
+          $exe = (Resolve-Path "build/PrivateShot.exe").Path
+          $log = "build/session_limits.log"
+          $p = Start-Process -FilePath $exe -ArgumentList "--test-session-limits" -Wait -PassThru -NoNewWindow -RedirectStandardOutput $log
+          Get-Content $log | Write-Host
+          if ($null -eq $p.ExitCode) { Write-Host "the selftest left no exit code"; exit 1 }
+          if ($p.ExitCode -ne 0) { exit $p.ExitCode }
+          if (-not (Select-String -LiteralPath $log -Pattern 'session limits: this run is (raised|not raised)' -Quiet)) { Write-Host "the token of the run was not reported"; exit 1 }
+
+      - name: Settings file selftest (rubbish values, atomic save; block N)
+        # The reader of the settings file with rubbish in every place and the
+        # save through a file beside the old one, on a file of its own in the
+        # temp folder. Needs no desktop, so the exit code is the verdict.
+        timeout-minutes: 2
+        shell: powershell
+        run: |
+          $exe = (Resolve-Path "build/PrivateShot.exe").Path
+          $p = Start-Process -FilePath $exe -ArgumentList "--test-settings" -Wait -PassThru -NoNewWindow
+          if ($null -eq $p.ExitCode) { Write-Host "the selftest left no exit code"; exit 1 }
+          if ($p.ExitCode -ne 0) { exit $p.ExitCode }
 
       - name: Keep the capture proofs as a three-day artifact
         # The one artifact a green run keeps: a picture is proven by looking at

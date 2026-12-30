@@ -419,10 +419,14 @@ void QuickSaveAction(HWND hwnd) {
     }
     // Same learn-on-commit as the dialog save, but the editor keeps the image
     // (the Pro workflow stays non-destructive until RAM is wiped).
+    bool profile_written = true;
     if (HasPendingUserLearningEdits()) {
         int nrx = 0;
         bool upd = false;
-        g_app->engine.CommitUserLearningAndSave(g_app->initial_regions, g_app->regions, g_app->last_tokens, nrx, upd);
+        // The result says whether the profile took the step: a learning that stayed in
+        // RAM must not look like one that was stored.
+        profile_written = g_app->engine.CommitUserLearningAndSave(
+            g_app->initial_regions, g_app->regions, g_app->last_tokens, nrx, upd);
         g_app->initial_regions = g_app->regions;
         g_app->has_uncommitted_learning = false;
     }
@@ -430,6 +434,13 @@ void QuickSaveAction(HWND hwnd) {
     if (auto* s = g_app->session_tray.ActiveSlot()) s->exported = true;
     ShowAppToast(L"\u2713 Gespeichert: " + FileNameOnly(path) + L" \u2014 " + ExportPrivacyClaim(doubts) + L" (F11)",
                  doubts != ExportDoubts::Kept);
+    if (!profile_written) {
+        // The file is saved; the corrections are not. The banner says that, the toast
+        // stays what it is about: the file.
+        g_app->last_learn_banner = ui::Str(ui::UiKey::LearningNotWrittenPlain);
+        g_app->last_banner_is_success = false;
+        InvalidateRect(hwnd, nullptr, FALSE);
+    }
 }
 
 void AutoMaskSensitiveZones(HWND hwnd) {

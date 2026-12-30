@@ -224,6 +224,10 @@ public:
     std::wstring GetHeuristicsDbPath() const;
     std::string GetHeuristicsSummary() const;
     PS_HeuristicsStats GetHeuristicsStats() const;
+    // Counts the changes of the engine's judgement: a learning step, a merged pack, a reset, the
+    // IP layer, the start of its resources. A watcher that keeps what it read asks this number and
+    // reads again as soon as it moved. One atomic load, no lock: any thread may ask.
+    uint64_t JudgementGeneration() const;
     bool ResetHeuristics();
 
     // Layer-B Zero-PII Knowledge Pack API (strictly NO hashes, NO names, NO raw digits)

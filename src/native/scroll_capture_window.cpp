@@ -1,6 +1,7 @@
 #include "scroll_capture.h"
 
 #include "privateshot_inference.h"
+#include "session_messages.h"
 
 #include <algorithm>
 
@@ -133,6 +134,8 @@ struct ScrollCapture::State {
             };
             button(kDoneId, win->layout.done, L"Fertig");
             button(kCancelId, win->layout.cancel, L"Abbrechen");
+            // Lock, logoff and a cut line reach the pill as WM_WTSSESSION_CHANGE (block N).
+            WTSRegisterSessionNotification(hwnd, NOTIFY_FOR_THIS_SESSION);
             return 0;
         }
         case WM_ERASEBKGND:
@@ -190,11 +193,20 @@ struct ScrollCapture::State {
         case WM_CAPTURECHANGED:
             if (win) win->dragging = false;
             return 0;
+        case WM_WTSSESSION_CHANGE:
+        case WM_POWERBROADCAST:
+        case WM_DISPLAYCHANGE:
+        case WM_DPICHANGED:
+            // The session goes away, the computer sleeps or the monitors change
+            // while the strip grows: it ends like Cancel, with nothing taken (block N).
+            if (win && session::EndsCapture(msg, wParam)) win->owner->session().Cancel();
+            return DefWindowProcW(hwnd, msg, wParam, lParam);
         case WM_CLOSE:
             if (win) win->owner->session().Cancel();
             return 0;
         case WM_DESTROY:
             if (win) {
+                WTSUnRegisterSessionNotification(hwnd);
                 if (win->back_dc) {
                     SelectObject(win->back_dc, win->old_bmp);
                     DeleteObject(win->back_bmp);

@@ -2046,10 +2046,17 @@ bool ParseAndValidateKnowledgePackJson(
             return false;
         }
     }
-    // Reject any Windows drive path ([A-Za-z]:\ or [A-Za-z]:/) or Unix home directory prefix
+    // Reject any Windows drive path ([A-Za-z]:\ or [A-Za-z]:/), a way to a share, or Unix home
+    // directory prefix. The way to a share is two backslashes once the JSON escaping is undone,
+    // wherever they stand - a value, an element of a rule, the middle of a text. Two forward
+    // slashes are that way too, as Win32 takes it - as they stand or with the slash escaped,
+    // a backslash before it in the text. An address of the web is a drive path here already.
     static const std::regex re_win_abs_path(R"([A-Za-z]:(?:\\\\|\\|/))");
+    static const std::regex re_unc_path(R"(\\\\\\\\)");
+    static const std::regex re_unc_fwd_path(R"(//|\\/)");
     static const std::regex re_unix_abs_path(std::string("/") + "(?:home|Users)/");
-    if (std::regex_search(json_text, re_win_abs_path) || std::regex_search(json_text, re_unix_abs_path)) {
+    if (std::regex_search(json_text, re_win_abs_path) || std::regex_search(json_text, re_unc_path) ||
+        std::regex_search(json_text, re_unc_fwd_path) || std::regex_search(json_text, re_unix_abs_path)) {
         out_report.error = "Zero-PII violation: absolute filesystem path detected in knowledge pack.";
         return false;
     }
@@ -2516,6 +2523,9 @@ struct InferenceEngine::Impl {
     std::mutex state_mu;
     // Opt-in IP protection layer (off by default). Atomic so a toggle never races a running scan.
     std::atomic<bool> ip_protection_enabled{false};
+    // Moves whenever the learned judgement changed (learning step, merged pack, reset), whether or
+    // not the profile took it. Atomic: the file guard's live thread asks while the UI thread learns.
+    std::atomic<uint64_t> judgement_generation{1};
     // The IP layer's memory of the last recognised picture (IpPicture). Its own mutex, so that a
     // recognition on another thread never waits for a running classification.
     std::mutex ip_picture_mu;
@@ -2548,8 +2558,34 @@ struct InferenceEngine::Impl {
         return buf;
     }
 
+    // Whether the profile can be saved in that folder, asked with the steps of the save: a file
+    // beside its place, and the step into it. A folder that lets a file be created but not moved
+    // or taken away says no.
+    static bool FolderTakesFiles(const std::wstring& dir) {
+        const std::wstring target = dir + L".privateshot_probe";
+        const std::wstring beside = target + L".tmp";
+        DeleteFileW(target.c_str()); // what a question that broke off left behind
+        const HANDLE place = CreateFileW(target.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_HIDDEN, nullptr);
+        if (place == INVALID_HANDLE_VALUE) return false;
+        CloseHandle(place);
+        const HANDLE file = CreateFileW(beside.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_HIDDEN, nullptr);
+        bool answer = false;
+        if (file != INVALID_HANDLE_VALUE) {
+            CloseHandle(file);
+            answer = MoveFileExW(beside.c_str(), target.c_str(), MOVEFILE_REPLACE_EXISTING) != FALSE;
+        }
+        DeleteFileW(beside.c_str());
+        // What cannot be taken away says no as well: something else holds the folder. Taken away
+        // it is in either case - nothing of the question stays in the folder.
+        const bool gone = DeleteFileW(target.c_str()) != FALSE;
+        return answer && gone;
+    }
+
+    // The variable that names a profile of its own: a self-test, the bench or the developer diagnosis.
+    static inline const wchar_t* const kProfileVariable = L"PRIVATESHOT_HEURISTICS_PATH";
+
     static std::wstring HeuristicsFilePath() {
-        std::wstring custom_p = ReadEnvVarDynamic(L"PRIVATESHOT_HEURISTICS_PATH");
+        std::wstring custom_p = ReadEnvVarDynamic(kProfileVariable);
         if (!custom_p.empty()) {
             return custom_p;
         }
@@ -2559,9 +2595,17 @@ struct InferenceEngine::Impl {
             size_t sl = ep.find_last_of(L"\\/");
             if (sl != std::wstring::npos) {
                 std::wstring exe_dir = ep.substr(0, sl + 1);
-                if (GetFileAttributesW((exe_dir + L"portable.mode").c_str()) != INVALID_FILE_ATTRIBUTES ||
-                    GetFileAttributesW((exe_dir + L"privateshot_heuristics.json").c_str()) != INVALID_FILE_ATTRIBUTES) {
-                    return exe_dir + L"privateshot_heuristics.json";
+                const bool portable = GetFileAttributesW((exe_dir + L"portable.mode").c_str()) != INVALID_FILE_ATTRIBUTES ||
+                    GetFileAttributesW((exe_dir + L"privateshot_heuristics.json").c_str()) != INVALID_FILE_ATTRIBUTES;
+                if (portable) {
+                    const std::wstring beside = exe_dir + L"privateshot_heuristics.json";
+                    // A profile that lies there is read, whatever the medium allows. Only when there
+                    // is none the folder is asked - once - whether it takes one: a copy on a medium
+                    // nobody writes keeps its profile under %APPDATA% then, read and written alike,
+                    // so what was learned comes back at the next start.
+                    if (GetFileAttributesW(beside.c_str()) != INVALID_FILE_ATTRIBUTES) return beside;
+                    static const bool takes_files = FolderTakesFiles(exe_dir);
+                    if (takes_files) return beside;
                 }
             }
         }
@@ -2875,17 +2919,12 @@ struct InferenceEngine::Impl {
         }
     }
 
-    bool SaveHeuristics() const {
-        std::ofstream ofs(HeuristicsFilePath(), std::ios::trunc);
-        if (!ofs) {
-            // Fallback for read-only network shares: write to %APPDATA%\PrivateShot if portable folder is write-protected
-            wchar_t appdata[MAX_PATH] = {0};
-            if (GetEnvironmentVariableW(L"APPDATA", appdata, MAX_PATH) > 0) {
-                std::wstring dir = std::wstring(appdata) + L"\\PrivateShot";
-                CreateDirectoryW(dir.c_str(), nullptr);
-                ofs.open(dir + L"\\privateshot_heuristics.json", std::ios::trunc);
-            }
-        }
+    // Writes the profile as it is in memory to a file beside its place and moves it into that
+    // place in one step: a save that breaks off (no space, ended meanwhile) leaves the profile as
+    // it was, never half of one. False when the place did not take it; nothing is left beside.
+    bool SaveHeuristicsTo(const std::wstring& target) const {
+        const std::wstring tmp = target + L".tmp";
+        std::ofstream ofs(tmp, std::ios::trunc);
         if (!ofs) return false;
         // The installation key leaves RAM only wrapped by DPAPI (current Windows user)
         std::string key_hex;
@@ -2980,7 +3019,37 @@ struct InferenceEngine::Impl {
             ofs << "\"" << kv.first << "\": " << kv.second;
         }
         ofs << "}\n}\n";
-        return static_cast<bool>(ofs);
+        ofs.flush();
+        const bool whole = static_cast<bool>(ofs);
+        ofs.close();
+        if (!whole) {
+            DeleteFileW(tmp.c_str());
+            return false;
+        }
+        // The old profile gives way only to a whole new one; one that cannot be replaced stays.
+        if (MoveFileExW(tmp.c_str(), target.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) return true;
+        DeleteFileW(tmp.c_str());
+        return false;
+    }
+
+    bool SaveHeuristics() const {
+        std::wstring target = HeuristicsFilePath();
+        if (target.empty()) return false;
+        if (SaveHeuristicsTo(target)) return true;
+        // A profile the variable named is not given way: the variable isolates a self-test, the
+        // bench or the developer diagnosis from the profile of the user, and %APPDATA% is where
+        // that lies. Not written is the whole answer then.
+        if (!ReadEnvVarDynamic(kProfileVariable).empty()) return false;
+        // The place did not take the profile: a medium that became closed after the start, or one
+        // that lets a file be created but not moved. %APPDATA%\PrivateShot takes it then.
+        wchar_t appdata[MAX_PATH] = {0};
+        if (GetEnvironmentVariableW(L"APPDATA", appdata, MAX_PATH) > 0) {
+            const std::wstring dir = std::wstring(appdata) + L"\\PrivateShot";
+            CreateDirectoryW(dir.c_str(), nullptr);
+            const std::wstring fallback = dir + L"\\privateshot_heuristics.json";
+            if (fallback != target) return SaveHeuristicsTo(fallback);
+        }
+        return false;
     }
 
     // Confidence-weighted Layer-B merge: local Layer-A DPAPI hashes/dismissals are NEVER modified or deleted.
@@ -3390,6 +3459,8 @@ bool InferenceEngine::InitializeFromEmbeddedResources(int intra_op_threads, bool
             }
         }
     }
+    // The judgement of this engine begins here; what a watcher read before is read again.
+    ++impl_->judgement_generation;
 
     bool ok1 = LoadEmbeddedResource(IDR_GLINER_ONNX, impl_->gliner_ptr, impl_->gliner_size);
     bool ok2 = LoadEmbeddedResource(IDR_OCR_ONNX, impl_->ocr_onnx_ptr, impl_->ocr_onnx_size);
@@ -10582,7 +10653,7 @@ bool InferenceEngine::CommitUserLearningAndSave(
                     for (const auto& tk_key : tkeys) {
                         std::string h = impl_->NameHash(tk_key);
                         if (h.empty()) continue;
-                        impl_->safe_dismiss_counts.erase(h);
+                        if (impl_->safe_dismiss_counts.erase(h) > 0) changed = true;
                         if (impl_->learned_safe_hashes.erase(h) > 0) changed = true;
                         if (impl_->learned_name_hashes.insert(h).second) { changed = true; ++total_new_name_tokens; }
                     }
@@ -10640,6 +10711,8 @@ bool InferenceEngine::CommitUserLearningAndSave(
 
     if (any_user_diff || changed) {
         ++impl_->s1_commit_count;
+        // The judgement moved, whether or not the profile takes it: the file guard reads its files again
+        ++impl_->judgement_generation;
         out_rules_updated = impl_->SaveHeuristics();
         return out_rules_updated;
     }
@@ -10722,6 +10795,8 @@ PS_HeuristicsStats InferenceEngine::GetHeuristicsStats() const {
     return st;
 }
 
+uint64_t InferenceEngine::JudgementGeneration() const { return impl_ ? impl_->judgement_generation.load() : 0; }
+
 bool InferenceEngine::ResetHeuristics() {
     if (!impl_) return false;
     std::lock_guard<std::mutex> state_lock(impl_->state_mu);
@@ -10755,6 +10830,7 @@ bool InferenceEngine::ResetHeuristics() {
         int new_rx = 0;
         impl_->ApplyKnowledgePackMerge(impl_->embedded_seed_pack, true, new_rx);
     }
+    ++impl_->judgement_generation;
     return impl_->SaveHeuristics();
 }
 
@@ -10837,14 +10913,47 @@ bool InferenceEngine::MergeKnowledgePackFile(
     {
         std::lock_guard<std::mutex> state_lock(impl_->state_mu);
         std::lock_guard<std::mutex> heur_lock(impl_->heur_mu);
+        // What the merge moves - every member ApplyKnowledgePackMerge writes. It goes back when the
+        // profile cannot be written: an import refused at its end leaves the judgement as it was,
+        // so memory and profile say one thing.
+        float prior_w[Impl::kS1Dim], delta_w[Impl::kS1Dim], grad_sq[Impl::kS1Dim];
+        std::copy(impl_->s1_prior_w, impl_->s1_prior_w + Impl::kS1Dim, prior_w);
+        std::copy(impl_->s1_delta_w, impl_->s1_delta_w + Impl::kS1Dim, delta_w);
+        std::copy(impl_->s1_grad_sq, impl_->s1_grad_sq + Impl::kS1Dim, grad_sq);
+        const float ner_bias = impl_->ner_sensitivity_bias;
+        const float gap_multiplier = impl_->adj_gap_multiplier;
+        const int min_letters = impl_->min_name_letters;
+        const bool promote_initials = impl_->auto_promote_ambiguous_initials;
+        const bool promote_honorific = impl_->auto_promote_honorific_single;
+        const bool promote_truncated = impl_->auto_promote_truncated;
+        const bool promote_wide_gap = impl_->auto_promote_wide_gap;
+        const int seed_version = impl_->applied_seed_version;
+        const bool seed_active = impl_->seed_knowledge_active;
+        const int dim_loaded = impl_->loaded_s1_dim;
+        const std::vector<std::string> regexes = impl_->custom_structural_regexes;
         int new_rx = 0;
         impl_->ApplyKnowledgePackMerge(parsed, false, new_rx);
-        out_report.merged_new_regex_count = new_rx;
         if (save_after && !impl_->SaveHeuristics()) {
+            std::copy(prior_w, prior_w + Impl::kS1Dim, impl_->s1_prior_w);
+            std::copy(delta_w, delta_w + Impl::kS1Dim, impl_->s1_delta_w);
+            std::copy(grad_sq, grad_sq + Impl::kS1Dim, impl_->s1_grad_sq);
+            impl_->ner_sensitivity_bias = ner_bias;
+            impl_->adj_gap_multiplier = gap_multiplier;
+            impl_->min_name_letters = min_letters;
+            impl_->auto_promote_ambiguous_initials = promote_initials;
+            impl_->auto_promote_honorific_single = promote_honorific;
+            impl_->auto_promote_truncated = promote_truncated;
+            impl_->auto_promote_wide_gap = promote_wide_gap;
+            impl_->applied_seed_version = seed_version;
+            impl_->seed_knowledge_active = seed_active;
+            impl_->loaded_s1_dim = dim_loaded;
+            impl_->custom_structural_regexes = regexes;
             out_report.ok = false;
-            out_report.error = "Merged knowledge pack in memory, but failed to persist local heuristics DB.";
+            out_report.error = "The pack was not imported: the local learning profile could not be written. Nothing changed.";
             return false;
         }
+        out_report.merged_new_regex_count = new_rx;
+        ++impl_->judgement_generation;
     }
     return true;
 }
@@ -10945,7 +11054,12 @@ unsigned InferenceEngine::CategoryOfType(const std::string& t) {
 }
 
 void InferenceEngine::SetIpProtectionEnabled(bool enabled) {
-    impl_->ip_protection_enabled.store(enabled);
+    // The layer is part of the judgement: a file read under the other setting is read again. The
+    // usual caller changes the mask too, which empties the memory on its own; this covers a caller
+    // that switches the layer alone.
+    if (impl_->ip_protection_enabled.exchange(enabled) != enabled) {
+        ++impl_->judgement_generation;
+    }
     if (!enabled) {
         std::lock_guard<std::mutex> lock(impl_->ip_picture_mu);
         impl_->ip_picture.bgra.clear();

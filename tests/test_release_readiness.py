@@ -153,7 +153,7 @@ def test_check_git_state_rejects_branching_from_main(tmp_path):
 
 def test_check_git_state_accepts_a_clean_feature_branch(tmp_path):
     repo = _make_repo(tmp_path, with_fixes=True)
-    _git(repo, "branch", "-M", "fleet/some-job")
+    _git(repo, "branch", "-M", "wip/some-job")
     check = rc.check_git_state(repo)
     assert check.status == rt.STATUS_PASS, check.detail
 

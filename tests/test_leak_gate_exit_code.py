@@ -174,12 +174,14 @@ def test_offene_detektor_luecke_steht_im_bericht_nicht_im_exit_code(
 
 
 def test_bestaende_der_detektor_eine_offene_szene_stehen_ihre_zeilen_es_im_bericht(
-    gate, monkeypatch: pytest.MonkeyPatch, capsys
+    gate, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys
 ):
     """The excuse must not outlive the leak: once the detector passes the scene,
     the output says the entry has to go."""
     szene = sorted(suite.DETEKTOR_OFFEN)[0]
-    monkeypatch.setattr(sys, "argv", ["app_capture_leak_suite.py", "--ausgabe", "-", "--szenen", szene])
+    # "-" is no special value to the suite: it would make a folder of that name in the cwd.
+    monkeypatch.setattr(sys, "argv",
+                        ["app_capture_leak_suite.py", "--ausgabe", str(tmp_path), "--szenen", szene])
     monkeypatch.setattr(suite, "pruefe_szene", lambda name, *a, **k: _szenenbericht("PASS", szene=name))
     monkeypatch.setattr(suite, "detektor_achse", lambda *a, **k: _detektorbericht())
     assert gate() == 0

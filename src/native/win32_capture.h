@@ -28,12 +28,30 @@ void RestoreOwnerWindow(HWND owner_hwnd) {
 }
 
 // Learning edits on the current image are applied before another image replaces it.
-void CommitPendingLearning(HWND owner_hwnd) {
-    bool auto_learned = false;
-    if (HasPendingUserLearningEdits()) {
-        auto_learned = CommitActiveScreenLearning(owner_hwnd, false);
+// Returns what the step has to say: its warning when the profile could not be written,
+// its line about what it learned, nothing when there was nothing to learn or to say.
+// The banner on the screen belongs to the old image and stays with it - the stash takes
+// it into the tray. What the step says belongs to the screen that follows.
+// `profile_written` says whether the profile took them.
+std::wstring CommitPendingLearning(HWND owner_hwnd, bool* profile_written) {
+    if (profile_written) *profile_written = true;
+    if (!HasPendingUserLearningEdits()) {
+        g_app->last_learn_banner.clear();
+        return {};
     }
-    if (!auto_learned) g_app->last_learn_banner.clear();
+    std::wstring step_banner;
+    std::swap(step_banner, g_app->last_learn_banner);
+    CommitActiveScreenLearning(owner_hwnd, false, profile_written);
+    std::swap(step_banner, g_app->last_learn_banner);
+    return step_banner;
+}
+
+// Puts what a learning step has to say on the screen that follows it. Its warning is no
+// success; its line about what it learned is one.
+void ShowLearnStepBanner(const std::wstring& step_banner, bool profile_written) {
+    if (step_banner.empty()) return;
+    g_app->last_learn_banner = step_banner;
+    g_app->last_banner_is_success = profile_written;
 }
 
 // Copies a part of a frozen screen into the editor as the image to work on.
@@ -108,8 +126,10 @@ bool RunInteractiveSnipOverlay(HWND owner_hwnd, int delay_ms, RECT* out_region =
             *out_region = picked.rect;
             OffsetRect(out_region, vx, vy);
         } else {
-            CommitPendingLearning(owner_hwnd);
+            bool profile_written = true;
+            const std::wstring step_banner = CommitPendingLearning(owner_hwnd, &profile_written);
             CommitActiveEditorToTraySlot();
+            ShowLearnStepBanner(step_banner, profile_written);
             AdoptScreenGrab(frozen, vw, picked.rect, vx, vy);
             adopted = true;
         }
@@ -144,18 +164,21 @@ void AdoptScrollStrip(scrollcap::ScrollCaptureResult& result) {
 // saying why there is none.
 void FinishScrollCapture(HWND owner_hwnd, scrollcap::ScrollCaptureResult& result) {
     const bool adopted = result.end == scrollcap::CaptureEnd::Taken && !result.bgra.empty();
-    if (adopted) CommitPendingLearning(owner_hwnd);
+    bool profile_written = true;
+    if (adopted) CommitPendingLearning(owner_hwnd, &profile_written);
     RestoreOwnerWindow(owner_hwnd);
     if (adopted) {
         AdoptScrollStrip(result);
         const std::wstring size =
             scrollcap::FormatRows(result.width) + L" \u00D7 " + scrollcap::FormatRows(result.height) + L" px";
         // The banner keeps the size the pill showed and names the limit when
-        // the strip ran into it.
-        g_app->last_learn_banner = result.capped
+        // the strip ran into it. A learning that stayed in RAM is said with it:
+        // the corrections are gone at the next start.
+        const std::wstring scroll_text = result.capped
             ? L"Scrollbereich aufgenommen: " + size +
                   L" \u2014 Obergrenze erreicht (12.000 Zeilen oder 64 Megapixel)."
             : L"Scrollbereich aufgenommen: " + size + L" \u2014 Rahmen pr\u00FCfen/anpassen.";
+        g_app->last_learn_banner = LearningProfileWarning(profile_written, scroll_text);
         g_app->last_banner_is_success = false;
     } else if (result.end == scrollcap::CaptureEnd::TooSmall) {
         ShowAppToast(L"Scrollbereich zu klein: mindestens " + std::to_wstring(stitch::kMinAreaPx) +

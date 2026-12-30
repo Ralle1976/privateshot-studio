@@ -5,17 +5,17 @@ Kernfunktion oder einen verifizierten Funktions-Fix — keine Meta-Welle. Sie ha
 **einen verifizierten Leak-Fix in der ausgelieferten Engine** geliefert, die
 **zweite Lesung der Segment-Boxen** im Referenz-Pfad (der offene
 `architectural_ripple` der Abnahme, gemessen geschlossen), plus die Messschicht,
-auf der jedes Gate urteilt. Drei Etappen, drei Fleet-Branches; nichts gemergt,
+auf der jedes Gate urteilt. Drei Etappen, drei Zweige; nichts gemergt,
 nichts getaggt, nichts publiziert — der Merge ist der PR, und der Merge ist
 Owner-Aktion.
 
 ## Die Etappen
 
-| Etappe | Job | Branch | Ergebnis |
-|---|---|---|---|
-| Umsetzung | `job-mxg8o05m-d7a5c7` | `fleet/job-mxg8o05m-d7a5c7` | der Engine-Fail-Safe für den verlorenen Dateinamen-Trenner, der headless-fahrbare `tok`-Modus, drei Regressionstests, zwei Hilfe-Korrekturen |
-| Abnahme | `job-mxga31ko-d77014` | `fleet/job-mxga31ko-d77014` | vier verifizierte Fixes an der Messschicht, Gegen-Audit (Fremdfamilie), der native Nachweis über CI-Lauf 62, Visual-Proof über alle sieben Szenen |
-| PR-Readiness & Handover | `job-mxgbuuj1-7fabff` | `fleet/job-mxgbuuj1-7fabff` | die **zweite Lesung der Segment-Boxen** im Referenz-Pfad (der offene `architectural_ripple` der Abnahme, gemessen geschlossen), der Box-Fix der Detektor-Achse, Re-Verifikation auf dem Merge-Kandidaten, dieser konsolidierte Handover-Stand |
+| Etappe | Job | Ergebnis |
+|---|---|---|
+| Umsetzung | `job-mxg8o05m-d7a5c7` | der Engine-Fail-Safe für den verlorenen Dateinamen-Trenner, der headless-fahrbare `tok`-Modus, drei Regressionstests, zwei Hilfe-Korrekturen |
+| Abnahme | `job-mxga31ko-d77014` | vier verifizierte Fixes an der Messschicht, unabhängiges Gegen-Audit, der native Nachweis über CI-Lauf 62, Visual-Proof über alle sieben Szenen |
+| PR-Readiness & Handover | `job-mxgbuuj1-7fabff` | die **zweite Lesung der Segment-Boxen** im Referenz-Pfad (der offene `architectural_ripple` der Abnahme, gemessen geschlossen), der Box-Fix der Detektor-Achse, Re-Verifikation auf dem Merge-Kandidaten, dieser konsolidierte Handover-Stand |
 
 Das vollständige Abnahmeprotokoll (Mess-Tabellen, Gegen-Audit, Grenzen) steht in
 `docs/wave-15-abnahme-privateshot-studio.md`; die Produktänderungen stehen im
@@ -121,7 +121,7 @@ dieselben Gates auf der Spitze des PR-Branches.
    ShareX/Greenshot, alle in `main_win32.cpp`: **Bilddatei in den Editor
    öffnen**, **Scrolling-Capture**, **Window-Capture**. Der native Build läuft
    nachweisbar in der CI; abgenommen werden können sie nur mit einem
-   Screenshot-Beweis auf einem Windows-Knoten (Fleet-Windows-Knoten oder
+   Screenshot-Beweis auf einem Windows-Knoten (ein weiterer Windows-Knoten oder
    Release-Maschine). Ein unkompilierter 9000-Zeilen-UI-Eingriff ist kein Plan.
 7. **Showcase-PNGs auf der Release-Maschine regenerieren** (`v3.1.0`-Binary,
    Pipette-Cursor von der Callout-Beschriftung weg; Symbol-Glyphen-Drift) —
@@ -141,8 +141,8 @@ GATE-ANSPRUCH".
 
 ## Branch und Commits
 
-Alles liegt auf `fleet/job-mxgbuuj1-7fabff` (aufgesetzt auf
-`fleet/job-mxga31ko-d77014`, das `fleet/job-mxg8o05m-d7a5c7` enthält, das auf
+Alles liegt auf `job-mxgbuuj1-7fabff` (aufgesetzt auf
+`job-mxga31ko-d77014`, das `job-mxg8o05m-d7a5c7` enthält, das auf
 `c675be5` = `main` aufsetzt). Diese Etappe fügt die zweite Lesung, den Box-Fix
 der Detektor-Achse, dreizehn Tests und den Handover-Stand hinzu; der PR trägt
 die ganze Welle. Kein Auto-Merge, kein Tag, kein Publish.

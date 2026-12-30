@@ -1,7 +1,7 @@
 # Wave 3 Handover - privateshot-studio
 
 Job: `job-mxbxwa5r-dc1a36` ([Wave 3: Roadmap-Feature & Umsetzung]) | Branch:
-`fleet/job-mxbxwa5r-dc1a36` | Head: dieser Commit (docs: wave-3 handover
+`job-mxbxwa5r-dc1a36` | Head: dieser Commit (docs: wave-3 handover
 note for the row-geometry detector fixes)
 
 ## Ergebnis
@@ -70,7 +70,7 @@ Testkorpus-Cheats, alles in der Referenz-Pipeline gespiegelt:
 
 ## Nachtrag: Gesamtabnahme & Kaeufer-Veto (Job `job-mxc72kcm-55d3d9`)
 
-Branch: `fleet/job-mxc72kcm-55d3d9` | Arbeitsverzeichnis: eigener Knoten
+Branch: `job-mxc72kcm-55d3d9` | Arbeitsverzeichnis: eigener Knoten
 (Ralle1976, Master) | Merge nach `main`: **nicht** durchgefuehrt (rote Linie).
 
 ### Was diese Welle gemessen hat (nicht behauptet, sondern gelaufen)
@@ -142,7 +142,7 @@ Zerstoerung der Glyphenstroeme jedes `REDACT`-Items in der geschriebenen Datei u
 
 ## Nachtrag: PR-Readiness & Release-Tag-Vorbereitung (Job `job-mxcb4ylj-135db2`)
 
-Branch: `fleet/job-mxcb4ylj-135db2` | Merge nach `main`: **nicht** durchgefuehrt
+Branch: `job-mxcb4ylj-135db2` | Merge nach `main`: **nicht** durchgefuehrt
 (rote Linie); der Branch ist merge-fertig, die Tag-Schritte bleiben Owner-Schritte.
 
 ### Konsolidierung statt Dublette

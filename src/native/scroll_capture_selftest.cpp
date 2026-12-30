@@ -12,9 +12,11 @@
 #include "scroll_capture.h"
 
 #include "selftest_desktop.h"
+#include "session_messages.h"
 
 #include <cstdio>
 #include <cwchar>
+#include <string>
 
 namespace privateshot {
 namespace scrollcap {
@@ -362,6 +364,22 @@ int WindowChecks() {
     Check(below, "area at the top edge: pill goes below", failures);
     if (found.cancel != nullptr) Click(pill, found.cancel);
     Check(capture.session().over() && !capture.session().taken(), "Cancel ends without the strip", failures);
+
+    // Block N: the session goes away, the computer sleeps or the monitors change
+    // while the strip grows - that ends like Cancel, with nothing taken. What
+    // comes back leaves the capture as it is.
+    for (const session::CaptureMessage& m : session::kEndMessages) {
+        ScrollCapture running(area);
+        SendMessageW(running.pill_window(), m.msg, m.wp, 0);
+        const std::string text = std::string("the scroll capture ends when ") + m.name;
+        Check(running.session().over() && !running.session().taken(), text.c_str(), failures);
+    }
+    for (const session::CaptureMessage& m : session::kResumeMessages) {
+        ScrollCapture running(area);
+        SendMessageW(running.pill_window(), m.msg, m.wp, 0);
+        const std::string text = std::string("the scroll capture stays when ") + m.name;
+        Check(!running.session().over(), text.c_str(), failures);
+    }
     return failures;
 }
 

@@ -111,7 +111,7 @@ def test_history_scope_is_head_not_all_refs(repo: Path) -> None:
     """The history scan reads HEAD's ancestry, not every fetched ref.
 
     CI checks out with fetch-depth 0, so every sibling branch exists as a
-    remote-tracking ref on the runner. The scan must not depend on which fleet
+    remote-tracking ref on the runner. The scan must not depend on which
     branches happen to be pushed: a leak on an unmerged branch must not fail
     main's gate, and the same leak must still fail on the branch itself, where
     a pull request would scan it before the merge.
@@ -139,3 +139,69 @@ def test_history_scope_is_head_not_all_refs(repo: Path) -> None:
     _git(repo, "checkout", "sibling")
     findings = hygiene.check_git_history(repo, [])
     assert any("[PATH:win_user_or_drive_path]" in f for f in findings), findings
+
+
+# Built by concatenation: this file is scanned by the rule it tests.
+INTERNAL_NAMES = [
+    "sub" + "q_snap",
+    "Sub" + "Q-4M",
+    "deep" + "seek-analyst",
+    "sub" + "q-sav" + "ant-1.4",
+    "Anti" + "gravity/Google",
+    "Cross" + "-Family-Gegen-Audit",
+    "same" + "_family",
+    "Modell" + "familie",
+    "Fremd" + "familie",
+    "reasoning" + "_exhausted",
+    "AUDITOR" + "_RESULT",
+    "AUDITOR" + "_LIMIT",
+    "CI" + "_WIN_ED0E94E",
+    "Fle" + "et" + "-Auftrag",
+    "the " + "fle" + "et" + " verifies a branch",
+    "Reverse " + "Grill / E" + "GM",
+    "hub" + "_write",
+    "Modell " + "B",
+]
+
+# Words of the product that look like the names above and are none.
+PRODUCT_LINES = [
+    'temps.get("noul", cal.get("default", 1.0))',
+    "from src.pipeline.segment_reread import segment_leser",
+    '"Sachbearbeiter", "Facharbeiter", "Bearbeiter:"',
+    'headers={"User-Agent": "PrivateShot-ModelFetcher/2.0"}',
+    "liest die Gates mit einem eigenen OCR-Modell und ersetzt",
+    '"""End-to-end in-RAM Redaction Pipeline orchestrator."""',
+    "der Abgleich mit dem zentralen Wissensbestand (Knowledge-Hub)",
+]
+
+
+def test_tree_rejects_internal_names(repo: Path) -> None:
+    (repo / "doc.md").write_text("\n".join(INTERNAL_NAMES) + "\n", encoding="utf-8")
+    findings = hygiene.check_working_tree(repo, [])
+    hits = [f for f in findings if f.startswith("[HYGIENE:internal_tooling]")]
+    assert len(hits) == len(INTERNAL_NAMES), findings
+    assert [f.split()[1] for f in hits] == [f"doc.md:{n}:" for n in range(1, len(INTERNAL_NAMES) + 1)]
+
+
+def test_rule_spares_product_vocabulary(repo: Path) -> None:
+    (repo / "product.py").write_text("\n".join(PRODUCT_LINES) + "\n", encoding="utf-8")
+    findings = hygiene.check_working_tree(repo, [])
+    assert not any("[HYGIENE:internal_tooling]" in f for f in findings), findings
+
+
+def test_history_is_not_judged_by_internal_names(repo: Path) -> None:
+    """What is published stays published: the rule reads the working tree only."""
+    (repo / "doc.md").write_text(INTERNAL_NAMES[0] + "\n", encoding="utf-8")
+    _git(repo, "add", "-A")
+    _git(repo, "-c", "commit.gpgsign=false", "commit", "-m", "a name enters the history")
+    (repo / "doc.md").unlink()
+    _git(repo, "add", "-A")
+    _git(repo, "-c", "commit.gpgsign=false", "commit", "-m", "the name leaves the tree")
+
+    assert not any("[HYGIENE:internal_tooling]" in f for f in hygiene.check_working_tree(repo, []))
+    assert not any("[HYGIENE:internal_tooling]" in f for f in hygiene.check_git_history(repo, []))
+
+
+def test_repository_tree_carries_no_internal_name() -> None:
+    findings = hygiene.check_working_tree(REPO_ROOT, [])
+    assert not any("[HYGIENE:internal_tooling]" in f for f in findings), findings

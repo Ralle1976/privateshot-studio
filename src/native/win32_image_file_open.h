@@ -27,7 +27,8 @@ bool LoadImageFileIntoEditor(HWND hwnd, const std::wstring& path) {
 
     // Learning edits belong to the image in the editor: they are applied only
     // now that the file really replaces it.
-    CommitPendingLearning(hwnd);
+    bool profile_written = true;
+    CommitPendingLearning(hwnd, &profile_written);
     CommitActiveEditorToTraySlot();
     InferenceEngine::SecureZeroAndVerify(g_app->raw_bgra);
     g_app->raw_bgra = std::move(bgra);
@@ -37,10 +38,12 @@ bool LoadImageFileIntoEditor(HWND hwnd, const std::wstring& path) {
     RegisterNewActiveTraySlot(L"Datei");
 
     // The banner names the file, never the path: an absolute local path has no
-    // business in a window that ends up in screenshots and bug reports.
+    // business in a window that ends up in screenshots and bug reports. A learning
+    // that stayed in RAM is said with it.
     const size_t slash = path.find_last_of(L"\\/");
     const std::wstring name = (slash == std::wstring::npos) ? path : path.substr(slash + 1);
-    g_app->last_learn_banner = L"Datei ge\u00F6ffnet: \u201E" + name + L"\u201C \u2014 Rahmen pr\u00FCfen/anpassen.";
+    g_app->last_learn_banner = LearningProfileWarning(
+        profile_written, L"Datei ge\u00F6ffnet: \u201E" + name + L"\u201C \u2014 Rahmen pr\u00FCfen/anpassen.");
     g_app->last_banner_is_success = false;
     InvalidateRect(hwnd, nullptr, FALSE);
     MaybeAutoTriggerLfmFallback(hwnd);

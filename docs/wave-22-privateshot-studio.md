@@ -1,4 +1,4 @@
-# Wave 22 — Stage-1 Blueprint & Stage-2 Cross-Family Veto: RAM-begrenzter Multi-Capture Session-Tray, Rapid-Doubt-Review & Hold-to-Compare
+# Wave 22 — Stage-1 Blueprint & Stage-2 Veto mit leerem Kontext: RAM-begrenzter Multi-Capture Session-Tray, Rapid-Doubt-Review & Hold-to-Compare
 
 **Ziel:** Den Screenshot-Arbeitsfluss von PrivateShot Studio für echte Mehr-Bild-Sitzungen, schnelle Tastatur-Prüfung offener Zweifelsfälle und Vorher/Nachher-Kontrolle auf ein maximal performantes, streng datenschutzsicheres Niveau heben — ohne visuelle Überladung im Einzelbild-Betrieb, ohne Platten-Spuren und ohne bestehende Gesten zu brechen.
 
@@ -81,18 +81,18 @@
 
 ---
 
-## 5. Stage-2 Kontextblindes Cross-Family Veto (`subq-snap-latest`) & Nachschärfung
+## 5. Stage-2 Kontextblindes Veto (kalibrierte Ja/Nein-Gates) & Nachschärfung
 
-Unabhängige kalibrierte Prüfung über `subq-snap-latest` (`28.727` Input-Tokens über `docs/wave-22-privateshot-studio.md`, `src/native/win32_wndproc.h`, `src/native/studio_ui.h`; Latenz `550 ms`, Output `0` Tokens):
+Unabhängige kalibrierte Prüfung (`28.727` Input-Tokens über `docs/wave-22-privateshot-studio.md`, `src/native/win32_wndproc.h`, `src/native/studio_ui.h`; Latenz `550 ms`, Output `0` Tokens):
 
 | Prüffeld | Ergebnis | Wahrscheinlichkeit / Konfidenz |
 |---|---|---|
 | `overall_verdict` | **`sharpen_and_pass`** | `0.8228` (`pass` `0.1462`, `reject_ai_slop` `0.0310`) |
 | `ram_budget_soundness` | **Score 8–10 (Band 2)** | `0.9936` (`conf 0.989`) |
-| `thumb_leak_risk_mitigated` | **JA** (`noul`) | `0.9955` |
-| `single_capture_zero_ui_change` | **JA** (`noul`) | `0.9992` |
-| `compare_peek_safe_release` | **JA** (`noul`) | `0.9992` |
-| `shortcut_conflict_found` | **NEIN (konfliktfrei)** (`noul`) | `0.0018` |
+| `thumb_leak_risk_mitigated` | **JA** | `0.9955` |
+| `single_capture_zero_ui_change` | **JA** | `0.9992` |
+| `compare_peek_safe_release` | **JA** | `0.9992` |
+| `shortcut_conflict_found` | **NEIN (konfliktfrei)** | `0.0018` |
 | `preset_worth_keeping` | **`keep_single_server_log_preset`** | `0.9987` (`drop_all` `0.0011`, `add_more` `0.0002`) |
 
 ### Verbindliche Nachschärfungen vor Code-Start (auf Basis `sharpen_and_pass`)

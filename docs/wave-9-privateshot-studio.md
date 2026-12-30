@@ -1,6 +1,6 @@
 # Wave 9 Handover — privateshot-studio
 
-Wave 9 (Fleet-Auftrag job-mxdsdodh-faee6b) hatte einen Auftrag: die
+Wave 9 (Auftrag job-mxdsdodh-faee6b) hatte einen Auftrag: die
 `architectural_ripple` aus Wave 8, Kapitel 8, umsetzen — der Detektor besitzt das
 Namensfragment neben der Mailadresse, die es traegt. Wave 8 hatte den Leak
 gemessen und als Wave-9-Kandidat zurueck in die Umsetzungsphase gegeben; diese

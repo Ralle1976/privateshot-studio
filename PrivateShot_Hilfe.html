@@ -307,6 +307,7 @@
       <a href="#pruefen">Farb-Logik &amp; Tiefenscan</a>
       <a href="#architektur">Technische Architektur</a>
       <a href="#sicherheit">DSGVO-Garantien (In echt!)</a>
+      <a href="#betrieb">Betriebsgrenzen</a>
       <a href="#audit">Live-Prüfbefehle</a>
       <a href="#shortcuts">Tastenkürzel</a>
       <a href="#lizenzen">Lizenzen</a>
@@ -355,7 +356,7 @@
           <h3>Freier Bereich / Einzelmonitor</h3>
           <p>
             Friert alle angeschlossenen Monitore gleichzeitig im RAM ein und zeigt sie über je ein eigenes, per-monitor-DPI-aware Fenster (<code>PerMonitorV2</code>) 1:1 an — auch bei negativen Monitor-Origins und gemischter Skalierung:
-            <strong>Maus ziehen</strong> wählt einen beliebigen Ausschnitt (auch schmale TreeView-Snips), <strong>Doppelklick</strong> übernimmt sofort den gesamten angeklickten Monitor, <span class="kbd">Enter</span> erfasst alle Bildschirme.
+            <strong>Maus ziehen</strong> wählt einen beliebigen Ausschnitt (auch schmale TreeView-Snips), <strong>Doppelklick</strong> übernimmt sofort den gesamten angeklickten Monitor, <span class="kbd">Enter</span> erfasst alle Bildschirme. Mit der <strong>Tastatur</strong> geht es ohne Maus: <span class="kbd">Pfeiltasten</span> bewegen einen Punkt, <span class="kbd">Umschalt</span> + <span class="kbd">Pfeil</span> spannt daraus einen Bereich auf, <span class="kbd">Eingabe</span> übernimmt ihn.
           </p>
         </div>
         <div class="card accent-indigo">
@@ -391,7 +392,7 @@
           <p>
             Im eingefrorenen Bild nimmt ein <strong>Klick ohne Ziehen</strong> genau das Fenster unter dem Zeiger — ganz ohne Rahmenziehen. Das Ziel wird beim Überfahren sofort unverdunkelt gezeigt und markiert; übernommen wird exakt das, was der Rahmen zeigt.
             Es gewinnt das oberste sichtbare Fenster: minimierte, versteckte, auf einem anderen virtuellen Desktop liegende und klick-durchlässige Fenster sind kein Ziel, Fensterregionen werden respektiert, und PrivateShot selbst wird nie getroffen.
-            Zeigt der Zeiger auf den Desktop-Hintergrund, wird der ganze Monitor genommen. <strong>Ziehen</strong> bleibt der freie Bereich, <strong>Doppelklick</strong> der Monitor, <span class="kbd">Enter</span>/<span class="kbd">Leertaste</span> alle Monitore.
+            Zeigt der Zeiger auf den Desktop-Hintergrund, wird der ganze Monitor genommen. <strong>Ziehen</strong> bleibt der freie Bereich, <strong>Doppelklick</strong> der Monitor, <span class="kbd">Enter</span>/<span class="kbd">Leertaste</span> alle Monitore. Die Tastatur zielt genauso: <span class="kbd">Strg</span> + <span class="kbd">Eingabe</span> übernimmt das Fenster unter dem Tastatur-Punkt.
           </p>
         </div>
         <div class="card accent-emerald">
@@ -448,14 +449,14 @@
           <span class="tag tag-green">Rechte Spalte &bull; Prüfmodus &amp; 5 Aktionen</span>
           <h3>Lesbare Prüfvorschau, Kopie statt Überschreiben &amp; Ordner-Ausschluss</h3>
           <p>
-            Zeigt die Seite <strong>lesbar mit halbtransparentem Prüf-Rahmen</strong>, Fundstellen-Zeile und Direkt-Umschalter <strong>„👁 Prüfmodus“ &harr; „Geschwärzt testen“</strong> (beim Wechsel sofort per <code>0x00</code> genullt). Darunter: <strong>1.&nbsp;Im Editor bearbeiten</strong>, <strong>2.&nbsp;Sofort schwärzen &amp; Kopie erstellen</strong> (Standard: <code>&lt;Name&gt;_geschwaerzt</code> neben dem Original, nichts wird überschrieben, der Eintrag erhält „Kopie erstellt“; Originale ersetzen ist eine Option unter „Ansicht“ mit exaktem <code>FILETIME</code>-Erhalt &amp; Flattened PDF), <strong>3.&nbsp;Löschen</strong>, <strong>4.&nbsp;Ignorieren</strong> und <strong>🚫&nbsp;Ordner ausschließen</strong>.
+            Zeigt die Seite <strong>lesbar mit halbtransparentem Prüf-Rahmen</strong>, Fundstellen-Zeile und Direkt-Umschalter <strong>„👁 Prüfmodus“ &harr; „Geschwärzt testen“</strong> (beim Wechsel sofort per <code>0x00</code> genullt). Darunter: <strong>1.&nbsp;Im Editor bearbeiten</strong>, <strong>2.&nbsp;Sofort schwärzen &amp; Kopie erstellen</strong> (Standard: <code>&lt;Name&gt;_geschwaerzt</code> neben dem Original, nichts wird überschrieben, der Eintrag erhält „Kopie erstellt“; Originale ersetzen ist eine Option unter „Ansicht“ mit exaktem <code>FILETIME</code>-Erhalt &amp; Flattened PDF), <strong>3.&nbsp;Löschen</strong>, <strong>4.&nbsp;Ignorieren</strong> und <strong>🚫&nbsp;Ordner ausschließen</strong>. Die geschwärzte Kopie gilt dem Wächter als erledigt: Er prüft sie kein zweites Mal, auch wenn eine Synchronisation sie später erneut meldet, und eine Datei, die er unverändert erneut gemeldet bekommt, geht nicht erneut durch die Prüfung — ihr Eintrag behält dabei „Kopie erstellt“.
           </p>
         </div>
       </div>
 
       <div class="callout warn">
         <strong>Was der Datei-Wächter nicht prüft:</strong>
-        Gelesen werden nur Bilder, PDFs sowie Outlook-<code>.msg</code>- und <code>.eml</code>-Mails. Word, Excel, PowerPoint, Textdateien, Outlook-Datendateien (<code>.pst</code>), Archive und Datei-Metadaten (z.&nbsp;B. EXIF oder PDF-Eigenschaften) werden nicht geprüft. PDFs werden als Bild gelesen, höchstens 50 Seiten je Datei; weitere Seiten und Anhänge, die weder Bild noch PDF sind, stehen als „nicht geprüft“ beim Eintrag. Solche Dateien werden nie ersetzt und solche Mails nie gelöscht. Gesichter, Handschrift, Unterschriften und Stempel werden nicht erkannt. Gelbe Prüfkästen bleiben lesbar, bis du sie entscheidest; beim Schwärzen fragt PrivateShot deswegen nach. Vor jedem Schreiben wird geprüft, ob die Datei seit der Prüfung verändert wurde.
+        Gelesen werden nur Bilder, PDFs sowie Outlook-<code>.msg</code>- und <code>.eml</code>-Mails. Word, Excel, PowerPoint, Textdateien, Outlook-Datendateien (<code>.pst</code>), Archive und Datei-Metadaten (z.&nbsp;B. EXIF oder PDF-Eigenschaften) werden nicht geprüft. PDFs werden als Bild gelesen, höchstens 50 Seiten je Datei; weitere Seiten und Anhänge, die weder Bild noch PDF sind, stehen als „nicht geprüft“ beim Eintrag. Solche Dateien werden nie ersetzt und solche Mails nie gelöscht. Gesichter, Handschrift, Unterschriften und Stempel werden nicht erkannt. Gelbe Prüfkästen bleiben lesbar, bis du sie entscheidest; beim Schwärzen fragt PrivateShot deswegen nach. Vor jedem Schreiben wird geprüft, ob die Datei seit der Prüfung verändert wurde. <strong>Am Namen erkannt:</strong> Jede Datei der Form <code>&lt;Name&gt;_geschwaerzt</code> (auch mit <code> (2)</code>, <code> (3)</code> … oder einer Zahl hinter <code>_</code>) gilt als Kopie des Wächters und wird nie geprüft — auch wenn sie von anderswo kommt. Eine solche Datei prüfen zu lassen: umbenennen.
       </div>
     </section>
 
@@ -717,6 +718,74 @@
       </table>
     </section>
 
+    <section id="betrieb">
+      <h2>4b. Betriebsgrenzen der Sitzung — Start, zweite Instanz, Sperre, Standby &amp; Anzeige-Wechsel</h2>
+      <p>
+        Diese Tabelle sagt, was PrivateShot tut, wenn eine Sitzung an ihre Grenzen kommt.
+      </p>
+      <table>
+        <thead>
+          <tr>
+            <th style="width: 30%;">Situation</th>
+            <th style="width: 70%;">Was PrivateShot tut</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Start „als Administrator“ (erhöhte Rechte)</strong></td>
+            <td>PrivateShot startet nicht: Ein Hinweis erscheint, das Programm endet (Exit-Code 3) — ehe ein Fenster oder eine Aufnahme entsteht. Das Programm braucht keine erhöhten Rechte; Nutzer-Installer und portables ZIP genügen. Entscheidend ist das Token des Prozesses: Auch ein Konto, das stets erhöht läuft (eingebauter Administrator, abgeschaltete UAC), wird abgelehnt.</td>
+          </tr>
+          <tr>
+            <td><strong>Zweiter Start, während PrivateShot offen ist</strong> (dieselbe Windows-Sitzung)</td>
+            <td>Die zweite Instanz zeigt einen Hinweis und endet (Exit-Code 4). Es zählt die Sitzung, nicht das Konto. Die globalen Hotkeys und die Einstellungsdatei haben genau einen Eigentümer.</td>
+          </tr>
+          <tr>
+            <td><strong>Windows wird gesperrt oder abgemeldet, eine RDP-Sitzung getrennt, der Rechner in Standby versetzt</strong></td>
+            <td>Eine laufende Aufnahme endet, und nichts geht aus ihr hervor: Das Auswahl-Overlay und der Countdown brechen ab wie mit <span class="kbd">Esc</span>; eine Scroll-Aufnahme wird verworfen — <span class="kbd">Esc</span> würde ihren Streifen noch in den Editor nehmen. Die Bildpuffer der Aufnahme (die abgedunkelte Bildschirmkopie, der Streifen, der zuletzt gelesene Rahmen) werden mit <code>0x00</code> überschrieben und zurückgelesen. Ein offenes Bild im Editor und die Ablage bleiben, wie sie sind. Nach dem Fortsetzen wird nichts weitergeführt.</td>
+          </tr>
+          <tr>
+            <td><strong>Ein Monitor kommt dazu oder fällt weg, Auflösung oder Skalierung ändert sich</strong></td>
+            <td>Während einer Aufnahme: endet wie in der Zeile darüber (Overlay wie mit <span class="kbd">Esc</span>, Scroll-Aufnahme ohne Streifen). Im Editor: Die Ansicht wird neu geklemmt (mindestens eine Bildzeile bleibt sichtbar), der Einpass-Modus rechnet neu, die Ablage bleibt.</td>
+          </tr>
+          <tr>
+            <td><strong>Die Einstellungsdatei ist beschädigt</strong></td>
+            <td>Ein Wert außerhalb seiner Grenze kostet nur sein Feld den Standard. Ein Wert, der sich nicht lesen lässt, beendet das Lesen: Dieses Feld und alle folgenden behalten den Standard; was davor gelesen wurde, bleibt. Beim Speichern entsteht die neue Datei als ganze: Es überlebt immer die alte oder die neue Datei, nie eine halbe.</td>
+          </tr>
+          <tr>
+            <td><strong>Jemand verbindet sich zur Diagnose-Pipe</strong></td>
+            <td>Nur derselbe Benutzer auf demselben Rechner, und nur wenn die Pipe eingeschaltet ist (Standard: aus). Jede Antwort hält der Server vor dem Verlassen des Prozesses an eine Sperrliste: Felder mit erkanntem Text oder Grund, Pfad- und Bildfelder, Laufwerkspfade (ein Schema des Netzes ist keins), Wege zu einer Freigabe oder einem Gerät — der eigene Name der Pipe ausgenommen — und Bildsignaturen kommen nicht heraus. Was Antworten tragen, sind Zustands- und Messwerte — Koordinaten, Vertrauenswerte, Zähler, die Blattnamen von Dateien und beobachteten Ordnern, der Name der Pipe —, nie der Weg zu einer Datei.</td>
+          </tr>
+          <tr>
+            <td><strong>Ein Lernpaket wird importiert</strong></td>
+            <td>Eine Prüfung steht vor dem Zusammenführen: Formatname, Gewichte in ihren Grenzen, Regeln, keine Worte der lokalen Schicht, keine Schlüssel einer anderen Installation. Ein abgelehntes Paket verändert die Lerndatei nicht — Byte für Byte. Scheitert nach einer bestandenen Prüfung das Speichern, wird auch das Paket nicht übernommen: Die Meldung sagt „nichts geändert", die Lerndatei bleibt, wie sie war.</td>
+          </tr>
+          <tr>
+            <td><strong>Ein Lernschritt oder ein Zurücksetzen kann nicht gespeichert werden</strong></td>
+            <td>Das Gelernte gilt für diese Sitzung; nach einem Neustart ist der frühere Stand wieder da. Das Banner und der Dialog des Lernschritts sagen es („Gelernt im Arbeitsspeicher: die Lerndatei konnte nicht geschrieben werden"), die Zeile des Zurücksetzens ebenso. Bei „Ersetzen", „Speichern unter" und „Schnellspeichern" bleibt das still: Diese Wege lernen ohne Banner.</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="callout violet">
+        <strong>Grenzen, die das Programm nicht überschreibt:</strong>
+        <p>
+          Windows darf Prozessspeicher in die Auslagerungsdatei, in den Ruhezustand und in Absturzberichte (WER/Minidumps) schreiben. Auf verwalteten Arbeitsplätzen gilt die Betriebsempfehlung, Fehlerberichte für PrivateShot zu unterdrücken und das Systemlaufwerk zu verschlüsseln.
+        </p>
+        <p>
+          Die Zwischenablage (<span class="kbd">F10</span>) nimmt nur das geschwärzte Ergebnis. Zwischenablage-Verlauf und Cloud-Zwischenablage sind Windows-Funktionen außerhalb des Programms — PrivateShot markiert sein Bild so, dass beide es nicht aufnehmen.
+        </p>
+        <p>
+          Ein Lernpaket trägt keine Prüfsumme und nichts, das sagt, woher es kommt: Eine Änderung innerhalb seiner Grenzen gilt als gültiges Paket und wird übernommen. Pakete nur aus eigener Quelle importieren.
+        </p>
+        <p>
+          Beim Wächter entscheidet der Name (siehe „Was der Datei-Wächter nicht prüft“). Die Beobachtung merkt sich, was sie zuletzt gelesen hat, für höchstens 4096 Pfade; steht der 4097. dort, beginnt das Gedächtnis leer, und unveränderte Dateien können dann einmal erneut gelesen werden. Ein Ordnerscan bewertet immer neu; ein Neustart, ein anderes Schutzprofil, ein anderer Zustand der IP-Schicht, eine neue Engine, ein Lernschritt, ein importiertes Lernpaket oder ein Zurücksetzen des Lernens leert das Gedächtnis.
+        </p>
+        <p>
+          Das Trennen einer Konsolensitzung ohne Sperrung (Schneller Benutzerwechsel) beendet eine laufende Aufnahme nicht über diesen Weg: Das Programm hört auf Sperren, Abmelden, RDP-Trennung und Standby. Ein Konto, das stets erhöht läuft, wird am Token abgelehnt — an einem solchen Rechner nicht ausprobiert; <code>--test-session-limits</code> meldet nur, was das Token seines eigenen Laufs sagt.
+        </p>
+      </div>
+    </section>
+
     <section id="audit">
       <h2>5. Live-Prüfprotokoll für Datenschutzbeauftragte &amp; IT-Security (Selbst nachprüfen!)</h2>
       <p>
@@ -745,14 +814,20 @@
 }</pre>
       <p>Erwartete Ausgabe: Reines Zahlen-/Regex-/Hash-JSON (<code>"privacy_guarantee": "ZERO_PERSONAL_NAMES_STORED_HASHED_NUMBERS_ONLY"</code>) – keinerlei Klartextwörter oder Namen.</p>
 
-      <h3>Prüfung E — Isolierte Lern-, Datei-Wächter-, Diagnose-Pipe-, LFM-3- &amp; Synthetik-Diagnose (<code>--test-file-guard</code>, <code>--test-diag-pipe</code>, <code>--test-learning</code>, <code>--test-lfm-native</code>, <code>--dev-diag</code>)</h3>
+      <h3>Prüfung E — Isolierte Lern-, Datei-Wächter-, Diagnose-Pipe-, LFM-3- &amp; Synthetik-Diagnose (<code>--test-file-guard</code>, <code>--test-diag-pipe</code>, <code>--test-knowledge-pack</code>, <code>--test-session-limits</code>, <code>--test-settings</code>, <code>--test-learning</code>, <code>--test-lfm-native</code>, <code>--dev-diag</code>)</h3>
       <pre>.\PrivateShot.exe --test-file-guard
 .\PrivateShot.exe --test-diag-pipe
+.\PrivateShot.exe --test-knowledge-pack
+.\PrivateShot.exe --test-session-limits
+.\PrivateShot.exe --test-settings
 .\PrivateShot.exe --test-learning "$env:TEMP\ps_audit_learn.json"
 .\PrivateShot.exe --test-lfm-native
 .\PrivateShot.exe --dev-diag .\synthetic_sample.png .\diag_out.json --run-lfm</pre>
       <p>
         Der Entwickler-Diagnosemodus <code>--dev-diag</code> arbeitet ausschließlich mit synthetischen Test-PNGs gegen eine isolierte temporäre Heuristik-Datei (<code>PRIVATESHOT_HEURISTICS_PATH</code>). Die optionale lokale Diagnose-Pipe (standardmäßig deaktiviert; einschaltbar im Datei-Wächter oder per <code>--enable-diag-pipe</code> für <code>python tools/diag_client.py</code>) nutzt ausschließlich lokale Win32-Kernel-IPC (<code>PIPE_REJECT_REMOTE_CLIENTS</code>, Benutzer-SID-DACL + DPAPI-geschütztes 256-Bit-Zufallstoken, <code>0</code> Netzwerk-DLLs).
+      </p>
+      <p>
+        <strong>Die Grenzen der Sitzung sind an der ausgelieferten Datei messbar</strong> (jeder Lauf endet mit Exit-Code <code>0</code>): <code>--test-diag-pipe</code> meldet <code>[PASS] DiagPipe self-test passed (… answers carry no text, picture or path …)</code> — jede Antwort des Laufs wird an der Regel gemessen. <code>--test-knowledge-pack</code> meldet <code>knowledge pack: 7 packs refused on the import way, the profile as it was after each (block N8)</code> und <code>refused packs leave the profile as it was (N8)</code>: sieben abgelehnte Pakete, nach jedem die Lerndatei zurückgelesen. <code>--test-file-guard</code> meldet <code>[PASS] N9 own output:</code>, <code>[PASS] N9 second scan:</code>, <code>[PASS] N9 changed file:</code> und <code>[PASS] N9 new judgement:</code> am echten Beobachter. <code>--test-session-limits</code> meldet <code>session limits: this run is raised</code> oder <code>… not raised</code> (die Zeile sagt, was das Token dieses Testlaufs ist — mehr nicht). Sperren, Standby und ein echter Monitorwechsel lassen sich im Selbsttest nicht auslösen: Er übt deren Abbruchwege an den Fenstern, das Systemereignis selbst bleibt Hand-Test. Was dann geschieht, steht in der <a href="#betrieb">Tabelle der Betriebsgrenzen</a>.
       </p>
 
       <div class="callout warn">
@@ -785,6 +860,18 @@
             <td>Nimmt genau das Fenster unter dem Zeiger auf (oberstes sichtbares Fenster, nicht minimiert/versteckt/cloaked/klick-durchlässig, Fensterregion beachtet, PrivateShot selbst nie). Über dem Desktop wird der ganze Monitor genommen.</td>
           </tr>
           <tr>
+            <td><span class="kbd">Pfeiltasten</span>, <span class="kbd">Strg</span> + <span class="kbd">Pfeiltasten</span>, <span class="kbd">Umschalt</span> + <span class="kbd">Pfeil</span> im Auswahl-Overlay</td>
+            <td>Die Pfeiltasten bewegen einen Tastatur-Punkt, der dort startet, wo der Zeiger steht — um 1 px, mit <span class="kbd">Strg</span> um 10 px; das Ziel darunter ist sofort markiert. <span class="kbd">Umschalt</span> + <span class="kbd">Pfeil</span> spannt daraus einen Bereich auf: Der Punkt wird zur wandernden Ecke, die gegenüberliegende bleibt fest. <span class="kbd">Eingabe</span> oder <span class="kbd">Leertaste</span> übernimmt den Bereich ab 2 × 2 px; darunter meldet das Overlay „Bereich zu klein“ und bleibt offen. <span class="kbd">Esc</span> nimmt einen laufenden Bereich zuerst zurück — erst der zweite Druck bricht ab; ein Fensterwechsel beendet den Bereich ebenfalls.</td>
+          </tr>
+          <tr>
+            <td><span class="kbd">Bild</span> + <span class="kbd">↑</span> / <span class="kbd">↓</span>, <span class="kbd">Pos1</span>, <span class="kbd">Ende</span> im Auswahl-Overlay</td>
+            <td>Springt mit dem Tastatur-Punkt in die Mitte des Monitors darüber bzw. darunter, oder des ganz links bzw. ganz rechts liegenden Monitors — auch bei gemischten Auflösungen; von mehreren Monitoren gewinnt der mit der größeren gemeinsamen Breite, bei Gleichstand der nächste. Gibt es dort keinen Monitor, passiert nichts. Bei laufendem Bereich wandert die Ecke mit, die Gegenecke bleibt.</td>
+          </tr>
+          <tr>
+            <td><span class="kbd">Strg</span> + <span class="kbd">Eingabe</span> im Auswahl-Overlay</td>
+            <td>Übernimmt das Fenster unter dem Tastatur-Punkt — dasselbe Ziel wie ein Klick dorthin (über dem Desktop: der ganze Monitor). Solange ein Tastatur-Bereich gespannt ist, übernimmt <span class="kbd">Strg</span> + <span class="kbd">Eingabe</span> stattdessen den Bereich.</td>
+          </tr>
+          <tr>
             <td><strong>„Mehr“ → „Scrollbereich aufnehmen …“</strong>, dann <strong>Fertig</strong> / <strong>Abbrechen</strong></td>
             <td>Setzt einen scrollenden Bereich zu einem hohen Bild zusammen (mind. 25 % Überlappung, feste Kopf-/Fußzeilen einmal, bei nicht zuordenbaren Bildern nichts; Zeilen, die sich in kurzen Abständen wiederholen, können seltener sein als auf der Seite). Ein neuer <span class="kbd">Esc</span>-Druck beendet die Aufnahme ebenfalls; Grenze 12 000 Zeilen / 64 MP.</td>
           </tr>
@@ -798,7 +885,7 @@
           </tr>
           <tr>
             <td><strong>Doppelklick</strong> im Auswahl-Overlay</td>
-            <td>Erfasst sofort den gesamten Monitor unter dem Mauszeiger; <span class="kbd">Enter</span>/<span class="kbd">Leertaste</span> erfasst alle Monitore; <span class="kbd">ESC</span> oder Rechtsklick bricht ab (und nullt den Overlay-Puffer sofort).</td>
+            <td>Erfasst sofort den gesamten Monitor unter dem Mauszeiger; <span class="kbd">Enter</span>/<span class="kbd">Leertaste</span> erfasst alle Monitore, solange kein Tastatur-Bereich gespannt ist; <span class="kbd">ESC</span> oder Rechtsklick bricht ab (und nullt den Overlay-Puffer sofort).</td>
           </tr>
           <tr>
             <td><span class="kbd">1</span> .. <span class="kbd">9</span> im Monitor-Wähler</td>
@@ -821,12 +908,24 @@
             <td>Schnellspeichern als eingebrannte PNG in <code>%USERPROFILE%\Pictures\PrivateShot</code>, ohne das Bild aus dem Editor zu entfernen und ohne vorhandene Dateien zu überschreiben. Rechtsklick auf die Schaltfläche ändert das Namensschema (<code>%Y %m %d %H %M %S %n</code>).</td>
           </tr>
           <tr>
+            <td><span class="kbd">Tab</span> / <span class="kbd">Umschalt</span> + <span class="kbd">Tab</span>, <span class="kbd">Enter</span>, <span class="kbd">Entf</span> / <span class="kbd">Rücktaste</span></td>
+            <td>Prüfdurchlauf im Editor (kein Textfeld offen, Datei-Wächter-Reiter zu): <span class="kbd">Tab</span>/<span class="kbd">Umschalt</span>+<span class="kbd">Tab</span> springt zum nächsten / vorigen offenen Prüfkasten (mit Umlauf) und holt ihn in den sichtbaren Ausschnitt. <span class="kbd">Enter</span> schwärzt den Kasten (Verlaufsschritt) und springt weiter, am Ende „✓ Alle Prüffälle entschieden“; <span class="kbd">Entf</span>/<span class="kbd">Rücktaste</span> gibt ihn als ungefährlich frei und springt weiter (löscht zuerst eine gewählte Vektor-Annotation). Ein laufender Zuschnitt-Entwurf wird vorab übernommen; <span class="kbd">Esc</span> hebt Fokus, Auswahl, Zuschnitt-Entwurf und Vergleichsblick auf.</td>
+          </tr>
+          <tr>
+            <td><span class="kbd">Leertaste</span> <em>halten</em></td>
+            <td>Vergleichsblick: solange die Taste gehalten wird, zeigt der Editor das ungeschwärzte Original mit roter Pille „⚠ ORIGINAL-VORSCHAU (ungeschwärzt) — Leertaste loslassen“. Er endet mit dem Loslassen, bei Fokusverlust, Fensterwechsel, <span class="kbd">Esc</span> und vor jedem Export; er schreibt keinen Verlauf und verändert nie die exportierten Pixel. Grenze: Der Vergleichsblick ist für jeden sichtbar, der den Bildschirm sieht.</td>
+          </tr>
+          <tr>
+            <td><strong>RAM-Ablage</strong>-Leiste, <strong>„Alle nullen“</strong></td>
+            <td>Mehrere Bilder in einer Sitzung: Kommt eine neue Aufnahme oder Datei, wandert das bisherige Bild in die Ablage. Ab zwei Plätzen erscheint die Leiste über der Statuszeile (Karten mit Vorschau aus dem gebrannten Stand, Uhrzeit • Herkunft, Markierung offen ▲ / entschieden ■, „×“ zum Schließen). Budget: bis zu 5 Plätze, höchstens 15 % des freien Arbeitsspeichers und 256 MiB; passt ein neuer Platz nicht, wird in fester Reihenfolge geräumt. Der Wechsel ist verlustfrei: Regionen, Annotationen, Zuschnitt, Verlauf und Ansicht gehören zum Platz. <strong>„Alle nullen“</strong> überschreibt alle Plätze mit <code>0x00</code> und prüft es — der empfohlene Weg direkt nach der Arbeit. Speichern schließt den Platz nach dem Schreiben; <span class="kbd">F10</span>/<span class="kbd">F11</span> markieren ihn als exportiert.</td>
+          </tr>
+          <tr>
             <td><strong>Linksklick</strong> / <strong>Ziehen</strong> / <strong>Rechtsklick</strong> auf Box</td>
             <td>Linksklick schaltet Rot/Grün um, Ziehen verschiebt oder skaliert Ränder, Rechtsklick löscht die Markierung; Ziehen auf freier Fläche erstellt eine manuelle Schwärzungsbox.</td>
           </tr>
           <tr>
             <td><span class="kbd">F4</span> oder Schaltfläche <strong>„Schutz-Ebenen ▾“</strong></td>
-            <td>Öffnet die <strong>6 Datenschutz-Ebenen, die opt-in IP-Ebene &amp; 3 Schnell-Profile</strong> (<em>Komplettschutz 6/6</em>, <em>Intern 3/6</em>, <em>Minimal 1/6</em>) live auf dem offenen Bild; wechselt bei Abweichung auf die Warn-Schaltfläche <strong>„Schutz: Angepasst ⚠“</strong>.</td>
+            <td>Öffnet die <strong>6 Datenschutz-Ebenen, die opt-in IP-Ebene &amp; 4 Schnell-Profile</strong> (<em>Komplettschutz 6/6</em>, <em>Intern 3/6</em>, <em>Minimal 1/6</em>, <em>Server-/Log-Analyse</em>: alle Ebenen plus IP) live auf dem offenen Bild; wechselt bei Abweichung auf die Warn-Schaltfläche <strong>„Schutz: Angepasst ⚠“</strong>.</td>
           </tr>
           <tr>
             <td><span class="kbd">F5</span>, <span class="kbd">Strg</span> + <span class="kbd">L</span>, <strong>„Muster lernen“</strong> oder Aktionskarte in <em>Erkannte Bereiche</em></td>
@@ -841,8 +940,12 @@
             <td>Öffnet über <span class="kbd">F6</span> direkt das Darstellungs-Menü (<em>Business Hell</em> / <em>Business Graphit</em>, 5 separate Farbseh-Profile, 45°-Schraffur); über <strong>„Ansicht ▾“</strong> zusätzlich Vornamen-Rahmen, UI-Zoom, Kompaktmodus (Nur Slider), Demo-Beispiel, Handbuch &amp; Info.</td>
           </tr>
           <tr>
-            <td><span class="kbd">F1</span>, <strong>„Ansicht ▾“ &rarr; Über PrivateShot</strong> oder Klick auf das Logo</td>
-            <td>Öffnet den Programm-Info-Dialog (<em>Program by Ralle1976</em>, aktiver Portabel-/Desktop-Modus, Live-ONNX-Version, Offline- &amp; Signatur-Status).</td>
+            <td><span class="kbd">F1</span>, <strong>„Ansicht ▾“ &rarr; Benutzerhandbuch öffnen</strong>, Karte <strong>„Hilfe“</strong> auf der Startseite oder <strong>„Handbuch öffnen“</strong> im Info-Dialog</td>
+            <td>Öffnet dieses Offline-Handbuch (<code>PrivateShot_Hilfe.html</code> neben der Anwendung) im Standardbrowser — ganz ohne Internet. Fehlt die Datei, kommt eine Meldung ohne Pfadangabe und es öffnet sich kein Browserfenster.</td>
+          </tr>
+          <tr>
+            <td><strong>„Ansicht ▾“ &rarr; Über PrivateShot</strong> oder Klick auf das Logo</td>
+            <td>Öffnet den Programm-Info-Dialog (<em>Program by Ralle1976</em>, aktiver Portabel-/Desktop-Modus, Live-ONNX-Version, Offline- &amp; Signatur-Status) mit der Schaltfläche <strong>„Handbuch öffnen“</strong>.</td>
           </tr>
           <tr>
             <td><strong>Mausrad</strong> über der Arbeitsfläche, <strong>mittlere Maustaste ziehen</strong>, <span class="kbd">Strg</span> + Mausrad über dem Bild</td>

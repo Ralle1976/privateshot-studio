@@ -68,8 +68,8 @@ def p28_banking_payment_grid() -> TortureScene:
         s.put(hx, 29, ht, "non", bold=True, fill=(255, 255, 255))
     b_rows = [
         ("Hartmann, Cordula", "bk1", "DE89370400440532013000", "Reisekostenabrechnung", "412,80 EUR", "Offen"),
-        ("Dr. Philipp Steinmetz", "bk2", "DE12500105170648489890", "Honorar Gutachten", "1.850,00 EUR", "Geprüft"),
-        ("Stadtwerke Bonn GmbH", "", "DE44500105175407324931", "Abschlag Strom Werk 2", "3.200,00 EUR", "Gebucht"),
+        ("Dr. Philipp Steinmetz", "bk2", "NL91ABNA0417164300", "Honorar Gutachten", "1.850,00 EUR", "Geprüft"),
+        ("Stadtwerke Bonn GmbH", "", "FR1420041010050500013M02606", "Abschlag Strom Werk 2", "3.200,00 EUR", "Gebucht"),
     ]
     by = 64
     for emp, rid, iban, vz, amt, st in b_rows:

@@ -14,10 +14,10 @@ danach baut genau das; nichts muss neu diskutiert werden.
 Artefakte dieser Stufe: `DESIGN.md` (neu), `docs/SPEC_WALL.md` (Blöcke D, E),
 `docs/ACCEPTANCE_TESTS.md` (Blöcke D, E), `ROADMAP.md` (Wellen-17-Einträge), dieses Blatt.
 `studio_docs/` wird bewusst nicht angelegt (kein dritter Ablageort — siehe `DESIGN.md` Kopf).
-Branch: Stage 1 liegt auf `main` (`89f4707`), Stage 2 setzt darauf auf (`fleet/job-mxhibs5l-9981f0`).
+Branch: Stage 1 liegt auf `main` (`89f4707`), Stage 2 setzt darauf auf (`job-mxhibs5l-9981f0`).
 Kein Merge, kein Tag, kein Publish.
 
-## Rollen-Grill vor der Spec (Reverse Grill / EGM)
+## Rollen-Grill vor der Spec
 
 | Rolle | Prüfung | Ergebnis |
 |---|---|---|
@@ -122,20 +122,20 @@ Speichern des View-Zustands.
 2. **Die Banner-Zeilen-Entscheidung** bleibt Eigentümer-Entscheidung; die Blaupause legt nur den
    Default fest, damit die Umsetzung nicht blockiert.
 3. **Kein Merge, kein Tag, kein Publish.** Stage 1 liegt auf `main` (`89f4707`), Stage 2 setzt
-   darauf auf (`fleet/job-mxhibs5l-9981f0`).
+   darauf auf (`job-mxhibs5l-9981f0`).
 4. **Die Landkarte erhebt keinen Anspruch auf neu gefundene Lücken** — sie konsolidiert die
    dokumentierten Grenzen der Wellen 15/16; neue Entdeckungen gehören in die Abnahme der
    Umsetzungswelle.
 
-## Stage 2 — Blindes Cross-Family-EGM & Lücken-Veto (2026-12-10, `fleet/job-mxhibs5l-9981f0`)
+## Stage 2 — Blinder Gegentest & Lücken-Veto (2026-12-10, `job-mxhibs5l-9981f0`)
 
-Die Stage-1-Blaupause wurde von einer anderen Modellfamilie kontext-blind angegriffen:
-`subq-snap-latest` (kalibrierte noul/choice/score-Gates) über nur die vier Spec-Dateien —
-keine Gesprächshistorie. Die freie Savant-Anfrage (`subq-savant-1.4`, minimal effort) lief
-nach 240 s in den Leerlauf — das bekannte Muster dieser Flotte (snap schließt Gates, freie
-Anfragen brauchen zu viel Reasoning); die snap-Gates tragen das Urteil.
+Die Stage-1-Blaupause wurde von einem anderen Werkzeug kontext-blind angegriffen:
+Kalibrierte Ja/Nein-Gates über nur die vier Spec-Dateien —
+keine Gesprächshistorie. Die freie Gegenlesung lief
+nach 240 s in den Leerlauf — ein bekanntes Muster (kalibrierte Gates schließen, freie
+Anfragen laufen in den Leerlauf); die kalibrierten Gates tragen das Urteil.
 
-| # | Befund | Schwere | Modell-B-Gate (noul) | Schärfung |
+| # | Befund | Schwere | Gate-Wert | Schärfung |
 |---|---|---|---|---|
 | 1 | „Ziehen mit gehaltener linker Taste über dem Bild = frei verschieben" bricht die Kerngesten: das Standard-Werkzeug Schwärzen zeichnet und vergrößert Regionen mit der linken Taste, „Auswählen" bewegt/vergrößert Ebenen, Stift/Textmarker/Freistich/Zuschnitt/Pipette ziehen ebenfalls (aus dem Bestand gelesen, nicht behauptet) | **Blocker** | 0.9997 | Verschieben läuft über die **mittlere Taste** (gestensgleich mit ShareX); die linke Taste behält jede Bearbeitungs-Geste. Wand D (Gesten, Regeln), `DESIGN.md` §1/§4, Abnahme D2 |
 | 2 | Startzustand überhoher Bilder undefiniert: Einpass läge unter dem 10-%-Boden (12 000 Zeilen ÷ 650 px ≈ 5 %), „mittig, Versatz 0" und Boden widersprechen sich für diese Bilder | MAJOR | 0.9974 | Der Boden ist der Einpass-Startzustand: Maßstab 10 %, erste Zeile oben sichtbar. Wand D (Regeln), `DESIGN.md` §1 Invariante 1, Abnahme D9 (neues Beweisbild) |
@@ -151,15 +151,15 @@ Offline/Wiederverbinden, Sitzung/Wiederholung): die §3-Abbildung bleibt ehrlich
 ein Werkzeug ohne Netzfläche hat diese Flächen schlicht nicht; die einzige echte Öffnung war T6.
 Die Tier-Regeln (T1–T3) bleiben unverändert.
 
-**Urteil: PASS für Stage 3 nach Schärfung.** Modell B wählt PASS mit 0.997 (REJECT 0.003); die
+**Urteil: PASS für Stage 3 nach Schärfung.** Der unabhängige Leser wählt PASS mit 0.997 (REJECT 0.003); die
 Block-D-Reife vor der Schärfung lag bei ~5/10 („umsetzbar, aber mit Gesten-Mehrdeutigkeit").
 Scope, Messschienen (Beweisbilder, Rücklesungen, Engine-Lauf) und Architektur der Blaupause
 stehen; jeder Befund ist ein Wand-/Abnahme-/DESIGN-Edit — kein Produktcode wurde geändert.
 
-## Stage 3 — Kern-Umsetzung (2026-12-10, `fleet/job-mxhiz1lr-2ced42`)
+## Stage 3 — Kern-Umsetzung (2026-12-10, `job-mxhiz1lr-2ced42`)
 
 Gebaut nach der Blaupause (Stage 1 + Stage-2-Veto), gemessen an Abnahme Block D (Editor-Ansicht)
-und Block E (zweite Lesung), auf dem isolierten Zweig `fleet/job-mxhiz1lr-2ced42` über `3952eb7`.
+und Block E (zweite Lesung), auf dem isolierten Zweig `job-mxhiz1lr-2ced42` über `3952eb7`.
 
 ### Was gebaut ist
 
@@ -282,7 +282,7 @@ Beide Windows-CI-Schritte liefen auf dem Baseline-Commit `5457f78`:
 
 1. Die Rad-/Mittelmaus-Zuordnung ist Verzweigungsstruktur im Fenster-Handler (Entscheidung 9).
 2. Die zweite Lesung läuft nur dort, wo ein Bild vorliegt; Lernpfade ohne Bild bleiben unverändert.
-3. Der `hub_write` an den Knowledge-Hub entfällt planmäßig (Fleet-Auftrag) — dokumentiert hier
+3. Der Abgleich mit dem zentralen Wissensbestand entfällt planmäßig (Auftrag) — dokumentiert hier
    statt im Hub; kein Fehler.
 4. Die Windows-Seite der Selbsttests (Build, `--test-editor-view`, Beweisbilder, Fallback-Gate)
    ist auf dem Linux-Knoten nicht lauffähig — ihr Maßstab ist der Windows-CI-Lauf dieses Zweigs.

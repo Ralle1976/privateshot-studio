@@ -19,6 +19,7 @@
 #include <gdiplus.h>
 
 #include <cstdint>
+#include <string>
 #include <vector>
 
 namespace privateshot {
@@ -61,11 +62,35 @@ struct OverlayState {
     RECT hover{};
     // A click was made and waits for the end of the double-click time.
     bool click_pending = false;
+    // Keyboard choice (block I): the point the keys move. It starts where the
+    // pointer is and follows the pointer when the mouse moves. `spanning` turns
+    // the point into the moving corner of an area whose other corner, `anchor`,
+    // stays. `keys_used` shows the key hints in the instruction bar.
+    bool keys_used = false;
+    bool key_point_valid = false;
+    POINT key_point{};
+    bool spanning = false;
+    POINT anchor{};
+    // Enter on a span under 2 x 2 px: the note "Bereich zu klein" stays until the
+    // point moves again, by key or by mouse.
+    bool span_too_small = false;
     std::vector<HWND> windows;
 };
 
 // WM_TIMER id that turns a waiting click into its accepted target.
 constexpr UINT_PTR kClickTimer = 1;
+
+// A keyboard span is taken from this size on, in each direction.
+constexpr int kMinSpanPx = 2;
+
+// The jump keys: to the middle of the monitor above or below, or of the
+// leftmost or rightmost one.
+enum class JumpKey {
+    Up,
+    Down,
+    LeftEdge,
+    RightEdge,
+};
 
 // Runs the overlay until the user chooses an area or cancels. `frozen` is shown
 // as the screen; it is not modified.
@@ -96,6 +121,27 @@ bool ResolveHoverTarget(POINT screen_pt, RECT& out_screen, DWORD exclude_pid);
 // Resolves the hover target into the state. Returns true when it changed.
 bool UpdateHover(OverlayState& st, POINT screen_pt);
 
+// The middle of the monitor a jump key leads to, in screen pixels: above or
+// below the monitor the point is on (the one that shares most of its width), or
+// the leftmost or rightmost monitor. False when there is none in that direction.
+bool JumpCenter(const std::vector<MonitorSurface>& monitors, POINT screen_pt, JumpKey key, POINT& out_center);
+
+// A key of the keyboard choice (block I): an arrow key, a jump key, Enter or
+// Space, with the state of Ctrl and Shift. Returns true when something on
+// screen changed. Esc is handled before this, by the window procedure.
+bool HandleKey(HWND hwnd, OverlayState& st, int key, bool ctrl, bool shift);
+
+// The text of the instruction bar: the mouse hints and, after the first key
+// press, the key hints - the long version when they fit at the smallest size,
+// else the short one.
+std::wstring BannerText(const OverlayState& st, const MonitorSurface& mon, Gdiplus::Graphics& gr);
+
+// Where the note "Bereich zu klein" lies on a monitor.
+Gdiplus::RectF NoteRect(const MonitorSurface& mon);
+
+// Width of a text in the instruction bar's type at font_px.
+float BarTextWidth(Gdiplus::Graphics& gr, const std::wstring& text, float font_px);
+
 // Draws one monitor's overlay: darkened screen, highlighted area, instruction bar.
 void PaintOverlay(Gdiplus::Graphics& gr, const OverlayState& st, const MonitorSurface& mon);
 
@@ -105,7 +151,9 @@ HWND CreateOverlayWindow(OverlayState& st, const MonitorSurface& mon, bool visib
 // Destroys every overlay window of the state.
 void DestroyOverlayWindows(OverlayState& st);
 
-int RunSnipOverlaySelfTest();
+// The overlay's self-test. Given an output directory, the picture of the
+// keyboard choice (acceptance I7) is written into it; the caller starts GDI+.
+int RunSnipOverlaySelfTest(const std::wstring& out_dir);
 
 } // namespace snip
 } // namespace privateshot

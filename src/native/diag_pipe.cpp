@@ -28,6 +28,7 @@
 #pragma comment(lib, "crypt32.lib")
 
 #include "diag_pipe.h"
+#include "diag_pipe_answer.h"
 
 #include <algorithm>
 #include <atomic>
@@ -952,13 +953,14 @@ void AppendTokensJson(std::ostringstream& oss, const std::vector<PS_Token>& toke
             << ",\"h\":" << t.h
             << ",\"confidence\":" << FormatFloatJson(t.confidence)
             << ",\"line_id\":" << t.line_id
-            << ",\"block_id\":" << t.block_id
-            << ",\"text\":\"" << JsonEscapeUtf8(t.text) << "\"}";
+            << ",\"block_id\":" << t.block_id << "}";
     }
     oss << "]";
 }
 
-void AppendRegionsJson(std::ostringstream& oss, const std::vector<PS_Region>& regions, bool include_text) {
+// Coordinates, type, action and confidence. The recognized text stays in the process,
+// and so does the reason: two rules of the engine quote the words they recognized.
+void AppendRegionsJson(std::ostringstream& oss, const std::vector<PS_Region>& regions) {
     oss << "[";
     for (size_t i = 0; i < regions.size(); ++i) {
         if (i > 0) oss << ",";
@@ -967,14 +969,10 @@ void AppendRegionsJson(std::ostringstream& oss, const std::vector<PS_Region>& re
             << ",\"x\":" << r.x
             << ",\"y\":" << r.y
             << ",\"w\":" << r.w
-            << ",\"h\":" << r.h;
-        if (include_text) {
-            oss << ",\"text\":\"" << JsonEscapeUtf8(r.text) << "\"";
-        }
-        oss << ",\"data_type\":\"" << JsonEscapeUtf8(r.data_type) << "\""
+            << ",\"h\":" << r.h
+            << ",\"data_type\":\"" << JsonEscapeUtf8(r.data_type) << "\""
             << ",\"action\":\"" << JsonEscapeUtf8(r.action) << "\""
-            << ",\"confidence\":" << FormatFloatJson(r.confidence)
-            << ",\"reason\":\"" << JsonEscapeUtf8(r.reason) << "\"}";
+            << ",\"confidence\":" << FormatFloatJson(r.confidence) << "}";
     }
     oss << "]";
 }
@@ -1422,6 +1420,11 @@ struct SecureDiagPipeServer::Impl {
             if (ReadPipeRequestLineOverlapped(hCurrent, stop_event_, io_event, raw_req) && !stop_requested_.load()) {
                 std::string resp = ProcessRequestJson(raw_req);
                 SecureZeroString(raw_req);
+                // Block N: an answer that carries text, a picture or a path does not leave the process.
+                if (AnswerCarriesContent(resp) != nullptr) {
+                    SecureZeroString(resp);
+                    resp = "{\"ok\":false,\"error\":\"answer_blocked\"}";
+                }
                 resp.push_back('\n');
                 if (WritePipeAllOverlapped(hCurrent, stop_event_, io_event, resp)) {
                     FlushFileBuffers(hCurrent);
@@ -1528,23 +1531,23 @@ struct SecureDiagPipeServer::Impl {
                 << ",\"files_flagged\":" << gp.files_flagged
                 << ",\"filter_mode\":\"" << GuardFilterModeToStr(fmode) << "\""
                 << ",\"filter_mode_id\":" << static_cast<int>(fmode)
-                << ",\"current_path\":\"" << JsonEscapeWide(gp.current_path) << "\""
+                << ",\"current_file\":\"" << JsonEscapeWide(LeafName(gp.current_path)) << "\""
                 << ",\"guard_progress\":{"
                 << "\"scanning\":" << (gp.scanning ? "true" : "false")
                 << ",\"live_watching\":" << (gp.live_watching ? "true" : "false")
                 << ",\"files_checked\":" << gp.files_checked
                 << ",\"files_flagged\":" << gp.files_flagged
-                << ",\"current_path\":\"" << JsonEscapeWide(gp.current_path) << "\"}"
-                << ",\"watched_roots\":[";
+                << ",\"current_file\":\"" << JsonEscapeWide(LeafName(gp.current_path)) << "\"}"
+                << ",\"watched_root_names\":[";
             for (size_t i = 0; i < roots.size(); ++i) {
                 if (i > 0) oss << ",";
-                oss << "\"" << JsonEscapeWide(roots[i]) << "\"";
+                oss << "\"" << JsonEscapeWide(LeafName(roots[i])) << "\"";
             }
             oss << "]"
-                << ",\"excluded_folders\":[";
+                << ",\"excluded_folder_names\":[";
             for (size_t i = 0; i < excluded.size(); ++i) {
                 if (i > 0) oss << ",";
-                oss << "\"" << JsonEscapeWide(excluded[i]) << "\"";
+                oss << "\"" << JsonEscapeWide(LeafName(excluded[i])) << "\"";
             }
             oss << "]"
                 << ",\"findings\":{"
@@ -1588,7 +1591,6 @@ struct SecureDiagPipeServer::Impl {
                 if (i > 0) oss << ",";
                 const auto& f = all[i];
                 oss << "{\"uid\":" << f.uid
-                    << ",\"file_path\":\"" << JsonEscapeWide(f.file_path) << "\""
                     << ",\"file_name\":\"" << JsonEscapeWide(f.file_name) << "\""
                     << ",\"kind\":\"" << GuardKindToStr(f.kind) << "\""
                     << ",\"status\":\"" << GuardStatusToStr(f.status) << "\""
@@ -1614,7 +1616,7 @@ struct SecureDiagPipeServer::Impl {
                         << ",\"redact_count\":" << pg.redact_count
                         << ",\"review_count\":" << pg.review_count
                         << ",\"regions\":";
-                    AppendRegionsJson(oss, pg.regions, false);
+                    AppendRegionsJson(oss, pg.regions);
                     oss << "}";
                 }
                 oss << "]}";
@@ -1674,12 +1676,11 @@ struct SecureDiagPipeServer::Impl {
                 << ",\"h\":" << h
                 << ",\"img_w\":" << w
                 << ",\"img_h\":" << h
-                << ",\"out_png\":\"" << JsonEscapeWide(out_png_w) << "\""
                 << ",\"png_saved\":" << (png_saved ? "true" : "false")
                 << ",\"tokens\":";
             AppendTokensJson(oss, toks);
             oss << ",\"regions\":";
-            AppendRegionsJson(oss, regs, true);
+            AppendRegionsJson(oss, regs);
             oss << "}";
 
             for (auto& tk : toks) SecureZeroString(tk.text);
@@ -1726,12 +1727,11 @@ struct SecureDiagPipeServer::Impl {
                 << ",\"h\":" << snap.img_h
                 << ",\"guard_uid\":" << snap.guard_uid
                 << ",\"guard_page\":" << snap.guard_page
-                << ",\"out_png\":\"" << (png_saved ? JsonEscapeWide(out_png_w) : std::string()) << "\""
                 << ",\"png_saved\":" << (png_saved ? "true" : "false")
                 << ",\"tokens\":";
             AppendTokensJson(oss, snap.tokens);
             oss << ",\"regions\":";
-            AppendRegionsJson(oss, snap.regions, true);
+            AppendRegionsJson(oss, snap.regions);
             oss << "}";
 
             for (auto& tk : snap.tokens) SecureZeroString(tk.text);
@@ -1776,7 +1776,7 @@ struct SecureDiagPipeServer::Impl {
                     return "{\"ok\":false,\"error\":\"path_not_watched\"}";
                 }
                 guard_ctrl->StartScanSingleFolder(folder);
-                return "{\"ok\":true,\"op\":\"scan_folder\",\"path\":\"" + JsonEscapeWide(folder) + "\"}";
+                return "{\"ok\":true,\"op\":\"scan_folder\"}";
             }
             if (op == "set_filter_mode") {
                 std::string mstr = req.GetString("mode");
@@ -1795,7 +1795,7 @@ struct SecureDiagPipeServer::Impl {
                 if (!guard_ctrl->AddExcludedFolder(folder)) {
                     return "{\"ok\":false,\"error\":\"invalid_or_root_folder\"}";
                 }
-                return "{\"ok\":true,\"op\":\"exclude_folder\",\"path\":\"" + JsonEscapeWide(folder) + "\"}";
+                return "{\"ok\":true,\"op\":\"exclude_folder\"}";
             }
             return "{\"ok\":false,\"error\":\"unknown_op\"}";
         }
@@ -2071,15 +2071,74 @@ int RunDiagPipeSelfTest() {
         return cleanup_all(4);
     }
 
+    // Block N: every answer of this run goes through the rule for answers, plus the
+    // needles of this case - the words the synthetic picture paints and the folders
+    // the run works in. An answer that names one of them ends the test.
+    const char* const kPainted[] = {"Markus Weber", "DE89370400440532013000", "markus.weber", "beispiel-firma", "Belegpruefung"};
+    const std::string tmp_escaped = JsonEscapeWide(tmp_base);
+    const std::string root_escaped = JsonEscapeWide(root_tmp);
+    auto send_checked = [&](const std::string& req, std::string& resp) -> bool {
+        if (!SendPipeClientLine(pipe_name, req, resp)) return false;
+        const char* carries = AnswerCarriesContent(resp);
+        for (const char* word : kPainted) {
+            if (!carries && resp.find(word) != std::string::npos) carries = "the painted text";
+        }
+        if (!carries && (resp.find(tmp_escaped) != std::string::npos || resp.find(root_escaped) != std::string::npos)) {
+            carries = "a folder of this run";
+        }
+        if (carries) {
+            std::cerr << "[FAIL] DiagPipe answer carries " << carries << ".\n";
+            return false;
+        }
+        return true;
+    };
+
+    // The rule itself, once per thing it has to tell: a field, a path inside a free
+    // text (either separator), a way to a share at the start of a value, as an element
+    // and in the middle of a text, with either slash and escaped, a share or a host behind
+    // any scheme but the two of the web, a device that is not the pipe, a picture as base64
+    // and raw. A pipe name, an address of the web in both of its schemes and a file name
+    // that contains the word of a forbidden field are clean.
+    auto rule_names = [](const char* answer, const char* expected) -> bool {
+        const char* got = AnswerCarriesContent(answer);
+        return got != nullptr && std::strcmp(got, expected) == 0;
+    };
+    if (!rule_names("{\"tokens\":[{\"text\":\"x\"}]}", "text") ||
+        !rule_names("{\"file_path\":\"a.txt\"}", "file_path") ||
+        !rule_names("{\"error\":\"open C:\\\\a.txt failed\"}", "path") ||
+        !rule_names("{\"error\":\"open C:/a.txt failed\"}", "path") ||
+        !rule_names("{\"current_file\":\"\\\\\\\\fileserver/share/a.png\"}", "path") ||
+        !rule_names("{\"roots\":[\"\\\\\\\\srv\\\\share\"]}", "path") ||
+        !rule_names("{\"error\":\"cannot reach \\\\\\\\srv\\\\share\"}", "path") ||
+        !rule_names("{\"current_file\":\"//fileserver/share/a.png\"}", "path") ||
+        !rule_names("{\"error\":\"cannot reach \\/\\/srv\\/share\"}", "path") ||
+        !rule_names("{\"current_file\":\"smb://fileserver/share/a.png\"}", "path") ||
+        !rule_names("{\"error\":\"cannot reach file://fileserver/share\"}", "path") ||
+        !rule_names("{\"roots\":[\"ftp://fileserver/share\"]}", "path") ||
+        !rule_names("{\"x\":\"\\\\\\\\.\\\\PhysicalDrive0\"}", "path") ||
+        !rule_names("{\"png\":\"iVBORw0KGgoAAA\"}", "picture") ||
+        !rule_names("{\"png\":\"/9j/4AAQ\"}", "picture") ||
+        !rule_names("{\"raw\":\"\x89PNG\"}", "picture") ||
+        !rule_names("{\"raw\":\"RIFF4WEBP\"}", "picture") ||
+        AnswerCarriesContent("{\"ok\":true,\"pipe\":\"\\\\\\\\.\\\\pipe\\\\PrivateShot_Diag_S-1-5\"}") != nullptr ||
+        AnswerCarriesContent("{\"error\":\"see https://example.invalid/x for more\"}") != nullptr ||
+        AnswerCarriesContent("{\"error\":\"see http://example.invalid/x for more\"}") != nullptr ||
+        AnswerCarriesContent("{\"file_name\":\"reason - notes.txt\"}") != nullptr) {
+        server.Stop();
+        guard_ctrl.Shutdown();
+        std::cerr << "[FAIL] The rule for answers does not tell content from metadata.\n";
+        return cleanup_all(28);
+    }
+
     // (a) Wrong token and missing token MUST be rejected with "unauthorized"
     {
         std::string unauth_resp1, unauth_resp2;
         std::string wrong_req =
             "{\"auth\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"cmd\":\"status\"}";
-        if (!SendPipeClientLine(pipe_name, wrong_req, unauth_resp1) ||
+        if (!send_checked(wrong_req, unauth_resp1) ||
             unauth_resp1.find("\"ok\":false") == std::string::npos ||
             unauth_resp1.find("unauthorized") == std::string::npos ||
-            !SendPipeClientLine(pipe_name, "{\"cmd\":\"ping\"}", unauth_resp2) ||
+            !send_checked("{\"cmd\":\"ping\"}", unauth_resp2) ||
             unauth_resp2.find("unauthorized") == std::string::npos) {
             server.Stop();
             guard_ctrl.Shutdown();
@@ -2114,14 +2173,14 @@ int RunDiagPipeSelfTest() {
     // Ping & initial status check
     {
         std::string ping_resp, status_resp;
-        if (!SendPipeClientLine(pipe_name, "{\"auth\":\"" + session_token + "\",\"cmd\":\"ping\"}", ping_resp) ||
+        if (!send_checked("{\"auth\":\"" + session_token + "\",\"cmd\":\"ping\"}", ping_resp) ||
             ping_resp.find("\"ok\":true") == std::string::npos ||
             ping_resp.find("\"version\":\"3.1.0\"") == std::string::npos ||
-            !SendPipeClientLine(pipe_name, "{\"auth\":\"" + session_token + "\",\"cmd\":\"status\"}", status_resp) ||
+            !send_checked("{\"auth\":\"" + session_token + "\",\"cmd\":\"status\"}", status_resp) ||
             status_resp.find("\"ok\":true") == std::string::npos ||
             status_resp.find("\"files_checked\":") == std::string::npos ||
             status_resp.find("\"filter_mode\":\"CONTEXT_GDPR\"") == std::string::npos ||
-            status_resp.find("\"excluded_folders\":[") == std::string::npos) {
+            status_resp.find("\"excluded_folder_names\":[") == std::string::npos) {
             SecureZeroString(session_token);
             server.Stop();
             guard_ctrl.Shutdown();
@@ -2145,7 +2204,7 @@ int RunDiagPipeSelfTest() {
                                "\",\"cmd\":\"control\",\"op\":\"scan_folder\",\"path\":\"" +
                                JsonEscapeWide(scan_dir) + "\"}";
         std::string ctrl_resp;
-        if (!SendPipeClientLine(pipe_name, ctrl_req, ctrl_resp) ||
+        if (!send_checked(ctrl_req, ctrl_resp) ||
             ctrl_resp.find("\"ok\":true") == std::string::npos) {
             SecureZeroString(session_token);
             server.Stop();
@@ -2160,7 +2219,7 @@ int RunDiagPipeSelfTest() {
     auto t0 = std::chrono::steady_clock::now();
     while (std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count() < 60000) {
         std::string st_resp;
-        if (SendPipeClientLine(pipe_name, "{\"auth\":\"" + session_token + "\",\"cmd\":\"status\"}", st_resp)) {
+        if (send_checked("{\"auth\":\"" + session_token + "\",\"cmd\":\"status\"}", st_resp)) {
             if (st_resp.find("\"scanning\":false") != std::string::npos &&
                 st_resp.find("\"files_flagged\":0") == std::string::npos) {
                 scan_done = true;
@@ -2181,7 +2240,7 @@ int RunDiagPipeSelfTest() {
     uint64_t found_uid = 0;
     {
         std::string f_resp;
-        if (!SendPipeClientLine(pipe_name, "{\"auth\":\"" + session_token + "\",\"cmd\":\"findings\",\"limit\":25}", f_resp) ||
+        if (!send_checked("{\"auth\":\"" + session_token + "\",\"cmd\":\"findings\",\"limit\":25}", f_resp) ||
             f_resp.find("\"ok\":true") == std::string::npos ||
             f_resp.find("diag_beleg.png") == std::string::npos ||
             f_resp.find("\"has_hard_pii\":true") == std::string::npos ||
@@ -2212,7 +2271,7 @@ int RunDiagPipeSelfTest() {
                                "\",\"cmd\":\"inspect_finding\",\"uid\":" + std::to_string(found_uid) +
                                ",\"page\":0,\"out_png\":\"" + JsonEscapeWide(diag_png) + "\"}";
         std::string insp_resp;
-        if (!SendPipeClientLine(pipe_name, insp_req, insp_resp) ||
+        if (!send_checked(insp_req, insp_resp) ||
             insp_resp.find("\"ok\":true") == std::string::npos ||
             insp_resp.find("\"w\":960") == std::string::npos ||
             insp_resp.find("\"h\":380") == std::string::npos ||
@@ -2265,7 +2324,7 @@ int RunDiagPipeSelfTest() {
         std::string ed_req = "{\"auth\":\"" + session_token +
                              "\",\"cmd\":\"inspect_editor\",\"out_png\":\"" + JsonEscapeWide(ed_png) + "\"}";
         std::string ed_resp;
-        if (!SendPipeClientLine(pipe_name, ed_req, ed_resp) ||
+        if (!send_checked(ed_req, ed_resp) ||
             ed_resp.find("\"ok\":true") == std::string::npos ||
             ed_resp.find("\"img_w\":320") == std::string::npos ||
             GetFileAttributesW(ed_png.c_str()) == INVALID_FILE_ATTRIBUTES) {
@@ -2353,7 +2412,8 @@ int RunDiagPipeSelfTest() {
     int rc = cleanup_all(0);
     std::cout << "[PASS] DiagPipe self-test passed (SID DACL + PIPE_REJECT_REMOTE_CLIENTS + DPAPI 256-bit token verified, "
                  "unauthorized rejected, inspect_finding & inspect_editor overlay PNGs verified, session wiped on Stop, "
-                 "output-path guards verified, "
+                 "output-path guards verified, answers carry no text, picture or path, "
+                 "the rule proven on answers that carry each, "
               << net_rep << ").\n";
     return rc;
 }

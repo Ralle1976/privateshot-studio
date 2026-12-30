@@ -26,6 +26,13 @@ LRESULT CALLBACK CountdownWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPa
     auto* st = reinterpret_cast<CountdownState*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
     if (msg == WM_ERASEBKGND) return 1;
     if (msg == WM_MOUSEACTIVATE) return MA_NOACTIVATE;
+    // Block N: a countdown that ran while the session was locked or the
+    // computer went to standby is called off; nothing is taken after the resume.
+    if (st && session::EndsCapture(msg, wParam)) {
+        st->cancelled = true;
+        if (msg == WM_POWERBROADCAST) return DefWindowProcW(hwnd, msg, wParam, lParam);
+        return 0;
+    }
     if (msg == WM_MOUSEMOVE && st) {
         float fx = static_cast<float>(static_cast<short>(LOWORD(lParam)));
         float fy = static_cast<float>(static_cast<short>(HIWORD(lParam)));
@@ -169,6 +176,7 @@ bool RunNonActivatingCountdown(int delay_ms) {
         nullptr, nullptr, GetModuleHandleW(nullptr), nullptr
     );
     SetWindowLongPtrW(cd_hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(&cd_st));
+    WTSRegisterSessionNotification(cd_hwnd, NOTIFY_FOR_THIS_SESSION);
     ShowWindow(cd_hwnd, SW_SHOWNOACTIVATE);
     UpdateWindow(cd_hwnd);
 
@@ -188,6 +196,7 @@ bool RunNonActivatingCountdown(int delay_ms) {
         }
         Sleep(50);
     }
+    WTSUnRegisterSessionNotification(cd_hwnd);
     DestroyWindow(cd_hwnd);
     if (cd_st.cancelled) {
         return false;

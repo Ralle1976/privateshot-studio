@@ -31,7 +31,8 @@ Du kannst jedes Bild über einen der vier integrierten Wege direkt in den Arbeit
    - **Ziehen:** freien Rechteck-Ausschnitt wählen.
    - **Einfachklick ohne Ziehen:** fängt exakt das sichtbare Fenster unter dem Mauszeiger (ohne DWM-Schattenrand und ohne andere virtuelle Desktops).
    - **Doppelklick:** kompletter Monitor unter dem Zeiger.
-   - **Enter / Leertaste:** alle Monitore; **Esc / Rechtsklick:** Abbruch und sofortiges Nullen des Overlay-Puffers.
+   - **Mit der Tastatur:** `Pfeiltasten` bewegen einen Punkt, der dort startet, wo der Zeiger steht (`Strg` = 10 px); das Ziel darunter ist sofort markiert. `Umschalt` + `Pfeil` spannt daraus einen Bereich auf (der Punkt wird zur wandernden Ecke), `Enter` / `Leertaste` übernimmt ihn ab 2 × 2 px — darunter meldet das Overlay „Bereich zu klein“ und bleibt offen. `Bild ↑` / `Bild ↓` springen in die Mitte des Monitors darüber bzw. darunter, `Pos1` / `Ende` in die des ganz links bzw. ganz rechts liegenden Monitors; `Strg` + `Enter` nimmt das Fenster unter dem Punkt wie ein Klick.
+   - **Enter / Leertaste:** alle Monitore, solange kein Tastatur-Bereich gespannt ist; **Esc / Rechtsklick:** Abbruch und sofortiges Nullen des Overlay-Puffers. Ein gespannter Tastatur-Bereich wird mit `Esc` zuerst nur zurückgenommen.
    - Über den Timer (`F7` / Kopfzeile `3s ▾`) lässt sich eine Verzögerung von **1 bis 120 Sekunden** für Menüs und Popups einstellen; unter *„Monitor“* wählst du alle Bildschirme in 1:1-Anordnung.
 2. **Scrollbereich aufnehmen (*„Ansicht ▾“ → „Scrollbereich aufnehmen…“*):**
    - Bereich aufziehen (ohne feste Kopf-/Fußzeilen wenn möglich), normal vertikal scrollen — PrivateShot setzt den Streifen bis **12.000 Zeilen oder 64 Megapixel** lückenlos im RAM zusammen, entfernt starre Kopf-/Fußzeilen und warnt bei zu schnellem Scrollen (*„Zu schnell gescrollt — etwas zurückscrollen“*).
@@ -42,6 +43,8 @@ Du kannst jedes Bild über einen der vier integrierten Wege direkt in den Arbeit
    - Die Originaldatei bleibt unangetastet; es gibt keine *„Zuletzt verwendet“*-Historie und im Banner erscheint ausschließlich der Dateiname, nie der lokale Ordnerpfad.
 4. **Demo-Beispiel laden:** Lädt einen synthetischen Test-Screenshot ohne reale Personendaten direkt in den RAM.
 
+**Mehrere Bilder in einer Sitzung (RAM-Ablage, seit Wave 22):** Keiner dieser Wege verwirft das Bild in Arbeit — es wandert in die Ablage (bis zu 5 Plätze, höchstens 15 % des freien Arbeitsspeichers und 256 MiB; Vorschauen entstehen nur aus dem gebrannten Stand). Ab zwei Plätzen erscheint die Ablage-Leiste über der Statuszeile: Karte anklicken wechselt verlustfrei (Regionen, Annotationen, Zuschnitt, Verlauf und Ansicht gehören zum Platz), „×“ schließt einen Platz und nullt ihn, **Alle nullen** räumt die ganze Ablage mit `0x00`. Details: [Oberfläche & Werkzeuge](Oberflaeche-und-Werkzeuge.md), Abschnitt 5.
+
 ---
 
 ## 3. Arbeitsablauf in 30 Sekunden
@@ -51,6 +54,7 @@ Du kannst jedes Bild über einen der vier integrierten Wege direkt in den Arbeit
    - **Gelb (`▲ REVIEW`):** Zweifelsfälle — vor dem Export kurz per Klick oder rechts in der Seitenleiste freigeben oder zur Schwärzung bestätigen.
    - **Grün (`○ SAFE`):** Unkritische Treffer (z. B. Firmennamen, Abteilungen, isolierte Vornamen — per Button *„Vornamen“* bei Bedarf ebenfalls mit einem Klick schwärzbar).
    - *Hinweis für hohe Scroll-Bilder:* Das **Mausrad** über der Arbeitsfläche verschiebt das Bild vertikal, **Ziehen mit der mittleren Maustaste** verschiebt frei in beide Achsen und **`Strg` + Mausrad** (oder `-` / `+` oben) zoomt bis **400 %** am Zeiger. Mit Klick auf die Prozentanzeige (z. B. `68%`) springst du wieder auf Einpassen zurück.
+   - **Prüfdurchlauf mit der Tastatur (kein Textfeld offen, Datei-Wächter-Reiter zu):** `Tab` / `Umschalt+Tab` springt zum nächsten / vorigen offenen Prüfkasten und holt ihn in den sichtbaren Ausschnitt; `Enter` schwärzt ihn und springt weiter (am Ende „✓ Alle Prüffälle entschieden“); `Entf` / `Rücktaste` gibt ihn als ungefährlich frei. **`Leertaste` halten** zeigt das ungeschwärzte Original zum Vergleich (rote Pille „⚠ ORIGINAL-VORSCHAU (ungeschwärzt) — Leertaste loslassen“); der Vergleich endet beim Loslassen, bei Fokusverlust, Fensterwechsel, `Esc` und vor jedem Export und ist für jeden sichtbar, der den Bildschirm sieht.
 2. **Nachbearbeiten & Annotieren (linke Werkzeugleiste):**
    - `M` Masken-Stil wählen (`1` Schwärzen, `2` Pixelig, `3` Blur, `4` Smart-Fill in Hintergrund- oder Pipettenfarbe). Linksklick-Ziehen markiert manuell zum Schwärzen; Rechtsklick-Ziehen gibt einen Bereich sicher frei.
    - `A` Pfeile (Gerade, Gebogen, Doppel, Linie, Callout), `R` Formen/Spotlight, `H` Textmarker, `P` Freihand, `T` Textbox, `N` Schritt-Nummern `①②③`.
@@ -67,6 +71,7 @@ Du kannst jedes Bild über einen der vier integrierten Wege direkt in den Arbeit
 
 ## 4. Datei-Wächter (`F9`) & Lokales Lernen (`F5` / `F8`)
 
-- **Datei-Wächter (`F9`):** Prüft lokale Ordner auf Bilder, PDFs (max. 50 Seiten; Export als abgeflachtes Bild-PDF ohne versteckte Textschicht), Outlook-`.msg` und `.eml`. Standardmäßig schreibt der Wächter eine sichere Kopie (`<Name>_geschwaerzt.*`) und lässt das Original unangetastet; direktes Ersetzen ist opt-in.
+- **Datei-Wächter (`F9`):** Prüft lokale Ordner auf Bilder, PDFs (max. 50 Seiten; Export als abgeflachtes Bild-PDF ohne versteckte Textschicht), Outlook-`.msg` und `.eml`. Standardmäßig schreibt der Wächter eine sichere Kopie (`<Name>_geschwaerzt.*`) und lässt das Original unangetastet; direktes Ersetzen ist opt-in. Die geschwärzte Kopie (`<Name>_geschwaerzt.*`) prüft der Wächter kein zweites Mal — jede Datei in dieser Form gilt als seine Kopie.
+- **Betriebsgrenzen:** PrivateShot braucht keine Administratorrechte — ein Start mit erhöhten Rechten wird mit einem Hinweis abgelehnt. Ein zweiter Start in derselben Windows-Sitzung endet mit einem Hinweis. Sperren, Abmelden, Standby oder ein Anzeige-Wechsel beendet eine laufende Aufnahme — das Auswahl-Overlay wie `Esc`, eine Scroll-Aufnahme ohne ihren Streifen — und überschreibt die Bildpuffer der Aufnahme mit `0x00`; ein offenes Bild im Editor bleibt. Ein Wert der Einstellungsdatei außerhalb seiner Grenze kostet nur sein Feld den Standardwert, ein unlesbarer beendet das Lesen. Die Tabelle mit allem Verhalten und den Grenzen steht unter [Einstellungen & Schutzebenen](Einstellungen-und-Schutzebenen.md).
 - **Muster lernen (`F5` / `Strg+L`):** Korrekturen am aktuellen Bild (manuelle Masken oder Freigaben) fließen rein lokal in 64-Bit-DPAPI-HMAC-Hashes und 24D-System-1-Gewichte ein — null Klartext-Namen auf der Festplatte.
 - **Zero-PII Wissens-Hub (`F8`):** Exportiert/importiert ausschließlich anonyme numerische 24D-Gewichte und `\d`-Formregeln als `.json` fürs Team. Details in [Optional-LFM3-and-Knowledge-Hub](Optional-LFM3-and-Knowledge-Hub.md).

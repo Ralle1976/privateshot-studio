@@ -13,6 +13,7 @@
 
 #include "ip_detect.h"
 #include "app_version.h"
+#include "console_attach.h"
 #include "privateshot_inference.h"
 #include "image_file_io.h"
 #include "window_capture.h"
@@ -33,6 +34,7 @@
 #include "monitor_geometry.h"
 #include "quick_export.h"
 #include "redaction_ops.h"
+#include "session_messages.h"
 #include "export_policy.h"
 #include "annotation_ops.h"
 #include "studio_ui.h"
@@ -41,6 +43,8 @@
 #include "dialogs_ui.h"
 #include "v2_ui.h"
 #include "ui_text.h"
+#include "ui_strings.h"
+#include "ui_strings_selftest.h"
 #include "v2_selftest.h"
 #include "export_policy_selftest.h"
 #include "ink_growth_selftest.h"
@@ -55,7 +59,9 @@
 #include <cstring>
 #include <fstream>
 #include <iostream>
+#include <iterator>
 #include <mutex>
+#include <sstream>
 #include <string>
 #include <thread>
 #include <utility>
@@ -68,6 +74,7 @@ using namespace privateshot;
 // the parts before it define - and each one wraps its code in this unit's
 // anonymous namespace. New code goes into the part that owns it, not into this file.
 #include "win32_app_state.h"
+#include "win32_settings_file.h"
 #include "win32_theme_prefs.h"
 #include "win32_draw_helpers.h"
 #include "win32_editor_layout.h"
@@ -145,12 +152,14 @@ std::wstring ExportPrivacyClaim(ExportDoubts doubts) {
 
 #include "win32_studio_actions.h"
 #include "win32_action_dispatch.h"
+#include "win32_session_limits.h"
 #include "win32_session_tray.h"
 #include "win32_main_window_paint.h"
 #include "win32_edge_sliders.h"
 #include "win32_diag_pipe.h"
 #include "win32_wndproc.h"
 #include "win32_cli_selftests.h"
+#include "win32_knowledge_pack_reject.h"
 #include "win32_cli_devtools.h"
 #include "win32_proofs.h"
 #include "win32_tray_proof.h"
@@ -169,8 +178,8 @@ int wmain(int argc, wchar_t** argv) {
     }
     if (argc > 1 && (!outRedirected || !errRedirected) &&
         AttachConsole(ATTACH_PARENT_PROCESS)) {
-        if (!outRedirected) freopen("CONOUT$", "w", stdout);
-        if (!errRedirected) freopen("CONOUT$", "w", stderr);
+        if (!outRedirected) ReopenConsoleOutput(stdout);
+        if (!errRedirected) ReopenConsoleOutput(stderr);
     }
 
     bool cli_enable_diag_pipe = false;
@@ -301,6 +310,15 @@ int wmain(int argc, wchar_t** argv) {
                 std::cerr << "[FAIL] --merge-knowledge-pack requires a file path.\n";
                 return 2;
             }
+            bool yes_flag = false;
+            for (int j = 0; j < argc; ++j) yes_flag = yes_flag || (wcscmp(argv[j], L"--yes") == 0);
+            const bool own_profile = (GetEnvironmentVariableW(L"PRIVATESHOT_HEURISTICS_PATH", nullptr, 0) == 0);
+            if (own_profile && !yes_flag && !ConfirmMergeIntoOwnProfile()) {
+                std::cout << "{\"ok\": false, \"error\": \"cancelled_before_write\"}\n";
+                std::cout.flush();
+                std::cerr.flush();
+                return 1;
+            }
             InferenceEngine eng;
             if (!eng.InitializeFromEmbeddedResources(4, true)) {
                 std::cerr << "{\"ok\": false, \"error\": \"engine_init_failed\"}\n";
@@ -409,6 +427,23 @@ int wmain(int argc, wchar_t** argv) {
             TerminateProcess(GetCurrentProcess(), static_cast<UINT>(tray_rc));
             return tray_rc;
         }
+        // Lies before the gate of the session: a raised runner must still be able to ask.
+        if (wcscmp(argv[i], L"--test-session-limits") == 0) {
+            int limits_rc = RunSessionLimitsSelfTest();
+            std::cout.flush();
+            std::cerr.flush();
+            std::fflush(nullptr);
+            TerminateProcess(GetCurrentProcess(), static_cast<UINT>(limits_rc));
+            return limits_rc;
+        }
+        if (wcscmp(argv[i], L"--test-settings") == 0) {
+            int settings_rc = RunSettingsSelfTest();
+            std::cout.flush();
+            std::cerr.flush();
+            std::fflush(nullptr);
+            TerminateProcess(GetCurrentProcess(), static_cast<UINT>(settings_rc));
+            return settings_rc;
+        }
         if (wcscmp(argv[i], L"--render-capture-proof") == 0) {
             if (i + 1 >= argc || argv[i + 1][0] == L'-') {
                 std::cerr << "[FAIL] --render-capture-proof requires an output directory.\n";
@@ -501,7 +536,11 @@ int wmain(int argc, wchar_t** argv) {
             ULONG_PTR gdip_tok = 0;
             Gdiplus::GdiplusStartupInput gdip_in;
             bool gdip_ok = (Gdiplus::GdiplusStartup(&gdip_tok, &gdip_in, nullptr) == Gdiplus::Ok);
-            int snip_rc = privateshot::snip::RunSnipOverlaySelfTest();
+            // The output directory is optional: given, the picture of the
+            // keyboard choice (acceptance I7) is written into it.
+            const std::wstring proof_dir = (i + 1 < argc && argv[i + 1][0] != L'-') ? argv[i + 1] : std::wstring();
+            if (!proof_dir.empty()) EnsureDirHierarchy(proof_dir);
+            int snip_rc = privateshot::snip::RunSnipOverlaySelfTest(proof_dir);
             if (gdip_ok && gdip_tok) {
                 Gdiplus::GdiplusShutdown(gdip_tok);
             }
@@ -553,6 +592,16 @@ int wmain(int argc, wchar_t** argv) {
         std::cerr << "Run 'PrivateShot.exe --help' for usage.\n";
         std::cerr.flush();
         return 2;
+    }
+
+    // The limits of the session come before anything of the program exists
+    // (block N): no window, no hotkey, no settings file.
+    HANDLE session_mutex = nullptr;
+    const StartGate gate = CheckStartGate(session_mutex);
+    if (gate != StartGate::Go) {
+        const ui::UiKey refusal = gate == StartGate::RaisedStart ? ui::UiKey::StartRaisedRefused : ui::UiKey::SecondInstanceRefused;
+        MessageBoxW(nullptr, ui::Str(refusal).c_str(), kBaseWindowTitle, MB_OK | MB_ICONWARNING | MB_SETFOREGROUND);
+        return gate == StartGate::RaisedStart ? 3 : 4;
     }
 
     EnablePerMonitorDpiAwareness();

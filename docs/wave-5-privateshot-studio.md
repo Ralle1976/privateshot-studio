@@ -1,10 +1,10 @@
 # Wave 5 Handover - privateshot-studio
 
 Job: `job-mxclaewr-cd152d` ([Wave 5: Roadmap-Feature & Umsetzung]) | Branch:
-`fleet/job-mxclaewr-cd152d` @ `d7f711d` | PR: #10 (merge-faehig; Merge und
+`job-mxclaewr-cd152d` @ `d7f711d` | PR: #10 (merge-faehig; Merge und
 v3.1.0-Tag bleiben Owner-Schritte gemaess `docs/RELEASE-CHECKLIST.md`).
 Parallel lief auf demselben Branch der Windows-PR-Fix-Job
-`job-mxcnyh1a-ebc4fb` (Root-Cause-Fixes in `553625b`, per fleet_steer
+`job-mxcnyh1a-ebc4fb` (Root-Cause-Fixes in `553625b`, auf Anweisung
 koordiniert - keine Doppelfixes).
 
 ## Ergebnis: die API-Key-Rettung - ein entstellter Key-Body wird geschwaerzt
@@ -49,7 +49,7 @@ zu viel ist ein kosmetischer Verlust, ein lesbarer Key ist ein Leck.
   Referenzpfad) war rot: `LECK 'Anna-Lena_Fuchs' Rest: 373 Lese:
   ['Baverbung/nna-Lena_Fuchs.pdf']` - reines ONNX-Leselimit, s. u.
 - **Windows-CI auf `553625b`:** vom Windows-Sibling-Job verifiziert und
-  vom Orchestrator bestaetigt - **beide CI-Jobs gruen** (C++17 Build,
+  von der Leitung bestaetigt - **beide CI-Jobs gruen** (C++17 Build,
   S16/S18 Leak-Gate, ClearType & Outbound Block Gate). PR #10 war damit
   merge-faehig, bevor die eigenen Bench-Ergaenzungen aufgesetzt wurden.
 - **Root-Cause-Fixes des Siblings (`553625b`):** fuzzy Praefix-Erkennung

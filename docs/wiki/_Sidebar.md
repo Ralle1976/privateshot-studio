@@ -12,8 +12,7 @@
 
 **Repository, Video-Player & Downloads**
 - [Video-Player (6 Kapitel, MP4+WebM)](https://ralle1976.github.io/privateshot-studio/)
-- [README (EN)](https://github.com/Ralle1976/privateshot-studio/blob/main/README.md)
-- [README (DE)](https://github.com/Ralle1976/privateshot-studio/blob/main/README.de.md)
+- [README (EN)](https://github.com/Ralle1976/privateshot-studio#readme)
 - [Releases](https://github.com/Ralle1976/privateshot-studio/releases)
 - [Issues](https://github.com/Ralle1976/privateshot-studio/issues)
 - [Discussions](https://github.com/Ralle1976/privateshot-studio/discussions)

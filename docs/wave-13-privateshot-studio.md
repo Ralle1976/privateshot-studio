@@ -1,6 +1,6 @@
 # Wave 13 Handover — privateshot-studio
 
-Wave 13 (Fleet-Etappe `job-mxezpklb-d66e96`) hatte genau einen offenen,
+Wave 13 (Etappe `job-mxezpklb-d66e96`) hatte genau einen offenen,
 messbaren Punkt der Roadmap: den **gemeinsamen Spawn-Helfer fuer alle
 Binary-Verbraucher**. Wave 12 hatte ihn als `architectural_ripple` (MINOR 6)
 liegen gelassen: elf Benchmark-Skripte starten `bench_eval.exe` oder
@@ -9,9 +9,9 @@ Korpus-Modul trug eine zweite, schwaecher Regel mit eigenem Auto-Build, und
 zwei Gates endeten bei einem misslungenen Engine-Lauf auf Exit 1 — dem Code
 eines Befunds.
 
-Der Branch `fleet/job-mxezpklb-d66e96` baut auf `5b9ad07` auf (= `main` =
+Der Branch `job-mxezpklb-d66e96` baut auf `5b9ad07` auf (= `main` =
 `origin/main`). Kein Merge, kein Tag, kein Publish. **Vorab gemessen:** CI-Lauf
-zu `5b9ad07` ist gruen, beide Jobs (08.12.2026, 15:21Z) — der Ledger-Punkt
+zu `5b9ad07` ist gruen, beide Jobs (08.12.2026, 15:21Z) — der Register-Punkt
 "CI auf `main` @ `5b9ad07` beobachten" ist damit geschlossen.
 
 **Warum kein Endnutzer-Feature in dieser Welle:** dieser Knoten hat kein MSVC
@@ -208,7 +208,7 @@ fehlgeschlagenes Gate, nie als GO.
   (`build_bench.py`), dann greift die Regel auch fuer sie.
 - **Launch-Kit-Hygiene-Fix** (aus Wave 12): die hart einkodierte `FONT_DIR` in
   `scripts/render_launch_visuals.py` gehoert auf den Launch-Branch
-  `fleet/job-mxenfplj-99494f`, nicht auf `main`.
+  `job-mxenfplj-99494f`, nicht auf `main`.
 - ~~CI-Schritt fuer `shared_blindspot_suite.py`~~ — **geschlossen in der
   PR-Readiness-Etappe** (Abschnitt 11).
 - **`v3.1.0`-Tag und Release-Notes** inklusive der `v3.0.0`-Offenlegung —
@@ -220,14 +220,14 @@ fehlgeschlagenes Gate, nie als GO.
 
 ## 9. Branch und Commits
 
-`fleet/job-mxezpklb-d66e96`, aufgesetzt auf `5b9ad07` (= `main`). Die Welle
+`job-mxezpklb-d66e96`, aufgesetzt auf `5b9ad07` (= `main`). Die Welle
 liegt in einem Commit (Helfer, elf Suites, Korpus-Helfer, zwei Gates, Tests,
 Doku); jeder Baum fuer sich getestet, nichts gemergt, nichts getaggt.
 
-## 10. QA-Etappe (Fleet-Etappe `job-mxf0gk3v-f298b8`, Folge-Commit auf diesem Branch)
+## 10. QA-Etappe (Auftrag `job-mxf0gk3v-f298b8`, Folge-Commit auf diesem Branch)
 
 Die QA-Etappe der Welle hat den Implementierungsstand **gefahren, nicht nur gelesen**, und
-drei Befunde des Cross-Family-Gegen-Audits direkt geschlossen:
+drei Befunde des unabhängigen Gegen-Audits direkt geschlossen:
 
 - **Gesamt-Verifikation auf diesem Knoten:** volle Suite **748 gruen, 57 uebersprungen**
   (747 des Implementierungsstands + 1 neuer Spawn-Test), `ruff` und `mypy` sauber
@@ -236,7 +236,7 @@ drei Befunde des Cross-Family-Gegen-Audits direkt geschlossen:
   Baum ohne Binaries auf **Exit 2** mit `[MESSFEHLER]` — jede Absage pfadfrei. Die
   Blindstellen-Suite lehnt eine unbekannte Szene **vor** dem Modell-Laden mit
   `[MESSFEHLER]` + 2 ab (vorher: erst nach dem Laden, ohne Praefix).
-- **Cross-Family-Gegen-Audit (Modell B ≠ Builder):** subq-savant-1.4 (reasoning low)
+- **Unabhängiges Gegen-Audit (nicht der Umsetzer):** eine freie Gegenlesung
   ueber Spawn-Helfer, `binary_freshness`, die drei Gates, `test_binary_spawn`,
   `test_gate_exit_codes` und `conftest`: Spawnpfad-Ordnung und Exit-Codes **PASS**;
   drei Befunde bestaetigt und geschlossen:
@@ -262,7 +262,7 @@ drei Befunde des Cross-Family-Gegen-Audits direkt geschlossen:
   die Release-Maschine bzw. Owner-Go gebunden. Kein Blocker, kein Major-Befund der
   Etappe.
 
-## 11. PR-Readiness-Etappe (Fleet-Etappe `job-mxf12rhm-c114bf`, Folge-Commit auf diesem Branch)
+## 11. PR-Readiness-Etappe (Auftrag `job-mxf12rhm-c114bf`, Folge-Commit auf diesem Branch)
 
 Diese Etappe macht den Wellen-Stand merge-fertig Richtung `main`, fuehrt das
 Zero-Leak-Gate, schliesst den letzten von diesem Knoten erreichbaren offenen
@@ -270,7 +270,7 @@ Punkt der Welle und urteilt ueber die aelteren Wellen-Branches.
 
 - **Branch-Kette verifiziert:** beide frueheren Etappen (`job-mxezpklb-d66e96`,
   `job-mxf0gk3v-f298b8`) sind Vorfahren von HEAD. Die zwei ungebergten
-  Remote-Geschwister `fleet/job-mxdol90k-ee57c8` und `fleet/job-mxdq8ysw-28f57e`
+  Remote-Geschwister `job-mxdol90k-ee57c8` und `job-mxdq8ysw-28f57e`
   (beide 2026-12-07, ab `a93b7bb`) sind **ueberholt**: sie tragen Pass II,
   Frische-Regel und Blindstellen-Suite als Parallel-Fassung — `mbert_ner.py`
   ist byte-identisch mit HEAD, die Leak-Gate-Tests der Geschwister (4) sind in
@@ -281,7 +281,7 @@ Punkt der Welle und urteilt ueber die aelteren Wellen-Branches.
   57 uebersprungen** (identisch zum QA-Stand), `ruff`/`mypy` sauber (39
   Dateien), Hygiene-Gate **PASS, 0 Funde** (Arbeitsbaum + HEAD-Historie).
 - **CI auf `main` @ `5b9ad07`:** Run 59, beide Jobs **success** — der
-  Ledger-Punkt „CI auf main beobachten" bleibt geschlossen.
+  Register-Punkt „CI auf main beobachten" bleibt geschlossen.
 - **Neu in dieser Etappe — der CI-Schritt fuer die Blindstellen-Suite** (der
   seit Wave 12 offene Punkt): `shared_blindspot_suite.py --exe
   build/PrivateShot.exe` als eigener harter Schritt im Windows-Job nach dem

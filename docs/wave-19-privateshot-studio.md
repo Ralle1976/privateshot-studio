@@ -19,8 +19,7 @@ Artefakte: `benchmarks/testkorpus/apps_leak_gross.py` (drei Szenen), der Modus `
 `studio_export_jobs.py`, `studio_export_lese_probe.py`, `studio_export_pixel.py` und
 `studio_export_bericht.py`, fünf neue Testmodule und drei erweiterte, Block F in
 `docs/ACCEPTANCE_TESTS.md` und zwei Zeilen im Code Map. Ausgangsstand `main` @ `0e39092`.
-Kein Merge, kein Tag, kein Publish; das Issue bleibt offen (Auftrag). Der Schreibzugriff auf
-den Knowledge-Hub entfällt auf diesem Runner planmäßig (Auftrag) — dieses Blatt ist der Ort
+Kein Merge, kein Tag, kein Publish; das Issue bleibt offen (Auftrag). Der Abgleich mit dem zentralen Wissensbestand entfällt auf diesem Bau-Knoten planmäßig (Auftrag) — dieses Blatt ist der Ort
 der Dokumentation.
 
 ℹ️ Die Pfade dieser Welle sind `benchmarks/`, `tests/` und `docs/`. `src/`, `scripts/` und
@@ -54,7 +53,7 @@ die Workflows sind unberührt; was das Tor dort findet, steht unter „Grenzen, 
    bleibt in der Blur-Box der Folie lesbar. Bis zur gestreckten Lesung (Entscheidung 15)
    druckte das Tor über dieser Szene PASS — die Sichtprüfung des Auftrags fand ihn.
 
-## Rollen-Grill vor dem Bau (Reverse Grill / EGM)
+## Rollen-Grill vor dem Bau
 
 Aus dem Endstand geschrieben, nicht als Protokoll einer Runde vor dem ersten Eingriff.
 

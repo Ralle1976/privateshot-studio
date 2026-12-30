@@ -61,7 +61,7 @@ def test_fresh_object_is_kept(paths):
 def test_equal_mtime_is_stale(paths):
     """Two writes inside one clock tick cannot be ordered; equal counts as stale.
 
-    The cross-family audit (subq-savant-1.4, finding D) caught the strict `<`:
+    The independent second reading (finding D) caught the strict `<`:
     it priced a false "fresh" below a false "stale", against the module's own
     doctrine. A recompile is cheap, a verdict over an unprovable binary is not.
     """
@@ -131,3 +131,54 @@ def test_engine_modules_match_the_native_sources():
     for src, _ in build_bench.ENGINE_MODULES:
         assert (ROOT / "src" / "native" / src).exists(), src
     assert (ROOT / "src" / "native" / build_bench.RESOURCE[0]).exists()
+
+
+def test_main_calls_no_tool_outside_build_step():
+    """The link went green while a warning stood in its output, unprinted.
+
+    A step that prints only on failure keeps a linker's warning on a built
+    bench_eval.exe from the CI gate, which reads the warning from this output.
+    """
+    assert "run_tool(" not in _main_body()
+
+
+def _fake_build(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, code: int, text: str) -> list[list[str]]:
+    """A build that compiles nothing and hands the link step `code` and `text`."""
+    import shutil
+
+    tc = dict.fromkeys(("vc_bin", "sdk_bin", "vc_inc", "sdk_inc", "vc_lib", "sdk_lib"), tmp_path)
+    monkeypatch.setattr(build_bench, "ROOT", tmp_path)
+    monkeypatch.setattr(build_bench, "find_toolchain", lambda: tc)
+    monkeypatch.setattr(build_bench, "bench_plan", lambda root: [])
+    monkeypatch.setattr(shutil, "copy2", lambda src, dst: None)
+    calls: list[list[str]] = []
+
+    def run_tool(cmd: list[str], env: dict[str, str]) -> tuple[int, str]:
+        calls.append(cmd)
+        return code, text
+
+    monkeypatch.setattr(build_bench, "run_tool", run_tool)
+    return calls
+
+
+LINK_WARNING = (
+    "Microsoft (R) Incremental Linker Version 14.00.00000.00\n"
+    "bench_eval.obj : warning LNK4217: symbol 'x' defined in 'a.lib' is imported by function 'y'\n"
+)
+
+
+def test_a_linker_warning_reaches_the_output_of_a_green_build(monkeypatch, tmp_path, capsys):
+    calls = _fake_build(monkeypatch, tmp_path, 0, LINK_WARNING)
+    build_bench.main()
+    assert [cmd[0] for cmd in calls] == [str(tmp_path / "link.exe")], calls
+    assert "warning LNK4217" in capsys.readouterr().out
+    assert (tmp_path / "build" / "bench").is_dir()
+
+
+def test_a_failed_link_still_prints_everything_and_stops(monkeypatch, tmp_path, capsys):
+    _fake_build(monkeypatch, tmp_path, 1, "first line\nLNK2019: unresolved external\n")
+    with pytest.raises(SystemExit, match="link failed"):
+        build_bench.main()
+    out = capsys.readouterr().out
+    assert "first line" in out and "LNK2019" in out, out
+    assert "bench_eval.exe built" not in out

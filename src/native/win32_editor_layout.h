@@ -197,10 +197,8 @@ double AdoptImageIntoEditor(bool from_screen, int screen_x, int screen_y) {
 
 void LoadBuiltInDemo() {
     if (!g_app) return;
-    bool auto_learned = false;
-    if (HasPendingUserLearningEdits()) {
-        auto_learned = CommitActiveScreenLearning(g_app->hwnd, false);
-    }
+    bool profile_written = true;
+    const std::wstring step_banner = CommitPendingLearning(g_app->hwnd, &profile_written);
     const int w = 920, h = 500;
     CommitActiveEditorToTraySlot();
     InferenceEngine::SecureZeroAndVerify(g_app->raw_bgra);
@@ -224,10 +222,7 @@ void LoadBuiltInDemo() {
     g_app->img_h = h;
     g_app->last_ms = AdoptImageIntoEditor(false, 0, 0);
     RegisterNewActiveTraySlot(L"Demo");
-    if (!auto_learned) {
-        g_app->last_learn_banner.clear();
-        g_app->last_banner_is_success = false;
-    }
+    ShowLearnStepBanner(step_banner, profile_written);
     InvalidateRect(g_app->hwnd, nullptr, FALSE);
 }
 

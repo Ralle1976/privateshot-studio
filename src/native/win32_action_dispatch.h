@@ -108,10 +108,13 @@ void TriggerAction(HWND hwnd, int id) {
     if (id == ID_BTN_GUARD_COMMIT_REPLACE && has_img && g_app->guard_edit_uid != 0) {
         ExportDoubts guard_doubts = ExportDoubts::None;
         if (!ResolveExportDoubts(hwnd, L"ersetzen", guard_doubts)) return;
+        bool profile_written = true;
         if (HasPendingUserLearningEdits()) {
             int nrx = 0;
             bool upd = false;
-            g_app->engine.CommitUserLearningAndSave(g_app->initial_regions, g_app->regions, g_app->last_tokens, nrx, upd);
+            // The result says whether the profile took the step: a learning that stayed in
+            // RAM must not be announced as one that was stored.
+            profile_written = g_app->engine.CommitUserLearningAndSave(g_app->initial_regions, g_app->regions, g_app->last_tokens, nrx, upd);
             g_app->has_uncommitted_learning = false;
         }
         std::wstring replaced_path;
@@ -145,6 +148,13 @@ void TriggerAction(HWND hwnd, int id) {
             }
             msg += L"\u2022 Rohbild im RAM genullt (RtlSecureZeroMemory): ";
             msg += (g_app->raw_zeroed ? L"BEST\u00C4TIGT (0x00)" : L"Pr\u00FCfung");
+            if (!profile_written) {
+                // The learning stayed in RAM: the message says so, and the banner keeps it
+                // for the case the box does not come up.
+                msg += ui::Str(ui::UiKey::LearningNotWrittenNote);
+                g_app->last_learn_banner = ui::Str(ui::UiKey::LearningNotWrittenPlain);
+                g_app->last_banner_is_success = false;
+            }
             if (guard_doubts == ExportDoubts::Kept) {
                 msg += L"\n\n\u26A0 Offene Zweifelsf\u00E4lle (gelb) bleiben in der Datei sichtbar (evtl. personenbezogene Daten!).";
             }
@@ -232,7 +242,10 @@ void TriggerAction(HWND hwnd, int id) {
             bool had_pending_save = HasPendingUserLearningEdits();
             PS_HeuristicsStats before_save = g_app->engine.GetHeuristicsStats();
             // Stage-3 Learn-on-Commit: only final committed regions (M_init vs M_final) train System-1 weights!
-            g_app->engine.CommitUserLearningAndSave(g_app->initial_regions, g_app->regions, g_app->last_tokens, new_rx, db_upd);
+            // The result says whether the profile took the step: a learning that stayed in
+            // RAM must not be announced as one that was stored.
+            const bool profile_written = g_app->engine.CommitUserLearningAndSave(
+                g_app->initial_regions, g_app->regions, g_app->last_tokens, new_rx, db_upd);
             PS_HeuristicsStats after_save = g_app->engine.GetHeuristicsStats();
             int delta_save_hashes = std::max(
                 0,
@@ -270,11 +283,18 @@ void TriggerAction(HWND hwnd, int id) {
                 g_app->last_saved_path = saved_path_copy;
                 std::wstring learn_note;
                 if (had_pending_save || db_upd || delta_save_hashes > 0 || new_rx > 0) {
-                    learn_note = L"\n\n\u2713 KI-LERNSCHRITT AUSGEF\u00DCHRT:\n"
-                                 L"Deine Korrekturen wurden lokal gelernt (+" + std::to_wstring(delta_save_hashes) +
-                                 L" Einweg-Hashes, +" + std::to_wstring(new_rx) +
-                                 L" Code-Regex, Durchlauf #" + std::to_wstring(after_save.s1_commit_count) +
-                                 L", 0 Klartext-Namen).\nBeim n\u00E4chsten Scan erkennt System-1 diese Muster sofort automatisch.";
+                    if (profile_written) {
+                        learn_note = L"\n\n\u2713 KI-LERNSCHRITT AUSGEF\u00DCHRT:\n"
+                                     L"Deine Korrekturen wurden lokal gelernt (+" + std::to_wstring(delta_save_hashes) +
+                                     L" Einweg-Hashes, +" + std::to_wstring(new_rx) +
+                                     L" Code-Regex, Durchlauf #" + std::to_wstring(after_save.s1_commit_count) +
+                                     L", 0 Klartext-Namen).\nBeim n\u00E4chsten Scan erkennt System-1 diese Muster sofort automatisch.";
+                    } else {
+                        // The profile did not take the step: the learning is in RAM only
+                        // and is gone at the next start. The note says that instead of
+                        // announcing a learning that was stored.
+                        learn_note = ui::Str(ui::UiKey::LearningNotWrittenNote);
+                    }
                 }
                 std::wstring doubt_note;
                 std::wstring lead = L"Geschw\u00E4rzte PNG-Datei gespeichert unter:\n\n";

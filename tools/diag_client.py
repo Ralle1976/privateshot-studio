@@ -67,7 +67,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p_ins_e = sub.add_parser(
         "inspect-editor",
         parents=[sub_common],
-        help="Liest den aktuellen Screenshot-Editor-Zustand (Tokens, Regionen & optionales Diagnose-PNG)",
+        help="Liest den aktuellen Screenshot-Editor-Zustand (Koordinaten & Vertrauenswerte; optionales Diagnose-PNG)",
     )
     p_ins_e.add_argument("--out", default=None, help="Optionaler Zielpfad fuer halbtransparentes Diagnose-PNG")
 
@@ -137,6 +137,9 @@ def main(argv: list[str] | None = None) -> int:
 
         resp = send_pipe_request(pipe_name, req, timeout_ms=max(5000, args.wait_ms))
         print(json.dumps(resp, ensure_ascii=False, indent=2))
+        # The answer names no path (block N): where the picture went is what this client asked for.
+        if resp.get("png_saved") and req.get("out_png"):
+            print(f"Diagnose-PNG gespeichert: {req['out_png']}")
         return 0 if resp.get("ok", True) else 1
     except Exception as exc:
         err_obj = {

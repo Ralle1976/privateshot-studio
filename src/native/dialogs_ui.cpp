@@ -10,6 +10,7 @@
 #include "app_version.h"
 #include "studio_ui.h"
 #include "ui_text.h"
+#include "ui_strings.h"
 
 namespace privateshot {
 namespace dialogs {
@@ -922,7 +923,7 @@ LRESULT CALLBACK ShortcutsAiDialogWndProc(HWND hwnd, UINT msg, WPARAM wParam, LP
                     st->kh_status_ok = true;
                     if (st->main_hwnd) InvalidateRect(st->main_hwnd, nullptr, FALSE);
                 } else {
-                    st->kh_status_msg = L"\u26A0 Import abgelehnt (Zero-PII-Gate): " + ToWide(rep.error);
+                    st->kh_status_msg = L"\u26A0 Import abgelehnt: " + ToWide(rep.error);
                     st->kh_status_ok = false;
                 }
                 InvalidateRect(hwnd, nullptr, FALSE);
@@ -945,9 +946,13 @@ LRESULT CALLBACK ShortcutsAiDialogWndProc(HWND hwnd, UINT msg, WPARAM wParam, LP
                 MB_YESNO | MB_ICONQUESTION
             );
             if (ans == IDYES) {
-                st->host.engine->ResetHeuristics();
-                st->test_status_msg = L"\u2713 Lokaler System-1 Lernspeicher wurde auf Werkseinstellungen zur\u00FCckgesetzt.";
-                st->test_passed = true;
+                // The reset is done in memory either way; the profile keeps the earlier learning when
+                // it could not be written, and the line says so - not in the colour of a success.
+                const bool written = st->host.engine->ResetHeuristics();
+                st->test_status_msg = written
+                    ? L"\u2713 Lokaler System-1 Lernspeicher wurde auf Werkseinstellungen zur\u00FCckgesetzt."
+                    : ui::Str(ui::UiKey::ResetNotWritten);
+                st->test_passed = written;
                 if (st->main_hwnd) InvalidateRect(st->main_hwnd, nullptr, FALSE);
                 InvalidateRect(hwnd, nullptr, FALSE);
             }

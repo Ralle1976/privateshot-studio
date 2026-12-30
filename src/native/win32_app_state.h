@@ -286,7 +286,13 @@ void RunShortcutsAndAiDialog(HWND owner_hwnd);
 std::wstring FormatHotkeyLabel(UINT mods, UINT vk, bool short_form = false);
 bool ApplyGlobalCaptureHotkey(HWND hwnd, UINT mods, UINT vk, bool persist = true);
 bool HasPendingUserLearningEdits();
-bool CommitActiveScreenLearning(HWND hwnd, bool live_reclassify_current);
+// `profile_written` says whether the profile took the step: a profile that could not be
+// written leaves the learning in RAM only, and the caller says so to the user.
+bool CommitActiveScreenLearning(HWND hwnd, bool live_reclassify_current, bool* profile_written = nullptr);
+// What a step has to say belongs to the screen that follows it: `CommitPendingLearning`
+// hands it over, `ShowLearnStepBanner` puts it there.
+std::wstring CommitPendingLearning(HWND owner_hwnd, bool* profile_written);
+void ShowLearnStepBanner(const std::wstring& step_banner, bool profile_written);
 void ResetStudioDocumentState();
 void ClearComparePeek(HWND hwnd = nullptr);
 void CommitActiveEditorToTraySlot();

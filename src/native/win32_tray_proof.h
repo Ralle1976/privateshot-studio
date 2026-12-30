@@ -124,12 +124,12 @@ int RunRenderTrayProof(const std::wstring& out_dir) {
         960, 540, false,
         L"ServiceDesk Ticket #SD-7712 \u2014 Eskalation",
         L"Kundin / Ansprechpartner:", L"Sabine K\u00E4stner",
-        L"Konto / BLZ:", L"DE44 5001 0517 5407 3249 31",
+        L"Konto / BLZ:", L"DE89 3704 0044 0532 0130 00",
         L"R\u00FCckrufnummer:", L"+49 30 901820"
     );
     g_app->regions = {
         make_reg(1, 256, 124, 152, 28, "Sabine K\u00E4stner", "FULL_NAME", "REDACT", 0.99f),
-        make_reg(2, 256, 194, 272, 28, "DE44 5001 0517 5407 3249 31", "IBAN_ACCOUNT", "REDACT", 1.00f),
+        make_reg(2, 256, 194, 272, 28, "DE89 3704 0044 0532 0130 00", "IBAN_ACCOUNT", "REDACT", 1.00f),
         make_reg(3, 256, 264, 162, 28, "+49 30 901820", "PHONE_NUMBER", "REVIEW", 0.78f),
     };
     g_app->initial_regions = g_app->regions;

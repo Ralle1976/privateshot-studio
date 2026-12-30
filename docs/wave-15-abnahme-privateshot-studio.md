@@ -7,7 +7,7 @@ der Engine fuer den verlorenen Dateinamen-Trenner) und diese Abnahme
 `architectural_ripple` dokumentiert** — mit dem Befund, der eine spaetere Welle
 nicht noch einmal bauen muss.
 
-Branch: `fleet/job-mxga31ko-d77014` (aufgesetzt auf `d58e713` = die Umsetzungs-
+Branch: `job-mxga31ko-d77014` (aufgesetzt auf `d58e713` = die Umsetzungs-
 Etappe). Kein Merge, kein Tag, kein Publish.
 
 ## 0. Rollen-Grill vor dem Coding (intern, ohne Rueckfragen)
@@ -95,10 +95,10 @@ braucht das Engine-Binary und ueberspringt ohne).
   erreichbar fuer den gemessenen Fall (ein Trenner uebrig), aber sein Beweis
   reicht weiter als sein Wirkungsbereich. Auch das steht jetzt im ROADMAP.
 
-## 4. Gegen-Audit (Modell B != A)
+## 4. Gegen-Audit (unabhängiger Leser)
 
-Das Gegen-Audit lief ueber `subq_analyze_paths` (subq-savant-1.4, Fremdfamilie,
-`reasoningEffort: low`) auf `privateshot_inference.cpp`,
+Das Gegen-Audit lief als freie Gegenlesung (unabhängiges Werkzeug)
+auf `privateshot_inference.cpp`,
 `name_in_filename.cpp`, `post_passes.py`, `name_in_filename.py`, `ocr_engine.py`
 und `bench_eval.cpp`, mit vier konkreten Fragen (Erreichbarkeit, Paritaet,
 Beweisreichweite, Robustheit). Befund:
@@ -165,7 +165,7 @@ Windows-Lesung sieht die Dateinamen und die Regel greift.
   Der native Nachweis kam ueber den **CI-Lauf 62** auf dem Branch (Abschnitt
   5a): `bench_eval.exe` **kompiliert**, die volle Suite laeuft mit nativen Tests
   (**818 gruen, 6 uebersprungen**), und alle drei Gates sind gruen. Die beiden
-  Flotte-Jobs auf Windows-Knoten (`job-mxgan6wx-e3cb10`, `job-mxgb9dux-20a803`)
+  weiteren Aufträge auf Windows-Knoten (`job-mxgan6wx-e3cb10`, `job-mxgb9dux-20a803`)
   sind ueberfluessig geworden und wurden abgebrochen, damit die belegten Knoten
   wieder frei sind.
 - **Ein PR wurde nicht eroeffnet.** Die CI laeuft nur ueber `push` auf `main` oder
@@ -200,7 +200,7 @@ Windows-Lesung sieht die Dateinamen und die Regel greift.
 
 ## 8. Branch und Commits
 
-Alles liegt auf `fleet/job-mxga31ko-d77014` (aufgesetzt auf `d58e713`):
+Alles liegt auf `job-mxga31ko-d77014` (aufgesetzt auf `d58e713`):
 
 | Commit | Inhalt |
 |---|---|

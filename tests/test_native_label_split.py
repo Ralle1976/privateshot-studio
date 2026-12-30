@@ -33,7 +33,7 @@ TWINS: list[tuple[list[str], list[str], str, str]] = [
     (["IBANDE89", *IBAN_TAIL], ["IBAN:", "DE89", *IBAN_TAIL], "IBAN_ACCOUNT", "DE89 3704 0044 0532 0130 00"),
     (["iban=DE89", *IBAN_TAIL], ["iban:", "DE89", *IBAN_TAIL], "IBAN_ACCOUNT", "DE89 3704 0044 0532 0130 00"),
     (["IBAN:DE893704", "0044", "0532", "0130", "00"], ["IBAN:", "DE893704", "0044", "0532", "0130", "00"], "IBAN_ACCOUNT", "DE893704 0044 0532 0130 00"),
-    (["Kontoverbindung:DE44", "5001", "0517", "5407", "3249", "31"], ["Kontoverbindung:", "DE44", "5001", "0517", "5407", "3249", "31"], "IBAN_ACCOUNT", "DE44 5001 0517 5407 3249 31"),
+    (["Kontoverbindung:DE89", *IBAN_TAIL], ["Kontoverbindung:", "DE89", *IBAN_TAIL], "IBAN_ACCOUNT", "DE89 3704 0044 0532 0130 00"),
     (["Telefon:0176", "12345678"], PHONE, "PHONE_NUMBER", "0176 12345678"),
     (["Telefon0176", "12345678"], PHONE, "PHONE_NUMBER", "0176 12345678"),
     (["Telefon:+49", "176", "12345678"], ["Telefon:", "+49", "176", "12345678"], "PHONE_NUMBER", "+49 176 12345678"),

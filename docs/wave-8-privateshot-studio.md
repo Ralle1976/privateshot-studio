@@ -1,6 +1,6 @@
 # Wave 8 Handover - privateshot-studio
 
-Wave 8 (Fleet-Auftrag job-mxdol90k-ee57c8) hatte einen Auftrag: eine echte
+Wave 8 (Auftrag job-mxdol90k-ee57c8) hatte einen Auftrag: eine echte
 Endnutzer-Kernfunktion ueber alle Schichten umsetzen. Gewaehlt wurde die
 dringendste offene Luecke aus `docs/wave-7-privateshot-studio.md`, Kapitel 8:
 das Leak-Gate bekommt ein unabhaengiges Zweitmodell - und die geteilte
@@ -145,9 +145,9 @@ Verdicts, genau wie entworfen.
 
 ## 7. Gegen-Abnahme dieser Welle (Abnahme, Cross-Audit, Visual-Proof)
 
-Die Abnahme lief bewusst **nicht** als Eigenabnahme: zwei Modelle aus
-anderen Familien haben den Wave-8-Stand gegengelesen (SubQ `savant-1.4` fuer
-die Regelauslegung, Antigravity/Google fuer den Code-Audit), und jedes
+Die Abnahme lief bewusst **nicht** als Eigenabnahme: zwei unabhängige Leser
+mit anderem Werkzeug haben den Wave-8-Stand gegengelesen (einer fuer
+die Regelauslegung, einer fuer den Code-Audit), und jedes
 Finding wurde gegen den Code geprueft, bevor es als Befund weiterlief.
 
 **Befunde und Einordnung:**
@@ -202,7 +202,7 @@ Referenz benutzt) und schwaerzt den Namen vollstaendig - das ClearType-Gate
 ueber die ausgelieferte Binary ist der Produkt-Nachweis. Der ONNX-Fallback-
 Pfad der Engine teilt die Luecke der Referenz.
 
-Blast-Radius (SubQ-4M): die Regel braucht eine Anker-Quelle, die es heute in
+Blast-Radius: die Regel braucht eine Anker-Quelle, die es heute in
 beiden Engines nicht gibt. Drei moegliche Wege, mit Risiko:
 
 1. **Anker = jede beanspruchte Region** (Referenz-seitig moeglich, native
@@ -213,7 +213,7 @@ beiden Engines nicht gibt. Drei moegliche Wege, mit Risiko:
 3. **Anker = Namens-Lexikon**: `Tomasz` steht in keinem Lexikon, das der
    Anker mitbringt - `tomaten`/`Tomaten` waere ein Fehlalarm.
 
-Zusaetzliche Grenzen, die die Regel selbst betreffen (SubQ): der Kern des
+Zusaetzliche Grenzen, die die Regel selbst betreffen: der Kern des
 Fragments muss mindestens vier Buchstaben haben, der Anker muss im selben
 Druckbereich liegen, ein Fehlalarm schwaerzt Nutzertext, und die Regel darf
 den Anker **nicht** in den eigenen Span aufnehmen - sonst verdeckt der

@@ -2,7 +2,9 @@
 // The caller starts GDI+. Needs an interactive desktop: two practically
 // invisible popups serve as click targets and a hidden overlay window is driven
 // through its window procedure. The mouse is neither moved nor clicked for
-// real, and nothing is captured from the screen.
+// real, and nothing is captured from the screen. The keyboard choice and its
+// picture are in snip_overlay_selftest_keys.cpp; what both share is in
+// snip_overlay_selftest_parts.h.
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
@@ -12,7 +14,7 @@
 
 #include "snip_overlay.h"
 
-#include "selftest_desktop.h"
+#include "snip_overlay_selftest_parts.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -22,32 +24,19 @@ namespace privateshot {
 namespace snip {
 namespace {
 
-using selftest::InvisiblePopup;
-using selftest::PumpMessages;
+using selftest::Check;
+using selftest::Click;
+using selftest::HiddenOverlay;
+using selftest::InsideVirtual;
+// The desktop helpers are in privateshot::selftest; `selftest` alone is this file's own part.
+using privateshot::selftest::InvisiblePopup;
+using selftest::Press;
+using privateshot::selftest::PumpMessages;
+using selftest::Release;
+using selftest::SameRect;
 
 constexpr int kPaintW = 1280;
 constexpr int kPaintH = 760;
-
-void Check(bool ok, const char* text, int& failures) {
-    printf(ok ? "[OK]   %s\n" : "[FAIL] %s\n", text);
-    if (!ok) {
-        ++failures;
-    }
-}
-
-bool SameRect(const RECT& a, const RECT& b) {
-    return EqualRect(&a, &b) != FALSE;
-}
-
-// What ClipToVirtual must give for an area: its part inside the virtual desktop.
-RECT InsideVirtual(const RECT& area, const OverlayState& st) {
-    RECT c = area;
-    c.left = std::max<LONG>(0, c.left);
-    c.top = std::max<LONG>(0, c.top);
-    c.right = std::min<LONG>(st.vw, c.right);
-    c.bottom = std::min<LONG>(st.vh, c.bottom);
-    return c;
-}
 
 RECT FrameBetween(const POINT& a, const POINT& b) {
     const LONG x = std::min(a.x, b.x);
@@ -84,7 +73,6 @@ DWORD ArgbAt(const std::vector<uint8_t>& frozen, int x, int y, int percent) {
 int CheckDimming() {
     const uint8_t values[] = {255, 200, 100, 30, 10};
     const uint8_t darkened[] = {107, 84, 42, 12, 4};
-    const char* names[] = {"255", "200", "100", "30", "10"};
     std::vector<uint8_t> frozen;
     for (uint8_t v : values) {
         frozen.insert(frozen.end(), {v, v, v, 0});
@@ -161,58 +149,6 @@ int CheckHoverTargets(InvisiblePopup& popup_a, InvisiblePopup& popup_b) {
           "hover target is stored in virtual-desktop pixels", failures);
     Check(!UpdateHover(st, POINT{100, 100}), "the same point leaves the hover target as it is", failures);
     return failures;
-}
-
-// A hidden overlay window on a state that uses the real virtual desktop, so the
-// cursor position the window procedure reads is in range.
-struct HiddenOverlay {
-    OverlayState st;
-    HWND hwnd = nullptr;
-
-    explicit HiddenOverlay(bool region_only) {
-        st.vx = GetSystemMetrics(SM_XVIRTUALSCREEN);
-        st.vy = GetSystemMetrics(SM_YVIRTUALSCREEN);
-        st.vw = GetSystemMetrics(SM_CXVIRTUALSCREEN);
-        st.vh = GetSystemMetrics(SM_CYVIRTUALSCREEN);
-        st.region_only = region_only;
-        hwnd = CreateOverlayWindow(st, MonitorSurface{40, 40, 400, 300, 1.0f, true}, false);
-    }
-
-    ~HiddenOverlay() {
-        ReleaseCapture();
-        DestroyOverlayWindows(st);
-    }
-
-    HiddenOverlay(const HiddenOverlay&) = delete;
-    HiddenOverlay& operator=(const HiddenOverlay&) = delete;
-
-    POINT cursor() const {
-        POINT pt{};
-        GetCursorPos(&pt);
-        pt.x = std::max<LONG>(0, std::min<LONG>(st.vw, pt.x - st.vx));
-        pt.y = std::max<LONG>(0, std::min<LONG>(st.vh, pt.y - st.vy));
-        return pt;
-    }
-
-    // Where a frame of the given size has to start so that it begins at the
-    // cursor and still lies inside the virtual desktop.
-    POINT frame_start(int w, int h) const {
-        const POINT c = cursor();
-        return POINT{c.x + w <= st.vw ? c.x + w : c.x - w, c.y + h <= st.vh ? c.y + h : c.y - h};
-    }
-};
-
-void Press(HWND hwnd) {
-    SendMessageW(hwnd, WM_LBUTTONDOWN, MK_LBUTTON, 0);
-}
-
-void Release(HWND hwnd) {
-    SendMessageW(hwnd, WM_LBUTTONUP, 0, 0);
-}
-
-void Click(HWND hwnd) {
-    Press(hwnd);
-    Release(hwnd);
 }
 
 void CheckWindowProcedure(bool region_only, int& failures) {
@@ -393,6 +329,8 @@ int RunChecks(InvisiblePopup& popup_a, InvisiblePopup& popup_b) {
     CheckWindowProcedure(false, failures);
     CheckWindowProcedure(true, failures);
     failures += CheckPainting();
+    failures += selftest::CheckKeyboard();
+    failures += selftest::CheckSessionEnds();
     // Too few pixels for the stated size: nothing is shown and nothing chosen.
     const SelectionResult guard = RunSelectionOverlay(std::vector<uint8_t>{1, 2, 3, 4, 5, 6, 7, 8}, 0, 0, 320, 200, false);
     Check(!guard.accepted && IsRectEmpty(&guard.rect), "a frozen screen smaller than stated is refused", failures);
@@ -401,16 +339,21 @@ int RunChecks(InvisiblePopup& popup_a, InvisiblePopup& popup_b) {
 
 } // namespace
 
-int RunSnipOverlaySelfTest() {
-    if (!selftest::HasInteractiveDesktop()) {
+int RunSnipOverlaySelfTest(const std::wstring& out_dir) {
+    int failures = 0;
+    if (!privateshot::selftest::HasInteractiveDesktop()) {
         printf("[SKIP] snip_overlay self-test: no interactive desktop in this session\n");
-        return 0;
+    } else {
+        // Destroyed on every exit path, so no popup outlives the test.
+        InvisiblePopup popup_a;
+        InvisiblePopup popup_b;
+        failures = RunChecks(popup_a, popup_b);
+        printf(failures == 0 ? "snip_overlay self-test: all checks passed\n" : "snip_overlay self-test: FAILURES\n");
     }
-    // Destroyed on every exit path, so no popup outlives the test.
-    InvisiblePopup popup_a;
-    InvisiblePopup popup_b;
-    const int failures = RunChecks(popup_a, popup_b);
-    printf(failures == 0 ? "snip_overlay self-test: all checks passed\n" : "snip_overlay self-test: FAILURES\n");
+    // The picture of the keyboard choice needs no desktop.
+    if (!out_dir.empty()) {
+        selftest::Check(selftest::RenderKeysProof(out_dir), "the picture of the keyboard choice is written", failures);
+    }
     return failures == 0 ? 0 : 1;
 }
 

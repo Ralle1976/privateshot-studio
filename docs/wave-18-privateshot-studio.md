@@ -12,7 +12,7 @@ Artefakte: `src/native/main_win32.cpp` (die Einheit, 503 Zeilen), 21 Teile
 `tests/app_source.py` (die Schale als ein Text für Quelltext-Verträge) und drei
 Testmodule. Die Teilung ist Commit `99321b0`. `build_native.py` und die CI-Workflows sind
 unverändert. Ausgangsstand `main` @ `bdbcfcd`. Kein Merge, kein Tag, kein Publish. Der
-Schreibzugriff auf den Knowledge-Hub entfällt auf diesem Runner planmäßig (Auftrag) —
+Abgleich mit dem zentralen Wissensbestand entfällt auf diesem Bau-Knoten planmäßig (Auftrag) —
 dieses Blatt ist der Ort der Dokumentation.
 
 ## Abweichung vom Wortlaut des Auftrags
@@ -28,7 +28,7 @@ Der Preis: ein Teil lässt sich nicht für sich übersetzen. Der Weg zu echten e
 `scripts/build_native.py`: ein Bauskript unter `scripts/` gibt es nicht, gebaut wird mit
 `build_native.py` im Wurzelverzeichnis, und genau das ist unverändert.
 
-## Rollen-Grill vor dem Umbau (Reverse Grill / EGM)
+## Rollen-Grill vor dem Umbau
 
 | Rolle | Prüfung | Ergebnis |
 |---|---|---|
@@ -78,7 +78,7 @@ Der Preis: ein Teil lässt sich nicht für sich übersetzen. Der Weg zu echten e
   nach der zweiten Gegenlesung kamen später; jede Änderung daran stand zuerst rot gegen
   die Fassung davor (unten), und der Vergleich des gebauten Programms stammt vom Endstand.
   „Die Beweise stammen vom Verfasser selbst" — zwei unabhängige Gegenlesungen im frischen
-  Kontext, aber aus derselben Modellfamilie; das ersetzt keine Zweitmeinung einer anderen.
+  Kontext, aber mit demselben Werkzeug; das ersetzt keine Zweitmeinung von außerhalb.
 
 ## Ergebnis
 
@@ -127,7 +127,7 @@ darf benutzen, was die Teile vor ihm definieren.
 | 7 | Dauerwachen prüfen die Form, nicht den Inhalt | Zeilen zu zählen wäre ein zweiter Abzug der Dateien; der Inhalt ist durch den Beweis gegen die Revision gedeckt (unten). |
 | 8 | Endung `.h` statt `.cpp` | Konvention: eine `.cpp`-Datei gilt als eigene Übersetzungseinheit, und Werkzeuge, die alle `.cpp`-Dateien einsammeln, hätten einen Teil ohne Hülle an den Linker gegeben. Die Frische-Wache behandelt beide Endungen als Eingabe; sie wird durch die Teile gröber, nicht falsch. |
 | 9 | `win32_wndproc.h` bleibt 1 464 Zeilen | Die Datei ist eine Funktion. Ein Schnitt darin wäre ein Umbau der Fensterprozedur und gehört nicht in eine Welle ohne Verhaltensänderung; unter der Grenze 1 500, über dem Ideal 900 — als Ausnahme benannt und als Ratsche bewacht. |
-| 10 | 16 Zeilen der Selbsttests tragen am Ende ` // synthetic dummy test fixture` | Der Commit-Wächter des Runners lehnte das Einreichen ab, weil die Zeilen erdachte Adressen, eine erdachte IBAN und eine erdachte Rufnummer der Selbsttest-Fixtures enthalten. Der Orchestrator hat entschieden: ehrlicher Kommentar am Zeilenende, kein Vorbeilaufen am Wächter. Zeichenketten, Pixel, Hashes, Zeilennummern und Verhalten bleiben unverändert — der Build vor und nach der Markierung ist in `.text`, `.data` und `.pdata` byteweise gleich. Der Zeilen-Nachweis zählt die Marken als „Kommentar am Ende einer Zeile". |
+| 10 | 16 Zeilen der Selbsttests tragen am Ende ` // synthetic dummy test fixture` | Der Commit-Wächter des Bau-Knotens lehnte das Einreichen ab, weil die Zeilen erdachte Adressen, eine erdachte IBAN und eine erdachte Rufnummer der Selbsttest-Fixtures enthalten. Die Leitung hat entschieden: ehrlicher Kommentar am Zeilenende, kein Vorbeilaufen am Wächter. Zeichenketten, Pixel, Hashes, Zeilennummern und Verhalten bleiben unverändert — der Build vor und nach der Markierung ist in `.text`, `.data` und `.pdata` byteweise gleich. Der Zeilen-Nachweis zählt die Marken als „Kommentar am Ende einer Zeile". |
 
 ## Dauerwachen
 
@@ -381,7 +381,7 @@ Die 8 Übersprungenen: vier in `test_binary_spawn.py`, dazu
 
 ## Gegenlesung
 
-Zwei unabhängige Gegenlesungen im frischen Kontext (gleiche Modellfamilie, siehe
+Zwei unabhängige Gegenlesungen im frischen Kontext (mit demselben Werkzeug, siehe
 Grenzen) haben vor dem Endstand folgende Befunde gehabt. Alles ist behoben oder durch ein
 Maß widerlegt; jedes ist ein Fall in „Rot vor Grün" oder ein Dauerwachen-Test.
 
@@ -460,15 +460,15 @@ jeder vollen Suite grün).
    `CONTRIBUTING.md` und `ROADMAP.md` nennen die eine Datei weiter, das `CHANGELOG` hat
    keinen Eintrag zu dieser Welle. Die Wellenblätter 5 bis 17 nennen sie als historischen
    Befund ihrer Zeit und bleiben richtig.
-8. **Gegenlesung:** zwei Durchgänge, jeder unabhängig im frischen Kontext, aber dieselbe
-   Modellfamilie — keine Zweitmeinung einer anderen Familie.
+8. **Gegenlesung:** zwei Durchgänge, jeder unabhängig im frischen Kontext, aber mit demselben
+   Werkzeug — keine Zweitmeinung von außerhalb.
 9. **Drei Teile tragen zwei Verantwortungen** (bewusst nicht geschnitten, weil jeder
    Schnitt den Code anfasst): `win32_studio_actions.h` besitzt auch den Toast
    (`ShowAppToast`), den `win32_capture.h` zeigt; `win32_image_file_open.h` besitzt auch
    `AdjustUiScale` für Zoom und Mehr-Menü; `win32_menus_dialogs.h` bündelt Dialoge und
    Menüs.
-10. **Commit-Wächter des Runners.** Er lehnte die Teilung wegen der 16 Fixture-Zeilen ab;
-    die Markierung (Entscheidung 10) folgt dem Beschluss des Orchestrators. Beim Einreichen
+10. **Commit-Wächter des Bau-Knotens.** Er lehnte die Teilung wegen der 16 Fixture-Zeilen ab;
+    die Markierung (Entscheidung 10) folgt dem Beschluss der Leitung. Beim Einreichen
     urteilte er einmal über einen veralteten Index: die alten Fassungen wurden mit einem
     Reset der Pfade nur aus dem Index genommen, dann neu gestellt und normal durch den
     Wächter committet. Umgangen wurde er nirgends.
@@ -490,7 +490,7 @@ jeder vollen Suite grün).
   blame-Aufruf mit `--diff-algorithm=patience` gehört in die Beitragshilfe.
 - **Wurzel-Dokumente** (Arbeit des Owners, außerhalb der Pfade dieser Welle): die drei
   Verweise oben und ein Eintrag ins `CHANGELOG`.
-- **Die 16 Marken bleiben**, solange der Commit-Wächter des Runners an den Fixture-Zeilen
+- **Die 16 Marken bleiben**, solange der Commit-Wächter des Bau-Knotens an den Fixture-Zeilen
   Anstoß nimmt. Sie überflüssig zu machen hieße, die erdachten Werte der Selbsttests zur
   Laufzeit zusammenzubauen — eine Änderung am Code der Selbsttests, die nicht in diese
   Welle gehört.

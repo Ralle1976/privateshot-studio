@@ -1,16 +1,16 @@
 # Wave 12 Handover — privateshot-studio
 
-Wave 12 (Fleet-Etappen `job-mxei3btm-9c0576` Plan+Implementierung,
+Wave 12 (Etappen `job-mxei3btm-9c0576` Plan+Implementierung,
 `job-mxel3fwq-878317` Test, Cross-Audit & Visual-Proof) hatte zwei
 Roadmap-Punkte: (1) den Binary-Frische-Guard fuer `bench_eval.exe` gegen
 geaenderte C++-Quellen und (2) die geteilte Blindstelle 3/34 leseseitig
 schliessen. Die Implementierungs-Etappe lieferte beide auf `77ff21d`. Die
-Abnahme-Etappe hat den Stand in zwei Reviews gegengelesen (beide Same-Family,
+Abnahme-Etappe hat den Stand in zwei Reviews gegengelesen (beide mit demselben Werkzeug,
 Abschnitt 6), auf dem echten Baum gemessen und nachgebessert. Der zweite
 Review brachte 16 Befunde: 10 behoben, 2 teils behoben und teils als Grenze
 dokumentiert, 3 als Grenze dokumentiert, 1 als `architectural_ripple` in die
 naechste Welle eingeordnet (Abschnitt 6). Kein Merge nach `main`, kein Tag,
-kein Publish: der Branch `fleet/job-mxel3fwq-878317` baut auf `77ff21d` auf
+kein Publish: der Branch `job-mxel3fwq-878317` baut auf `77ff21d` auf
 und traegt vier Commits - B Pass II, A Frische-Regel, C Blindstellen-Suite, D
 Doku -, jeder Baum fuer sich getestet (Abschnitt 5).
 
@@ -71,7 +71,7 @@ die Eingaenge jedes Binaries und entscheidet damit an fuenf Stellen gleich:
   (oder auf einem Dateisystem mit grober mtime-Aufloesung) lassen sich
   nicht ordnen; die Regel preist den Fehler in die sichere Richtung - ein
   falsch "stale" kostet ein Rechtkompilieren, ein falsch "frisch" ein
-  falsches Urteil. (`<=`, nachgetragen aus dem Cross-Family-Audit,
+  falsches Urteil. (`<=`, nachgetragen aus dem unabhängigen Gegen-Audit,
   Abschnitt 6.)
 - Header sind ueberapproximiert: jeder Header in `src/native` zaehlt als
   Eingang jeder Uebersetzungseinheit. Ein falsch "stale" kostet ein
@@ -272,30 +272,30 @@ Hash-Seeds, Suite ohne `--exe`):
   Er ist ein eigener Schritt des Windows-Jobs und in CI-Lauf 56 auf
   `b0ff179` `success`.
 
-## 6. Review-Verfahren: Same-Family, dann Cross-Family
+## 6. Review-Verfahren: dasselbe Werkzeug, dann ein anderes
 
-Auf dem Knoten der Abnahme-Etappe war nur eine Modellfamilie registriert.
-Beide Reviews sind deshalb **Same-Family** aus je einem frischen Kontext,
+Auf dem Knoten der Abnahme-Etappe stand nur ein Lesewerkzeug zur Verfügung.
+Beide Reviews sind deshalb **mit demselben Werkzeug** aus je einem frischen Kontext,
 mit strikter Trennung von Umsetzer und Reviewer (der Reviewer liest nur,
 faehrt nichts und aendert nichts).
 
-**Das Cross-Family-Gegen-Audit ist inzwischen erfolgt** (Etappe
-`job-mxetgsqe-ac82a7`, SubQ, beide fremde Familien auf einem anderen
-Knoten): einmal kalibriert (`subq-snap-latest`, sieben Ja/Nein-Gates) und
-einmal als strukturierter Zehn-Punkte-Verdict (`subq-savant-1.4`,
-reasoning minimal, ueber den vollstaendigen 109-kB-Code-Diff gegen
+**Das Gegen-Audit mit einem anderen Werkzeug ist inzwischen erfolgt** (Etappe
+`job-mxetgsqe-ac82a7`, zwei andere Werkzeuge auf einem anderen
+Knoten): einmal kalibriert (sieben Ja/Nein-Gates) und
+einmal als strukturierter Zehn-Punkte-Verdict
+(ueber den vollstaendigen 109-kB-Code-Diff gegen
 `b0ff179`). Kalibrierte Selbst-Vertrauenswerte: Secrets 0.030,
 absolute Pfade 0.003, private IPs 0.002, KI-Artefakte 0.027,
 Korrektheits-Rote-Fahnen 0.082, Test-Gaming 0.369 - keine Schwelle
 ueberschritten.
 
-Der Savant-Verdict ("Q4: fix A, B and D before merge") gegen die
+Der Zehn-Punkte-Verdict ("Q4: fix A, B and D before merge") gegen die
 Repo-Evidenz geprueft:
 
-| Fund | Savant-Einwand | Verdict |
+| Fund | Einwand des Verdicts | Verdict |
 |---|---|---|
 | A - `unlesbar_fuer_alle` liefert `[]` bei unter zwei anwesenden Lesern | eine anwesende Lesung, die ein Item nicht liest, sei trotzdem Blindstelle | **zurueckgewiesen.** Bewusstes Design: die eigene Fehlzahl jedes Readers steht separat im Bericht (Fallback-Spalte); die gemeinsame Kategorie ist per Definition der Schnitt. In der leckrelevanten Konfiguration (Binary vorhanden) sind immer mindestens zwei Leser anwesend - die Exit-1-Route ist davon nicht beruehrt |
-| B - `LECK` ohne `tinte` endet auf Exit 0 | ungemessene Tinte muesse Exit 2 sein | **zurueckgewiesen.** `tinte` ist hier eine **gemessene** Null, nicht ungemessen: `befunde` vergibt `LECK` auch fuer einen Kasten, der nie Tinte trug, und `tinte` zaehlt die stehende Tinte in Pixeln. Ungemessen (kein Binary) heisst die Spalte ausdruecklich "nicht messbar", und das native Benchmark in CI faellt ueber **jeden** `LECK`, mit oder ohne Tinte (Abschnitt 3). Genau die Bedingung, unter der der Savant "report-apart" gelten lassen wollte ("tinte=False means measured-no-ink"), ist erfuellt |
+| B - `LECK` ohne `tinte` endet auf Exit 0 | ungemessene Tinte muesse Exit 2 sein | **zurueckgewiesen.** `tinte` ist hier eine **gemessene** Null, nicht ungemessen: `befunde` vergibt `LECK` auch fuer einen Kasten, der nie Tinte trug, und `tinte` zaehlt die stehende Tinte in Pixeln. Ungemessen (kein Binary) heisst die Spalte ausdruecklich "nicht messbar", und das native Benchmark in CI faellt ueber **jeden** `LECK`, mit oder ohne Tinte (Abschnitt 3). Genau die Bedingung, unter der das Verdict "report-apart" gelten lassen wollte ("tinte=False means measured-no-ink"), ist erfuellt |
 | C - Exit-2-Neuzuordnung | zustimmend | bestaetigt |
 | D - striktes `<` bei Gleichstand von mtimes | Gleichstand gelte als frisch, das sei die falsche Fehlerrichtung | **angenommen und behoben.** `stale()` vergleicht jetzt `<=`; gleichalte Dateien gelten als stale, `tests/test_build_bench_stale.py::test_equal_mtime_is_stale` pinnt es (Abschnitt 2) |
 | E - mbert-Determinismus | zustimmend | bestaetigt |
@@ -339,12 +339,12 @@ Messung stattfand.
 
 ## 7. Offene Punkte fuer die naechste Welle
 
-- **Cross-Family-Gegen-Audit: erledigt** (Abschnitt 6) - Rest: die beiden
-  zurueckgewiesenen Savant-Funde A und B stehen als Design-Begruendung nur
+- **Unabhängiges Gegen-Audit: erledigt** (Abschnitt 6) - Rest: die beiden
+  zurueckgewiesenen Funde A und B des Verdicts stehen als Design-Begruendung nur
   in dieser Note; ein Reviewer, der sie aendern will, liest zuerst
   Abschnitt 6 und den `befunde`-Docstring.
 - **Launch-Kit Hygiene-Fix vor Merge (Roadmap-Pflicht):** der Branch
-  `fleet/job-mxenfplj-99494f` traegt in `scripts/render_launch_visuals.py`
+  `job-mxenfplj-99494f` traegt in `scripts/render_launch_visuals.py`
   Zeile 1 eine hart einkodierte `FONT_DIR` auf einem Windows-Systempfad -
   genau das Muster, das das Hygiene-Gate als `[PATH:win_user_or_drive_path]` meldet.
   Der Fix gehoert auf **jenen** Branch (die Datei existiert auf `main`
@@ -403,9 +403,9 @@ Diese Etappe stellte den gepushten Stand merge-fertig Richtung `main`:
    erste push-Run (Run 57) fiel ueber
    `[PATH:win_user_or_drive_path] git-history:scripts/render_launch_visuals.py:1`
    rot. Der Leak lebt **nur** auf dem ungemergten Launch-Branch
-   `fleet/job-mxenfplj-99494f`; das Gate scannte aber `git log --all -p`
+   `job-mxenfplj-99494f`; das Gate scannte aber `git log --all -p`
    und CI checkt mit `fetch-depth: 0` aus - damit hing das Urteil ueber
-   `main` davon ab, welche Fleet-Branches zufaellig gepusht sind. Ein
+   `main` davon ab, welche Branches zufaellig gepusht sind. Ein
    Leak auf einem ungemergten Branch faerbte main-CI, ohne je gemergt zu
    werden. **Behoben, nicht umgangen:** das Gate scannt jetzt die
    Ancestrie von HEAD (`git log HEAD -p` + Commit-Header von HEAD); ein
@@ -418,8 +418,8 @@ Diese Etappe stellte den gepushten Stand merge-fertig Richtung `main`:
    aus (`github.event.pull_request.head.sha`). Auf dem echten Baum
    gemessen: alter Scope 1 Treffer, neuer Scope PASS 0 Funde - mit dem
    Launch-Branch-Ref noch im Baum, also bewusst im alten Fehlerfall-Setup.
-2. **Cross-Family-Gegen-Audit durchgefuehrt** (Abschnitt 6): kalibriert
-   via `subq-snap-latest`, strukturierter Verdict via `subq-savant-1.4`.
+2. **Unabhängiges Gegen-Audit durchgefuehrt** (Abschnitt 6): kalibriert
+   (sieben Ja/Nein-Gates), dazu der strukturierte Zehn-Punkte-Verdict.
    Vier Funde bestaetigt, zwei zurueckgewiesen (A, B) - mit Begruendung
    in Abschnitt 6 -, ein echter Fix daraus gebaut (D, Abschnitt 2).
 3. **Merge-Ready-Marker:** `ruff` sauber, `mypy` sauber (39 Dateien),

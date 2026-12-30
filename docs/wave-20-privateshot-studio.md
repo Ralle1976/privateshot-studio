@@ -23,7 +23,7 @@ Dokumentstrings in drei Modulen unter `benchmarks/`, vier Testmodule, Block F in
 `docs/ACCEPTANCE_TESTS.md`, `docs/RELEASE-CHECKLIST.md`, der Code Map, eine Zeile im
 `README.md`, der Eintrag im `CHANGELOG.md` und eine Zeile unter `docs/launch/`.
 Ausgangsstand `main` @ `8d4f1a7`. Kein Merge, kein Tag, kein Publish (Auftrag). Der
-Schreibzugriff auf den Knowledge-Hub entfällt auf diesem Runner planmäßig (Auftrag) — dieses
+Abgleich mit dem zentralen Wissensbestand entfällt auf diesem Bau-Knoten planmäßig (Auftrag) — dieses
 Blatt ist der Ort der Dokumentation.
 
 ℹ️ Die Pfade dieser Welle sind `src/native/`, `build_native.py`, `scripts/release_*`, drei
@@ -40,7 +40,7 @@ Dokumentstrings unter `benchmarks/`, `tests/` und `docs/`. `.github/` ist unber�
    jedem Lauf (UNVOLLSTAENDIG, nie PASS), und Exit 0 heißt nur: kein Leck in einer Box.
 2. **„Rebuild native binaries (… 0 compiler warnings, zero_network_dlls: true)" — ohne
    Signatur.** `python build_native.py` kompiliert und linkt mit 0 Warnungen und endet dann
-   am Signatur-Schritt: In der Agenten-Shell dieses Knotens gibt es kein Zertifikat
+   am Signatur-Schritt: In der Shell dieses Bau-Knotens gibt es kein Zertifikat
    (`SignTool Error: No certificates were found that met all the given criteria.`). Die
    Signatur ist bewusst nicht umgangen. Die Schritte nach ihr — die Prüfung der
    Importtabelle und die 14 nativen Aufrufe des Baus — die Ressourcen-Anzeige und 13
@@ -59,7 +59,7 @@ Dokumentstrings unter `benchmarks/`, `tests/` und `docs/`. `.github/` ist unber�
    vergleicht die Version in `README.md` und `CHANGELOG.md` — die Texte nennen den neuen
    Stand, sonst sprächen sie von einem Release, der die Korrektur nicht hat.
 
-## Rollen-Grill vor dem Bau (Reverse Grill / EGM)
+## Rollen-Grill vor dem Bau
 
 Aus dem Endstand geschrieben, nicht als Protokoll einer Runde vor dem ersten Eingriff.
 
@@ -68,7 +68,7 @@ Aus dem Endstand geschrieben, nicht als Protokoll einer Runde vor dem ersten Ein
 | Architekt (Clean-Room) | Wie würde ich es bauen, wenn ich nur das Verhalten kenne? | Ein Blur ist ein gleitender Mittelwert über 2r+1 Pixel. Drei Zeilen: Radius aus der Höhe, Boden 6, ein Aufrufer. Kein Texterkennen, kein Stellenrad |
 | QA | Woran sieht ein Test, dass der Radius der Höhe folgt — ohne die Formel zu wiederholen? | Am Pixel: Eine Box von 13 px brennt pixelgleich wie mit 6; der Balkenrhythmus in einer 58-px-Box geht von 119 auf 3 Graustufen zurück; der Zwilling `PlainBlur` rechnet den Mittelwert selbst; am echten Export liest keiner der zwei Leser den Namen |
 | Security / Zero-Leak | Kann das Tor PASS sagen, ohne dass etwas geprüft wurde? | Ja, an zwei Stellen. Die native Verifikation besteht Boxen, in denen die gestreckte Lesung bei Radius 6 den Namen las (21 Schriftarten: überall `verify=0`) — sie ist ein Bericht, das Urteil lesen die zwei Leser. Und die veröffentlichten Tags tragen das Leck — ein Tag ohne den vierten Marker blockiert das Release-Tor |
-| Build / Release | Bekommt CI den Selbsttest, ohne dass `.github/` angefasst wird? | Ja: `build_native.py` baut und fährt ihn, das Release-Tor kennt ihn als 13. native Prüfung (vorher zwölf). Die Signatur geht aus der Agenten-Shell nicht; die Schritte danach sind von Hand wiederholt und als Grenze genannt |
+| Build / Release | Bekommt CI den Selbsttest, ohne dass `.github/` angefasst wird? | Ja: `build_native.py` baut und fährt ihn, das Release-Tor kennt ihn als 13. native Prüfung (vorher zwölf). Die Signatur geht aus der Shell dieses Knotens nicht; die Schritte danach sind von Hand wiederholt und als Grenze genannt |
 | Maintainer | Wo liegt die Wahrheit, und wie viele Stellen muss man anfassen, um sie zu ändern? | Eine Funktion, eine Konstante. Der Selbsttest bekam ein eigenes Modul, weil `redaction_ops.cpp` schon über der Grenze liegt. Die Kosten des gleitenden Fensters waren ein Blind Spot — gemessen und geschlossen |
 | Hostile Buyer | Was bleibt lesbar, und was kann ich gegen einen Käufer nicht behaupten? | Die Silhouette einer Wortgruppe bleibt (ein Blur verteilt Tinte, er löscht sie nicht); ein Kasten ohne Rand über einer Zeile ohne Unterlängen behält 8 bis 13 Graustufen; S16 und S28 sind nicht für jedes Item belegt |
 

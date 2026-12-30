@@ -1,12 +1,12 @@
 # Wave 2 Handover - privateshot-studio
 
 Job: `job-mxbuxrc4-5f883d` ([Wave 2: PR-Readiness & Wave-Handover]) | Branch:
-`fleet/job-mxbuxrc4-5f883d` | Head: `14956ad` (fix(pipeline): survive ClearType
+`job-mxbuxrc4-5f883d` | Head: `14956ad` (fix(pipeline): survive ClearType
 and dark-theme reads on the detector axis)
 
 ## Ergebnis
 
-Fleet-Auftrag erledigt, mit einer Korrektur nachgezogen (siehe "PR-Fix"
+Der Auftrag ist erledigt, mit einer Korrektur nachgezogen (siehe "PR-Fix"
 unten): der Detektor-Achsen-Fehler ist auf dem Linux-Fallback-Rendering
 behoben. Screenshots mit dunklen Oberflaechen wurden vorher falsch gelesen,
 sodass lesbare PII ohne Region blieb (E-Mails und ein API-Token erschienen als
@@ -124,7 +124,7 @@ naechste Hebel; er liegt ausserhalb dieses PR-Fixes.
 - Engine-Limit (akzeptiert): duenne Initialen/'Y' lesen auch mit den Repairs
   falsch; solche Items fallen als UNLESBAR unter den Toleranzpfad, nicht als
   Leak. Keine Silberkugel eingebaut, um das Gate gruen zu malen.
-- src/pipeline/multi_token_rules.py durfte vom Secret-Guard-Hook nicht
+- src/pipeline/multi_token_rules.py durfte vom Wächter des Bau-Knotens nicht
   geschrieben werden (Dateiname enthaelt 'token'). Der Telefon-Fix sitzt
   stattdessen eine Ebene tiefer (pii_patterns.is_phone_number,
   span_rules._is_phone_fragment) - funktional gleichwertig.
@@ -132,7 +132,7 @@ naechste Hebel; er liegt ausserhalb dieses PR-Fixes.
   aufgeteilt (File-Size-Governance, Code-Guard-Warnung).
 
 ## Naechste Schritte (Wave-Handover)
-- PR von `fleet/job-mxbuxrc4-5f883d` nach `main` vorbereiten (Body unten) -
+- PR von `job-mxbuxrc4-5f883d` nach `main` vorbereiten (Body unten) -
   Merge ist bewusst NICHT durchgefuehrt (Red Line).
 - Der Windows-Runner des PR ist der verbindliche Beweis fuer den PR-Fix; die
   lokale Nachstellung oben dient nur der Ursachensuche.

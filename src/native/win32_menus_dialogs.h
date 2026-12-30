@@ -290,8 +290,8 @@ void OpenMoreMenu(HWND hwnd) {
                     L"Datei-W\u00E4chter: Originale direkt ersetzen (sonst Kopie daneben)");
     }
     AppendMenuW(hMenu, MF_STRING, 3041, L"Tastenk\u00FCrzel & KI-Lernzentrum \u00F6ffnen...\tF8");
-    AppendMenuW(hMenu, MF_STRING, 3042, L"Benutzerhandbuch \u00F6ffnen (HTML)...");
-    AppendMenuW(hMenu, MF_STRING, 3043, L"\u00DCber PrivateShot (Ralle1976)...\tF1");
+    AppendMenuW(hMenu, MF_STRING, 3042, L"Benutzerhandbuch \u00F6ffnen (HTML)\tF1");
+    AppendMenuW(hMenu, MF_STRING, 3043, L"\u00DCber PrivateShot (Ralle1976)...");
 
     POINT pt{};
     bool anchored = false;

@@ -1,6 +1,6 @@
 # Wave 10 Handover — privateshot-studio
 
-Wave 10 (Fleet-Auftrag `job-mxdumq6m-604748`) hatte den Auftrag, aus dem
+Wave 10 (Auftrag `job-mxdumq6m-604748`) hatte den Auftrag, aus dem
 Wave-9-Handover die naechste echte Kernfunktion umzusetzen. Wave 9 hatte vier
 offene Punkte hinterlassen; drei davon sind Produkt- oder Mess-Schulden, einer
 ist der Release-Go.
@@ -9,13 +9,13 @@ ist der Release-Go.
 
 | Wave-9-Punkt | Status in Wave 10 |
 |---|---|
-| Windows-Nachweis S18 (ClearType + Engine-Binary) | **geschlossen vor dieser Welle** — der Ledger-Meilenstein nennt `65ec661` mit „S18 Fragment-Anker nativ + ClearType verifiziert" |
+| Windows-Nachweis S18 (ClearType + Engine-Binary) | **geschlossen vor dieser Welle** — der Register-Meilenstein nennt `65ec661` mit „S18 Fragment-Anker nativ + ClearType verifiziert" |
 | Zweizeilige Zeilen und `FULL_NAME`-Anker | **zweizeilige Zeile umgesetzt**; `FULL_NAME`-Anker bleibt bewusst abgelehnt (verstaerkt Modell-Fehlalarme) |
 | File-Size-Governance: drei Post-Pass-Methoden ausziehen | **umgesetzt** (`src/pipeline/post_passes.py`) |
 | Lauf-Abhaengigkeit des Frontends | offen, unveraendert (keine Repro auf diesem Knoten) |
 | v3.1.0 Release-Tag | `waiting_go` (Owner-Schritt, unveraendert) |
 
-Der Fleet-Ledger nennt als Wave-10-Kandidaten ausserdem „unabhaengiges
+Das Arbeits-Register nennt als Wave-10-Kandidaten ausserdem „unabhaengiges
 Zweitmodell (mBERT) fuer das Leak-Gate". Das ist bereits in Wave 8 geliefert und
 in `main`: `src/pipeline/mbert_ner.py` + `benchmarks/mbert_pass.py` (Pass II der
 beiden Leak-Gates, Commit `ac51c3b`). Die verbleibende Unabhaengigkeit ist die
@@ -173,9 +173,9 @@ Binary-Verifikation bleibt offen.
 3. **Lauf-Abhaengigkeit des `Stage1LayoutOCREngine`** klaeren (Wave-9-Punkt 4).
 4. **v3.1.0 Release-Tag** bleibt `waiting_go` (Owner-Schritt).
 
-## 9. PR-Readiness-Abschluss (Fleet `job-mxdy456g-57a98f`)
+## 9. PR-Readiness-Abschluss (Auftrag `job-mxdy456g-57a98f`)
 
-Die dritte Etappe der Fleet-Wave hat den Zweig auf merge-Fertigkeit gegen
+Die dritte Etappe der Welle hat den Zweig auf merge-Fertigkeit gegen
 `main` geprueft und dabei einen echten Release-Blocker geschlossen. Die
 Aufteilung: `job-mxdumq6m` und `job-mxdx4vc1` lieferten die Nachbarzeilen-Regel,
 den Post-Pass-Split und den Windows-Cross-Audit; diese Etappe beweist den
@@ -228,7 +228,7 @@ Zweig und raumt den letzten Gate-Blocker weg.
    Cross-Audit-Lauf (`job-mxdx4vc1`) ist der letzte Nachweis und erneuert sich
    mit jedem Eingriff in den nativen Spiegel.
 
-## 10. Die Detektor-Achse liest ihre unbelegten Items unabhaengig (Fleet `job-mxe43v32-e23c71`)
+## 10. Die Detektor-Achse liest ihre unbelegten Items unabhaengig (Auftrag `job-mxe43v32-e23c71`)
 
 ### Ausgangslage und Auswahl
 
@@ -334,7 +334,7 @@ statt venv), dreimal auf demselben Knoten gemessen:
 
 | Lauf | Commit | Exit | `UNVOLLSTAENDIG` | unabhaengig belegte Items |
 |---|---|---|---|---|
-| ohne die Spalte | Stand des Runners (Commit nicht protokolliert) | 0 | 4 von 6 | — |
+| ohne die Spalte | Stand des Bau-Knotens (Commit nicht protokolliert) | 0 | 4 von 6 | — |
 | Spalte als Leck (verworfen) | `f46cd9f` | **1** | 2 von 6 | 4 als Leck gezaehlt |
 | Spalte als Beleg (final) | `f681193` | **0** | 4 von 6 | 4: S18 drei, S19 eins |
 

@@ -9,6 +9,8 @@ the checked-out branch (`git log HEAD -p` + commit headers when `.git` exists) f
   5. Non-noreply commit author/committer email addresses in Git history
   6. Disallowed large or third-party binaries in the repository
   7. Optional local private denylist entries supplied via `HYGIENE_EXTRA_DENYLIST_FILE`
+  8. IBAN-shaped tokens whose check digit holds, outside the published documentation samples
+     (working tree only, see `hygiene_iban.py`)
 
 Exit code 0 strictly requires 0 findings.
 """
@@ -26,6 +28,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from commit_email_audit import (
     check_commit_emails,
+)
+from hygiene_iban import (
+    invented_iban,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -140,6 +145,21 @@ AGENT_ARTIFACT_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
         "agent_artifact",
         re.compile(
             r"(?i)(?:\bco-authored-by\s*:|\bAGENTS\.md\b|\bCLAUDE\.md\b|\.clauderc\b|\.cursorrules\b|\.windsurfrules\b)"  # hygiene: pattern-def
+        ),
+    ),
+]
+
+# Names of the readers, models, methods and the machinery behind the work. They say who or
+# what did a step, not what the project is - and the project is public. Like the IBAN rule
+# this one keeps to the working tree: the published history carries the names of earlier
+# waves, and rewriting history is not this gate's business.
+INTERNAL_TOOLING_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
+    (
+        "internal_tooling",
+        re.compile(
+            r"(?i:\bsubq(?:\b|[_-])|deepseek|savant|antigravity|cross[- _]?family|same[- _]?family"  # hygiene: pattern-def
+            r"|modell-?familie|fremd-?familie|reasoning_exhausted|hub_write|reverse[- ]grill|\bmodell [abc]\b|\bfleet\b)"  # hygiene: pattern-def
+            r"|\bEGM\b|\bAUDITOR_(?:RESULT|LIMIT)\b|\bCI_WIN_[A-F0-9]{7}\b"  # hygiene: pattern-def
         ),
     ),
 ]
@@ -278,6 +298,8 @@ def _scan_text_lines(
     is_regex_def: bool = False,
     is_rfc1918_allowed: bool = False,
     is_self: bool = False,
+    iban: bool = True,
+    internal_tooling: bool = False,
 ) -> None:
     for lineno, line in enumerate(text.splitlines(), 1):
         # Extra denylist applies unconditionally to EVERY line of EVERY file (including this script).
@@ -286,6 +308,10 @@ def _scan_text_lines(
             for term in extra_denylist:
                 if term in lowered:
                     findings.append(f"[DENYLIST] {source_label}:{lineno}: matched local denylist entry")
+
+        # An invented account in demo data. The message names the line, never the value.
+        if iban and invented_iban(line) is not None:
+            findings.append(f"[PII:iban] {source_label}:{lineno}: an IBAN-shaped token whose check digit holds")
 
         # Inside this script itself, only explicitly tagged pattern-definition lines are exempt
         # from the built-in generic regexes (never from the extra denylist above).
@@ -307,6 +333,10 @@ def _scan_text_lines(
         for tag, rx in AGENT_ARTIFACT_PATTERNS:
             if rx.search(line):
                 findings.append(f"[HYGIENE:{tag}] {source_label}:{lineno}: {line.strip()[:120]}")
+        if internal_tooling:
+            for tag, rx in INTERNAL_TOOLING_PATTERNS:
+                if rx.search(line):
+                    findings.append(f"[HYGIENE:{tag}] {source_label}:{lineno}: {line.strip()[:120]}")
 
 
 def check_working_tree(root: Path, extra_denylist: list[str]) -> list[str]:
@@ -332,6 +362,7 @@ def check_working_tree(root: Path, extra_denylist: list[str]) -> list[str]:
                 is_regex_def=(rel in REGEX_DEF_ALLOWLIST),
                 is_rfc1918_allowed=(rel in RFC1918_ALLOWLIST),
                 is_self=(rel == SELF_REL),
+                internal_tooling=True,
             )
     return findings
 
@@ -341,6 +372,9 @@ def check_git_history(root: Path, extra_denylist: list[str]) -> list[str]:
         return []
     findings: list[str] = []
     allowed_emails = _load_allowed_commit_emails()
+
+    # The IBAN rule keeps to the working tree: the first release carried two invented ones into
+    # the published history, and a rewrite would not take them back out of the clones.
 
     # 1. Check commit headers (author/committer name, email, subject, body)
     hdr = subprocess.run(
@@ -358,12 +392,12 @@ def check_git_history(root: Path, extra_denylist: list[str]) -> list[str]:
             LEGACY_COMMITTER_EMAIL_EXEMPTIONS, PLATFORM_MERGE_AUTHOR_EXEMPTIONS,
         )
     )
-    _scan_text_lines("git-log-headers", hdr.stdout, findings, extra_denylist=extra_denylist)
+    _scan_text_lines("git-log-headers", hdr.stdout, findings, extra_denylist=extra_denylist, iban=False)
 
     # 2. Check the full patch history of HEAD (including this script itself).
     #    The scope is HEAD, never --all: CI checks out with fetch-depth 0, so
     #    every sibling branch exists as a remote-tracking ref there. Scanning
-    #    those would make this gate's verdict depend on which fleet branches
+    #    those would make this gate's verdict depend on which branches
     #    happen to be pushed - a leak on an unmerged branch would turn main's
     #    CI red without ever being merged. A pull request checks out its own
     #    head, so a branch still fails at the merge boundary, where it counts.
@@ -395,6 +429,7 @@ def check_git_history(root: Path, extra_denylist: list[str]) -> list[str]:
             content,
             findings,
             extra_denylist=extra_denylist,
+            iban=False,
             is_regex_def=is_regex_def,
             is_rfc1918_allowed=is_rfc1918_allowed,
             is_self=is_self,

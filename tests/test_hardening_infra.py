@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import re
 import socket
 import ssl
 import subprocess
@@ -423,3 +424,8 @@ def test_package_metadata_is_consistent():
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
     assert package_portable.APP_VERSION in changelog
     assert (dt.date.today() - dt.date.fromtimestamp((ROOT / "README.md").stat().st_mtime)).days >= 0
+    # Both READMEs name the version in several places (download, installer, portable ZIP).
+    for name in ("README.md", "README.de.md"):
+        text = (ROOT / name).read_text(encoding="utf-8")
+        stale = sorted(set(re.findall(r"v\d+\.\d+\.\d+", text)) - {f"v{package_portable.APP_VERSION}"})
+        assert not stale, f"{name} still names {stale}"

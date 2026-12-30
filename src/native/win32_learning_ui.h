@@ -22,6 +22,17 @@ bool HasPendingUserLearningEdits() {
     return false;
 }
 
+// The banner of a learning step whose profile could not be written: the warning in
+// front of the text that follows it, or alone when nothing follows. The text alone
+// when the profile took the step.
+// A learning that stays in RAM must not look like one that was stored - the user
+// would believe the corrections come back at the next start.
+std::wstring LearningProfileWarning(bool profile_written, const std::wstring& follows) {
+    if (profile_written) return follows;
+    if (follows.empty()) return ui::Str(ui::UiKey::LearningNotWrittenPlain);
+    return ui::Str(ui::UiKey::LearningNotWrittenAfter, follows);
+}
+
 void PreserveUserEditsOnReclassify(
     const std::vector<PS_Region>& old_regs,
     const std::vector<PS_Token>& tokens,
@@ -156,6 +167,7 @@ struct LearnStepDialogInfo {
     int prev_redact_count = 0;
     int after_redact_count = 0;
     int total_commits = 0;
+    bool saved = true;  // the profile took the step; false says so in the subtitle
 };
 
 struct LearnStepDialogState {
@@ -217,11 +229,14 @@ void PaintLearnStepDialog(HWND hwnd, HDC hdc, LearnStepDialogState* st) {
         const wchar_t* title_txt = st->info.learned
             ? L"Lernschritt erfolgreich ausgef\u00FChrt"
             : L"Noch keine neuen Korrekturen zum Lernen";
-        const wchar_t* sub_txt = st->info.learned
+        std::wstring sub_txt = st->info.learned
             ? L"System-1 KI-Ged\u00E4chtnis lokal aktualisiert  \u2022  0 Klartext-Namen gespeichert"
             : L"Auf dem aktuellen Bild wurden seit der Analyse noch keine Bereiche ge\u00E4ndert.";
+        if (!st->info.saved) {
+            sub_txt = ui::Str(ui::UiKey::LearningNotWritten, ui::Num(st->info.delta_hashes), ui::Num(st->info.new_regexes));
+        }
         gr.DrawString(title_txt, -1, &fTitle, Gdiplus::PointF(pad + 54.0f * s, 14.0f * s), &mainBr);
-        gr.DrawString(sub_txt, -1, &fSub, Gdiplus::PointF(pad + 54.0f * s, 39.0f * s), &accBr);
+        gr.DrawString(sub_txt.c_str(), -1, &fSub, Gdiplus::PointF(pad + 54.0f * s, 39.0f * s), &accBr);
 
         float card_y = hdr_h + 14.0f * s;
         float card_h = static_cast<float>(ch) - card_y - 58.0f * s;
@@ -477,7 +492,8 @@ int RunLearnStepDialog(HWND owner_hwnd, const LearnStepDialogInfo& info) {
     return st.action;
 }
 
-bool CommitActiveScreenLearning(HWND hwnd, bool live_reclassify_current) {
+bool CommitActiveScreenLearning(HWND hwnd, bool live_reclassify_current, bool* profile_written) {
+    if (profile_written) *profile_written = true;
     if (!g_app || g_app->raw_zeroed || g_app->raw_bgra.empty() || g_app->last_tokens.empty()) return false;
     bool had_edits = HasPendingUserLearningEdits();
     if (!had_edits) {
@@ -531,7 +547,19 @@ bool CommitActiveScreenLearning(HWND hwnd, bool live_reclassify_current) {
     info.delta_hashes = delta_hashes;
     info.new_regexes = new_rx;
     info.total_commits = after_st.s1_commit_count;
+    info.saved = ok;
 
+    // The step is done in memory either way; a profile that could not be written is said here.
+    // The function says true because the step was done - what it says stands in the banner
+    // for the caller to carry to the screen that follows.
+    if (!ok) {
+        // The profile did not take the step: the learning stays in RAM. The caller says so too,
+        // so a banner that follows the step does not hide it.
+        if (profile_written) *profile_written = false;
+        g_app->last_learn_banner = ui::Str(ui::UiKey::LearningNotWritten, ui::Num(delta_hashes), ui::Num(new_rx));
+        g_app->last_banner_is_success = false;
+        InvalidateRect(hwnd, nullptr, FALSE);
+    }
     if (live_reclassify_current) {
         std::vector<PS_Region> old_regs = g_app->regions;
         std::vector<PS_Region> refreshed = g_app->engine.ClassifyTokens(g_app->last_tokens);
@@ -563,9 +591,11 @@ bool CommitActiveScreenLearning(HWND hwnd, bool live_reclassify_current) {
                 after_st.s1_commit_count
             );
         }
-        g_app->last_learn_banner = bbuf;
-        g_app->last_banner_is_success = true;
-        InvalidateRect(hwnd, nullptr, FALSE);
+        if (ok) {
+            g_app->last_learn_banner = bbuf;
+            g_app->last_banner_is_success = true;
+            InvalidateRect(hwnd, nullptr, FALSE);
+        }
 
         int act = RunLearnStepDialog(hwnd, info);
         if (act == 1 && hwnd && IsWindow(hwnd)) {
@@ -584,7 +614,7 @@ bool CommitActiveScreenLearning(HWND hwnd, bool live_reclassify_current) {
         g_app->last_learn_banner = bbuf;
         g_app->last_banner_is_success = true;
     }
-    return ok;
+    return true;
 }
 
 } // namespace

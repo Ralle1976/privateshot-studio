@@ -322,7 +322,7 @@ mitgescannt (`abs-windows-path`, `abs-unix-path`).
 Nachgeprueft statt vermutet: ein echter Klon desselben Branches mit exakt
 denselben Arbeitsbaum-Aenderungen (`.git` als Verzeichnis) meldet
 `PASS (0 Hinweise)`. Die Korrektur gehoert in
-`antigravity-fleet/hub/quality-guardian.cjs`, nicht in dieses Repository.
+das Pruef-Werkzeug ausserhalb dieses Repositories, nicht hierher.
 
 ## 7. Konsolidierung (dritte Etappe dieser Welle)
 
@@ -394,5 +394,5 @@ Pack-Loader in `CHANGELOG.md` belegt sie mit 51 Tests.
    Worktree meldet der Guardian zwei Funde *in* `.git`, weil
    `walkRepoTextFiles` `.git` nur als Verzeichnis ueberspringt; als Datei
    (Worktree-Zeiger) wird der Pfad mitgescannt. Korrektur gehoert nach
-   `antigravity-fleet/hub/quality-guardian.cjs` - ein echter Klon desselben
+   das Pruef-Werkzeug ausserhalb dieses Repositories - ein echter Klon desselben
    Stands meldet PASS (6.5).

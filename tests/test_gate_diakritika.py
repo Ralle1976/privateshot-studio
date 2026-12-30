@@ -257,6 +257,14 @@ def test_unlesbares_wort_wird_nie_als_entfernt_zertifiziert(tmp_path: Path):
     assert befund["nicht_gelesen"] == ["yilmaz"], befund
 
 
+@pytest.mark.skipif(
+    not WINDOWS_RENDERING,
+    reason=(
+        "Die Szene wird ausserhalb von Windows mit Ersatzschriften gezeichnet: "
+        "was das Front-End dort nicht liest, brennt die Schreib-Achse nicht - "
+        "ein Befund ohne Nachnamen wäre ohne Beweiskraft."
+    ),
+)
 def test_geschriebene_datei_traegt_den_nachnamen_nicht(engine, tmp_path: Path):
     """The evidence file of the write axis carries no readable surname."""
     bericht = pruefe_szene(SZENE, SZENEN[SZENE], MODELS, tmp_path, engine, mbert=_PassZweiLeer())

@@ -38,12 +38,14 @@
 #pragma comment(lib, "advapi32.lib")
 
 #include "file_guard.h"
+#include "file_guard_output_name.h"
 #include "export_policy.h"
 #include "image_file_io.h"
 #include "redaction_ops.h"
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cctype>
 #include <chrono>
 #include <cmath>
@@ -2776,6 +2778,14 @@ struct FileGuardController::Impl {
     std::condition_variable live_q_cv_;
     bool live_worker_stop_ = false;
     std::unordered_map<std::wstring, PendingLiveEntry> pending_live_;
+    // Path key -> fingerprint of what the live way read last. The live worker alone reads and
+    // writes it (one worker at a time, see StartLiveDebounceWorker), so it takes no lock (block N9).
+    // A new judgement - another engine, another mask - sets the flag; the worker empties the memory
+    // before its next scan, so it is again the one thread that holds it. A learning step moves the
+    // engine's count; the scan that sees another count than the memory was read under empties it.
+    std::unordered_map<std::wstring, uint64_t> live_read_;
+    std::atomic<bool> live_read_reset_ = false;
+    uint64_t engine_generation_ = 0;  // the engine's count the memory was last read under
     std::thread live_worker_thread_;
 
     ~Impl() {
@@ -3174,8 +3184,9 @@ struct FileGuardController::Impl {
                 }
             }
 
-            if (!has_ready) continue;
-            if (IsPathSuppressed(ready_item.full_path)) continue;
+        if (!has_ready) continue;
+        if (live_read_reset_.exchange(false)) live_read_.clear();
+        if (IsPathSuppressed(ready_item.full_path)) continue;
             if (IsPathUnderExcludedFolder(ready_item.full_path)) continue;
 
             DWORD attrs = GetFileAttributesW(ToExtendedPath(ready_item.full_path).c_str());
@@ -3212,6 +3223,8 @@ struct FileGuardController::Impl {
         if (cancel_flag && cancel_flag->load()) return false;
         std::wstring full_path = CanonicalizePath(raw_path);
         if (IsPathSuppressed(full_path)) return false;
+        // The guard's own output goes not through the scanner again, however late it is reported (block N9)
+        if (IsRedactedCopyName(full_path)) return false;
 
         GuardFileKind kind{};
         if (!ClassifyFileKind(full_path, kind)) return false;
@@ -3247,6 +3260,18 @@ struct FileGuardController::Impl {
 
         bool fp_ok = false;
         const uint64_t content_fp = QuickContentFingerprint(full_path, fp_ok);
+        const std::wstring fkey = CanonicalPathKey(full_path);
+        // The live way read this file in this very form under the judgement of then: not a second
+        // time (block N9). A learning step moved the engine's count: the memory starts empty.
+        if (from_live_watch && fp_ok && content_fp != 0) {
+            const uint64_t generation = eng->JudgementGeneration();
+            if (generation != engine_generation_) {
+                live_read_.clear();
+                engine_generation_ = generation;
+            }
+            auto read = live_read_.find(fkey);
+            if (read != live_read_.end() && read->second == content_fp) return false;
+        }
 
         std::vector<GuardPageHit> page_hits;
         int doc_total_pages = 0;
@@ -3324,7 +3349,6 @@ struct FileGuardController::Impl {
         RecomputeFindingCountsAndSanitize(cand);
 
         const bool has_pii = (cand.total_redact + cand.total_review) > 0;
-        const std::wstring fkey = CanonicalPathKey(full_path);
 
         bool flagged_now = false;
         {
@@ -3348,6 +3372,13 @@ struct FileGuardController::Impl {
             } else if (it != findings_.end() && it->status == GuardItemStatus::OPEN) {
                 findings_.erase(it);
             }
+        }
+        // Remembered with the fingerprint from before the scan: a file that changed while it was
+        // read differs at its next message and is read again.
+        if (from_live_watch && fp_ok && content_fp != 0) {
+            constexpr size_t kLiveReadLimit = 4096; // paths; at the limit the memory starts empty, so the file just read keeps its entry
+            if (live_read_.size() >= kLiveReadLimit) live_read_.clear();
+            live_read_[fkey] = content_fp;
         }
         return flagged_now;
     }
@@ -3522,6 +3553,7 @@ void FileGuardController::Initialize(
     {
         std::lock_guard<std::mutex> lk(impl_->state_mu_);
         impl_->eng_ = eng;
+        impl_->live_read_reset_.store(true);
         impl_->notify_hwnd_ = notify_hwnd;
         impl_->notify_msg_ = notify_msg;
         impl_->category_mask_ = category_mask;
@@ -3540,6 +3572,7 @@ void FileGuardController::SetCategoryMask(unsigned category_mask) {
     {
         std::lock_guard<std::mutex> lk(impl_->state_mu_);
         impl_->category_mask_ = category_mask;
+        impl_->live_read_reset_.store(true);
         for (auto& f : impl_->findings_) {
             if (f.status != GuardItemStatus::OPEN) continue;
             for (auto& pg : f.pages) {
@@ -5072,7 +5105,8 @@ int RunFileGuardSelfTest() {
         }
     }
 
-    // 5) Re-scan scan_dir -> replaced PNG and _geschwaerzt.pdf must have 0 PII!
+    // 5) Re-scan scan_dir -> the replaced PNG must have 0 PII. A scan reads the copies under the
+    //    guard's own name no more (block N9); the N9 block below holds their bytes to the rule.
     ctrl.ClearResolvedFindings();
     ctrl.StartScanSingleFolder(scan_dir);
     if (!WaitScanFinished(ctrl)) {
@@ -5082,9 +5116,40 @@ int RunFileGuardSelfTest() {
     }
     if (!ctrl.GetFindingsSnapshot().empty()) {
         ctrl.Shutdown();
-        std::cerr << "[FAIL] Re-scan found residual PII in redacted PNG or _geschwaerzt.pdf (count="
+        std::cerr << "[FAIL] Re-scan found residual PII in a file of the folder (count="
                   << ctrl.GetFindingsSnapshot().size() << ")!\n";
         return cleanup_all(17);
+    }
+    // Block N9: every scan skips the guard's own output name now, so the folder above no longer
+    // reads the copies. They keep being held to the rule: the same bytes under a plain name.
+    {
+        const std::wstring copies_dir = JoinWinPath(root_tmp, L"vault_n9_copies");
+        const std::wstring from[] = { JoinWinPath(scan_dir, L"beleg_2022_geschwaerzt.png"), msg_pdf_out };
+        const wchar_t* const as[] = { L"beleg_2022_kopie.png", L"mail_kopie.pdf" };
+        CreateDirectoryW(ToExtendedPath(copies_dir).c_str(), nullptr);
+        bool copied = true;
+        for (int i = 0; i < 2; ++i) {
+            copied = CopyFileW(ToExtendedPath(from[i]).c_str(), ToExtendedPath(JoinWinPath(copies_dir, as[i])).c_str(), TRUE) != FALSE && copied;
+        }
+        if (!copied) {
+            ctrl.Shutdown();
+            std::cerr << "[FAIL] N9: the redacted copies could not be put under a plain name.\n";
+            return cleanup_all(95);
+        }
+        ctrl.ClearResolvedFindings();
+        ctrl.StartScanSingleFolder(copies_dir);
+        if (!WaitScanFinished(ctrl)) {
+            ctrl.Shutdown();
+            std::cerr << "[FAIL] Re-scan of the copies under a plain name timed out.\n";
+            return cleanup_all(95);
+        }
+        if (!ctrl.GetFindingsSnapshot().empty()) {
+            ctrl.Shutdown();
+            std::cerr << "[FAIL] Re-scan of the redacted copies under a plain name found residual PII (count="
+                      << ctrl.GetFindingsSnapshot().size() << ")!\n";
+            return cleanup_all(95);
+        }
+        std::cout << "[PASS] N9 copies: the redacted copies, read under a plain name, carry no finding\n";
     }
 
     // 5b) Nothing the scan did not check gets destroyed: a 51-page PDF is reported as 50 checked + 1 unchecked and is
@@ -5219,6 +5284,177 @@ int RunFileGuardSelfTest() {
         std::cerr << "[FAIL] Live-Watcher event failed (detected=" << live_detected
                   << " wm_notify=" << got_wm_live_notify << ").\n";
         return cleanup_all(19);
+    }
+
+    // Block N9: the guard's own output is not scanned, and a file the live way read goes not
+    // through the scanner twice while it stays as it is - but again when it changes, and after a
+    // new judgement.
+    {
+        // How long the live find took to be listed, the debounce and the scan of this machine
+        // included. A second scan of the file is through in as long again - that is what the parts
+        // below wait before they read "nothing came".
+        const long long live_first_ms =
+            std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t_live0).count();
+        const long long live_settle_ms = std::max(3000LL, 2 * live_first_ms);
+        const auto drain_live_notify = [&]() {
+            bool saw = false;
+            if (!msg_hwnd) return false;
+            MSG m{};
+            while (PeekMessageW(&m, msg_hwnd, kTestNotifyMsg, kTestNotifyMsg, PM_REMOVE)) {
+                if (m.wParam == 1) saw = true;
+            }
+            return saw;
+        };
+        // Writes `path` again with the bytes it holds: a new change for the watcher, the same file for the scanner
+        const auto write_same_bytes = [&](const std::wstring& path) {
+            std::vector<uint8_t> bytes;
+            uint64_t size = 0;
+            FILETIME ftc{}, fta{}, ftw{};
+            bool ok = ReadFileMetaAndBytes(path, true, size, ftc, fta, ftw, &bytes) && size > 0;
+            if (ok) {
+                std::ofstream ofs(ToExtendedPath(path), std::ios::binary | std::ios::trunc);
+                ofs.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+                ok = static_cast<bool>(ofs);
+            }
+            InferenceEngine::SecureZeroAndVerify(bytes);
+            return ok;
+        };
+
+        // (a) A file under the guard's own output name, holding what the scanner flags
+        const std::wstring own_output = JoinWinPath(scan_dir, L"live_eingang_geschwaerzt.png");
+        if (!CreateSyntheticPiiPng(own_output, L"Kontakt: Sabine Hartmann")) {
+            ctrl.Shutdown();
+            std::cerr << "[FAIL] N9 own output: the file under the output name could not be made.\n";
+            return cleanup_all(96);
+        }
+        Sleep(static_cast<DWORD>(live_settle_ms));
+        bool own_listed = false;
+        for (const auto& f : ctrl.GetFindingsSnapshot()) {
+            if (CanonicalPathKey(f.file_path) == CanonicalPathKey(own_output)) own_listed = true;
+        }
+        DeleteFileW(ToExtendedPath(own_output).c_str());
+        if (own_listed) {
+            ctrl.Shutdown();
+            std::cerr << "[FAIL] N9 own output: a file under the guard's output name went through the scanner.\n";
+            return cleanup_all(97);
+        }
+        std::cout << "[PASS] N9 own output: a file under the guard's output name is not scanned\n";
+
+        // (b) The file of the live find, written again with the very same bytes: no second scan
+        drain_live_notify();
+        if (!write_same_bytes(live_png)) {
+            ctrl.Shutdown();
+            std::cerr << "[FAIL] N9: the file of the live find could not be written again.\n";
+            return cleanup_all(98);
+        }
+        // Every message is counted from the write on, and for as long as a second scan of this file
+        // takes on this machine: a message dropped in between would let this part pass without the memory.
+        bool second_scan = false;
+        auto t_quiet0 = std::chrono::steady_clock::now();
+        while (!second_scan &&
+               std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t_quiet0).count() < live_settle_ms) {
+            second_scan = drain_live_notify();
+            if (!second_scan) Sleep(40);
+        }
+        if (second_scan) {
+            ctrl.Shutdown();
+            std::cerr << "[FAIL] N9 second scan: the same file, unchanged, went through the scanner again.\n";
+            return cleanup_all(99);
+        }
+        std::cout << "[PASS] N9 second scan: a file the live way read goes not through the scanner twice while it stays as it is\n";
+
+        // (c) The same path with other bytes: through the scanner again (the picture keeps its
+        // IBAN and mail line, so the changed file is a find for sure)
+        if (!CreateSyntheticPiiPng(live_png, L"Kontakt: Berta Langfeld")) {
+            ctrl.Shutdown();
+            std::cerr << "[FAIL] N9 changed file: could not write the changed live_eingang.png.\n";
+            return cleanup_all(100);
+        }
+        bool changed_hit = msg_hwnd == nullptr;
+        auto t_changed0 = std::chrono::steady_clock::now();
+        while (!changed_hit &&
+               std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t_changed0).count() < 20000) {
+            changed_hit = drain_live_notify();
+            if (!changed_hit) Sleep(40);
+        }
+        if (!changed_hit) {
+            ctrl.Shutdown();
+            std::cerr << "[FAIL] N9 changed file: the changed file did not come through the scanner again.\n";
+            return cleanup_all(101);
+        }
+        std::cout << "[PASS] N9 changed file: the same path with other bytes comes through the scanner again\n";
+
+        // (d) A new judgement empties the memory: after another mask the file just read comes
+        //     through the scanner again while it stays as it is
+        ctrl.SetCategoryMask(PS_CAT_ALL);
+        drain_live_notify();
+        if (!write_same_bytes(live_png)) {
+            ctrl.Shutdown();
+            std::cerr << "[FAIL] N9 new judgement: the changed live_eingang.png could not be written again.\n";
+            return cleanup_all(102);
+        }
+        bool again_hit = msg_hwnd == nullptr;
+        auto t_again0 = std::chrono::steady_clock::now();
+        while (!again_hit &&
+               std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t_again0).count() < live_settle_ms) {
+            again_hit = drain_live_notify();
+            if (!again_hit) Sleep(40);
+        }
+        if (!again_hit) {
+            ctrl.Shutdown();
+            std::cerr << "[FAIL] N9 new judgement: after another mask the file read before did not come through the scanner again.\n";
+            return cleanup_all(102);
+        }
+        std::cout << "[PASS] N9 new judgement: another mask empties the memory, the file read before is read again\n";
+
+        // (e) A learning step empties the memory too: the engine learns the way the editor does on
+        //     a save (the profile of this test takes it), and the file read before comes through
+        //     the scanner again while it stays as it is
+        const uint64_t generation_before = eng.JudgementGeneration();
+        int learned_rx = 0;
+        bool learned_saved = false;
+        {
+            std::vector<PS_Token> toks = {
+                {0, "Kontakt:", 20, 30, 52, 14, 0.98f, 0, 0},
+                {1, "Xqzvorth", 80, 30, 66, 14, 0.97f, 0, 0},
+                {2, "Vjeko", 152, 30, 42, 14, 0.97f, 0, 0},
+                {3, "ZX-88412", 220, 30, 64, 14, 0.98f, 0, 1},
+                {4, "711", 20, 64, 24, 14, 0.98f, 1, 2},
+                {5, "123456", 50, 64, 48, 14, 0.98f, 1, 2},
+                {6, "Nordwerk", 20, 98, 66, 14, 0.98f, 2, 3},
+                {7, "Technik", 92, 98, 56, 14, 0.98f, 2, 3},
+            };
+            const std::vector<PS_Region> first = eng.ClassifyTokens(toks);
+            std::vector<PS_Region> fin = first;
+            fin.push_back(PS_Region{ 900, 78, 28, 118, 18, "<manuelle Box>", "MANUAL_REDACTION", 1.0f, "REDACT", "", {}, true });
+            fin.push_back(PS_Region{ 901, 218, 28, 68, 18, "<manuelle Box>", "MANUAL_REDACTION", 1.0f, "REDACT", "", {}, true });
+            fin.push_back(PS_Region{ 902, 18, 62, 82, 18, "<manuelle Box>", "MANUAL_REDACTION", 1.0f, "REDACT", "", {}, true });
+            learned_saved = eng.CommitUserLearningAndSave(first, fin, toks, learned_rx, learned_saved) && learned_saved;
+        }
+        if (!learned_saved || eng.JudgementGeneration() == generation_before) {
+            ctrl.Shutdown();
+            std::cerr << "[FAIL] N9 learning step: the engine did not learn (saved=" << learned_saved << ").\n";
+            return cleanup_all(103);
+        }
+        drain_live_notify();
+        if (!write_same_bytes(live_png)) {
+            ctrl.Shutdown();
+            std::cerr << "[FAIL] N9 learning step: live_eingang.png could not be written again.\n";
+            return cleanup_all(104);
+        }
+        bool learned_hit = msg_hwnd == nullptr;
+        auto t_learned0 = std::chrono::steady_clock::now();
+        while (!learned_hit &&
+               std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t_learned0).count() < live_settle_ms) {
+            learned_hit = drain_live_notify();
+            if (!learned_hit) Sleep(40);
+        }
+        if (!learned_hit) {
+            ctrl.Shutdown();
+            std::cerr << "[FAIL] N9 learning step: after the engine learned, the file read before did not come through the scanner again.\n";
+            return cleanup_all(105);
+        }
+        std::cout << "[PASS] N9 learning step: a learning step empties the memory, the file read before is read again\n";
     }
 
     // Test IgnoreFinding persists SHA-256 hash only (zero plaintext PII in privateshot_guard.cfg)

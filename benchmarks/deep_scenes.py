@@ -262,8 +262,8 @@ def build_s08_sap_accounting() -> Scene:
         s.put(cx, 46, ct, "non", bold=True, fill=(255, 255, 255))
     data = [
         ("BEL-90012", "14.11.2026", "Maschinenbau Kern GmbH", "Torsten Jäger", "sap1", "DE89370400440532013000", "1.420,00", "Gebucht"),
-        ("BEL-90013", "15.11.2026", "Elektro Große & Söhne KG", "Nadine Pfeiffer", "sap2", "DE12500105170648489890", "890,50", "Offen"),
-        ("BEL-90014", "16.11.2026", "Bäckerei Süd GmbH", "k. A.", "", "DE44500105175407324931", "215,00", "Geprüft"),
+        ("BEL-90013", "15.11.2026", "Elektro Große & Söhne KG", "Nadine Pfeiffer", "sap2", "NL91ABNA0417164300", "890,50", "Offen"),
+        ("BEL-90014", "16.11.2026", "Bäckerei Süd GmbH", "k. A.", "", "FR1420041010050500013M02606", "215,00", "Geprüft"),
     ]
     ry = 80
     for bel, dt, co, sb, rid, iban, amt, st in data:

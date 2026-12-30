@@ -67,13 +67,12 @@ def main() -> None:
             build_step([*common, f"/Fo{ziel}", quelle], env, "compile failed")
     res = out_dir.parent / RESOURCE[1]
     objs = [str(out_dir / obj) for _, obj in ENGINE_MODULES]
-    code, text = run_tool([link, "/nologo", "/SUBSYSTEM:CONSOLE", f"/OUT:{out_dir / 'bench_eval.exe'}",
-                           str(out_dir / "bench_eval.obj"), *objs,
-                           str(res),
-                           "kernel32.lib", "user32.lib", "gdi32.lib", "ole32.lib", "gdiplus.lib", "windowsapp.lib"], env)
-    if code != 0:
-        print(text)
-        raise SystemExit("link failed")
+    # Printed on success too: the CI gate reads a linker's warning from this output.
+    build_step([link, "/nologo", "/SUBSYSTEM:CONSOLE", f"/OUT:{out_dir / 'bench_eval.exe'}",
+                str(out_dir / "bench_eval.obj"), *objs,
+                str(res),
+                "kernel32.lib", "user32.lib", "gdi32.lib", "ole32.lib", "gdiplus.lib", "windowsapp.lib"], env,
+               "link failed")
     dll = out_dir / "onnxruntime.dll"
     if not dll.exists():
         import shutil

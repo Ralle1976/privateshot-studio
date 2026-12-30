@@ -28,6 +28,7 @@ from independent_ocr import IndependentOcr, require_indep_ocr
 
 from benchmarks.testkorpus import apps_leak_gross
 from benchmarks.testkorpus.daten import ANNA, MAX, PERSONEN, TOMASZ, Erwartungen, gruppen
+from benchmarks.testkorpus.gdi import WINDOWS_RENDERING
 from src.pipeline.ocr_engine import Stage1LayoutOCREngine
 
 MODELS = ROOT / "models"
@@ -99,6 +100,14 @@ def test_szene_druckt_nur_erfundene_werte(name: str, tmp_path: Path):
         assert not any(form in str(zeile["text"]) for form in FORMEN), zeile
 
 
+@pytest.mark.skipif(
+    not WINDOWS_RENDERING,
+    reason=(
+        "Die Szene wird ausserhalb von Windows mit Ersatzschriften gezeichnet: "
+        "was das Front-End dort nicht liest, brennt die Schreib-Achse nicht - "
+        "die ehrliche Antwort, aber keine Windows-Messung."
+    ),
+)
 @pytest.mark.parametrize("name", sorted(SZENEN))
 def test_schreib_achse_brennt_ohne_leck(name: str, engine, tmp_path: Path):
     """Through the companion write path: no readable item survives the burn and no pixel
@@ -115,6 +124,14 @@ def test_schreib_achse_brennt_ohne_leck(name: str, engine, tmp_path: Path):
     assert (tmp_path / bericht["ausgabe"]).is_file()
 
 
+@pytest.mark.skipif(
+    not WINDOWS_RENDERING,
+    reason=(
+        "Die Szene wird ausserhalb von Windows mit Ersatzschriften gezeichnet: "
+        "der Detektor-Achse fehlt dort die Treffer, die sie an den bekannten Rest "
+        "halten soll - die ehrliche Antwort, aber keine Windows-Messung."
+    ),
+)
 @pytest.mark.parametrize("name", sorted(SZENEN))
 def test_detektor_achse_laesst_das_bekannte(name: str, engine, tmp_path: Path):
     """The real classifier over the scene: it leaves exactly the known rest and covers no

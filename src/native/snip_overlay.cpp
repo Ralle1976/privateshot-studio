@@ -9,6 +9,7 @@
 
 #include "monitor_geometry.h"
 #include "privateshot_inference.h"
+#include "session_messages.h"
 
 #include <algorithm>
 
@@ -113,6 +114,38 @@ void AcceptMonitorAt(OverlayState& st, POINT screen_pt) {
     st.done = true;
 }
 
+// Takes the frame between two corners, cut to the virtual desktop. The dragged
+// frame of the mouse and the span of the keyboard both end here.
+bool TakeFrame(OverlayState& st, POINT a, POINT b) {
+    const v2::Rect sel = v2::NormalizeRect(a.x, a.y, b.x, b.y);
+    RECT clipped{};
+    if (!ClipToVirtual(RECT{sel.x, sel.y, sel.x + sel.w, sel.y + sel.h}, st, clipped)) return false;
+    st.sel = clipped;
+    st.accepted = true;
+    st.done = true;
+    return true;
+}
+
+POINT VirtualToScreen(const OverlayState& st, POINT pt) {
+    return POINT{pt.x + st.vx, pt.y + st.vy};
+}
+
+// The keyboard point; before the first key it is where the pointer is.
+POINT KeyPoint(const OverlayState& st) {
+    return st.key_point_valid ? st.key_point : CursorVirtual(st);
+}
+
+// Moves the keyboard point inside the virtual desktop and marks what lies under
+// it. A move ends the note "Bereich zu klein".
+void MoveKeyPoint(OverlayState& st, POINT pt) {
+    pt.x = std::clamp<LONG>(pt.x, 0, st.vw);
+    pt.y = std::clamp<LONG>(pt.y, 0, st.vh);
+    st.key_point = pt;
+    st.key_point_valid = true;
+    st.span_too_small = false;
+    UpdateHover(st, VirtualToScreen(st, pt));
+}
+
 LRESULT CALLBACK OverlayWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
     auto* w = reinterpret_cast<OverlayWindow*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
     switch (msg) {
@@ -130,6 +163,8 @@ LRESULT CALLBACK OverlayWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
         ReleaseDC(hwnd, hdc);
         if (dpi > 0) w->mon.dpi = static_cast<float>(dpi) / 96.0f;
         if (w->shared) w->shared->windows.push_back(hwnd);
+        // Lock, logoff and a cut line reach the window as WM_WTSSESSION_CHANGE (block N).
+        WTSRegisterSessionNotification(hwnd, NOTIFY_FOR_THIS_SESSION);
         return 0;
     }
     case WM_ERASEBKGND:
@@ -151,6 +186,9 @@ LRESULT CALLBACK OverlayWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
         if (w && w->shared) {
             OverlayState* ov = w->shared;
             ClearClickPending(hwnd, *ov);
+            // The mouse takes over from the keyboard; the point stays where it is.
+            ov->spanning = false;
+            ov->span_too_small = false;
             ov->dragging = true;
             ov->p_start = CursorVirtual(*ov);
             ov->p_end = ov->p_start;
@@ -166,9 +204,14 @@ LRESULT CALLBACK OverlayWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
                 ov->p_end = CursorVirtual(*ov);
                 changed = true;
             } else {
+                // The keyboard point follows the pointer, and with a span its
+                // moving corner does: the anchor stays.
+                ov->key_point = CursorVirtual(*ov);
+                ov->key_point_valid = true;
+                ov->span_too_small = false;
                 // Recomputed on every move: the target is an area, so staying
                 // inside the same window costs a compare, nothing more.
-                changed = UpdateHover(*ov, CursorScreen());
+                changed = ov->spanning || UpdateHover(*ov, CursorScreen());
             }
             if (changed) InvalidateAll(*ov);
         }
@@ -180,21 +223,14 @@ LRESULT CALLBACK OverlayWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
             ov->dragging = false;
             ov->p_end = CursorVirtual(*ov);
             const v2::Rect sel = v2::NormalizeRect(ov->p_start.x, ov->p_start.y, ov->p_end.x, ov->p_end.y);
-            RECT clipped{};
-            if (sel.w >= kMinDragPx && sel.h >= kMinDragPx &&
-                ClipToVirtual(RECT{sel.x, sel.y, sel.x + sel.w, sel.y + sel.h}, *ov, clipped)) {
-                ov->sel = clipped;
-                ov->accepted = true;
-                ov->done = true;
-            } else {
-                // A click takes what is under the pointer. It is accepted once a
-                // second click can no longer turn this into a double click,
-                // because that means the whole monitor.
-                UpdateHover(*ov, CursorScreen());
-                ov->click_pending = true;
-                InvalidateAll(*ov);
-                SetTimer(hwnd, kClickTimer, GetDoubleClickTime(), nullptr);
-            }
+            if (sel.w >= kMinDragPx && sel.h >= kMinDragPx && TakeFrame(*ov, ov->p_start, ov->p_end)) return 0;
+            // A click takes what is under the pointer. It is accepted once a
+            // second click can no longer turn this into a double click,
+            // because that means the whole monitor.
+            UpdateHover(*ov, CursorScreen());
+            ov->click_pending = true;
+            InvalidateAll(*ov);
+            SetTimer(hwnd, kClickTimer, GetDoubleClickTime(), nullptr);
         }
         return 0;
     case WM_LBUTTONDBLCLK:
@@ -225,23 +261,49 @@ LRESULT CALLBACK OverlayWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
             CancelOverlay(hwnd, *w->shared);
         }
         return 0;
+    case WM_WTSSESSION_CHANGE:
+    case WM_POWERBROADCAST:
+    case WM_DISPLAYCHANGE:
+    case WM_DPICHANGED:
+        // The session goes away, the computer sleeps or the monitors change
+        // under the capture: it ends the way Esc ends it (block N).
+        if (w && w->shared && session::EndsCapture(msg, wParam)) {
+            if (w->shared->dragging) ReleaseCapture();
+            CancelOverlay(hwnd, *w->shared);
+        }
+        return DefWindowProcW(hwnd, msg, wParam, lParam);
     case WM_KEYDOWN:
         if (w && w->shared) {
             OverlayState* ov = w->shared;
             if (wParam == VK_ESCAPE) {
+                // Esc comes first. A keyboard span goes back and the point stays;
+                // everything else is the cancel of the mouse.
                 if (ov->dragging) ReleaseCapture();
-                CancelOverlay(hwnd, *ov);
-            } else if (wParam == VK_RETURN || wParam == VK_SPACE) {
-                if (ov->dragging) ReleaseCapture();
-                ClearClickPending(hwnd, *ov);
-                ov->sel = RECT{0, 0, ov->vw, ov->vh};
-                ov->accepted = ov->vw > 0 && ov->vh > 0;
-                ov->done = true;
+                if (ov->spanning) {
+                    ov->spanning = false;
+                    ov->span_too_small = false;
+                    InvalidateAll(*ov);
+                } else {
+                    CancelOverlay(hwnd, *ov);
+                }
+            } else {
+                const bool ctrl = (GetKeyState(VK_CONTROL) & 0x8000) != 0;
+                const bool shift = (GetKeyState(VK_SHIFT) & 0x8000) != 0;
+                if (HandleKey(hwnd, *ov, static_cast<int>(wParam), ctrl, shift)) InvalidateAll(*ov);
             }
+        }
+        return 0;
+    case WM_KILLFOCUS:
+        // Losing the keyboard ends a span; the point stays where it is.
+        if (w && w->shared && w->shared->spanning) {
+            w->shared->spanning = false;
+            w->shared->span_too_small = false;
+            InvalidateAll(*w->shared);
         }
         return 0;
     case WM_DESTROY: {
         if (w) {
+            WTSUnRegisterSessionNotification(hwnd);
             if (w->back_dc) {
                 SelectObject(w->back_dc, w->old_bmp);
                 DeleteObject(w->back_bmp);
@@ -284,6 +346,83 @@ void DestroyOverlayWindows(OverlayState& st) {
     for (HWND h : windows) {
         if (IsWindow(h)) DestroyWindow(h);
     }
+}
+
+bool HandleKey(HWND hwnd, OverlayState& st, int key, bool ctrl, bool shift) {
+    // While a mouse action is under way the point keys wait; Enter and Space
+    // keep their first meaning, everything.
+    const bool mouse_busy = st.dragging || st.click_pending;
+    const int step = ctrl ? 10 : 1;
+    bool changed = false;
+    switch (key) {
+    case VK_LEFT:
+    case VK_RIGHT:
+    case VK_UP:
+    case VK_DOWN: {
+        if (mouse_busy) break;
+        POINT pt = KeyPoint(st);
+        // Shift+Arrow begins an area where the point is: the point becomes its anchor.
+        if (shift && !st.spanning) {
+            st.spanning = true;
+            st.anchor = pt;
+        }
+        if (key == VK_LEFT) pt.x -= step;
+        if (key == VK_RIGHT) pt.x += step;
+        if (key == VK_UP) pt.y -= step;
+        if (key == VK_DOWN) pt.y += step;
+        MoveKeyPoint(st, pt);
+        changed = true;
+        break;
+    }
+    case VK_PRIOR:
+    case VK_NEXT:
+    case VK_HOME:
+    case VK_END: {
+        if (mouse_busy) break;
+        JumpKey jump = JumpKey::Up;
+        if (key == VK_NEXT) jump = JumpKey::Down;
+        if (key == VK_HOME) jump = JumpKey::LeftEdge;
+        if (key == VK_END) jump = JumpKey::RightEdge;
+        POINT pt = KeyPoint(st);
+        // No monitor in that direction: nothing moves.
+        if (JumpCenter(MonitorSurfaces(st.vx, st.vy, st.vw, st.vh), VirtualToScreen(st, pt), jump, pt)) {
+            MoveKeyPoint(st, POINT{pt.x - st.vx, pt.y - st.vy});
+            changed = true;
+        }
+        break;
+    }
+    case VK_RETURN:
+    case VK_SPACE: {
+        if (!mouse_busy && st.spanning) {
+            // What the frame shows, from 2 x 2 px on; under that the overlay stays.
+            const v2::Rect sel = v2::NormalizeRect(st.anchor.x, st.anchor.y, st.key_point.x, st.key_point.y);
+            const bool taken = sel.w >= kMinSpanPx && sel.h >= kMinSpanPx && TakeFrame(st, st.anchor, st.key_point);
+            if (!taken) st.span_too_small = true;
+            changed = true;
+            break;
+        }
+        if (!mouse_busy && ctrl && key == VK_RETURN) {
+            // The window under the point, the way a click takes it.
+            UpdateHover(st, VirtualToScreen(st, KeyPoint(st)));
+            AcceptHover(hwnd, st);
+            changed = true;
+            break;
+        }
+        // Everything, also in the middle of a drag or of a waiting click.
+        if (st.dragging) ReleaseCapture();
+        ClearClickPending(hwnd, st);
+        st.sel = RECT{0, 0, st.vw, st.vh};
+        st.accepted = st.vw > 0 && st.vh > 0;
+        st.done = true;
+        changed = true;
+        break;
+    }
+    default:
+        break;
+    }
+    // The key hints join the instruction bar after the first key that did something.
+    if (changed) st.keys_used = true;
+    return changed;
 }
 
 SelectionResult RunSelectionOverlay(

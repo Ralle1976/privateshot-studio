@@ -1,7 +1,7 @@
 # Wave 4 Handover - privateshot-studio
 
 Job: `job-mxce1z1i-57ecd3` ([Wave 4: Roadmap-Feature & Umsetzung]) | Branch:
-`fleet/job-mxce1z1i-57ecd3` | PR: #9 (merge-faehig; Merge und Tag bleiben
+`job-mxce1z1i-57ecd3` | PR: #9 (merge-faehig; Merge und Tag bleiben
 Owner-Schritte gemaess `docs/RELEASE-CHECKLIST.md`)
 
 ## Ergebnis: die Datenschutz-Gates sind eine CI-Dauerwache
@@ -56,10 +56,10 @@ die ein Zeichen nicht darstellen kann, degradiert statt das Gate zu
 toeten. Beweis: der gleiche Druck unter erzwungenem `PYTHONIOENCODING=
 cp1252` laeuft ohne Fehler durch.
 
-## Warum diese Welle (Ledger-Abgleich)
+## Warum diese Welle (Register-Abgleich)
 
-- Roadmap-Ledger, fehlende Kernfunktionen: v3.1.0-Tag = `waiting_go`
-  (Owner-Schritt, rote Linie fuer Agenten), **CI-Dauerwache = der
+- Roadmap-Register, fehlende Kernfunktionen: v3.1.0-Tag = `waiting_go`
+  (Owner-Schritt, rote Linie fuer die Umsetzung), **CI-Dauerwache = der
   unblockierte Pflicht-Meilenstein**, Sub-Token-Dateinamen und
   Diakritika-Stabilitaet = spaetere Welle (Auftrags-Scoping).
 - Roadmap `Next (v3.1.x)` "Corpus in Windows CI": der offene Teil
@@ -68,7 +68,7 @@ cp1252` laeuft ohne Fehler durch.
 - Issue #5: der Automatisierungs-Anteil ("Automated check asserts 0
   leaked tokens ... on every push") ist damit verankert.
 
-## EGM & Reflexion (kurz, 4 Linsen)
+## Reflexion (kurz, 4 Linsen)
 
 - **Produktleiter:** die Benchmark-Aussage gegenueber
   ShareX/Greenshot-Datenschutz-Edition ist nur haltbar, wenn sie auf
@@ -83,7 +83,7 @@ cp1252` laeuft ohne Fehler durch.
   auf en-US zurueck, falls kein de-DE-Pack da ist), cp1252 (gefunden und
   gefixt).
 - **Advocatus Diaboli:** "CI-Edit ist Meta-Arbeit" - nein, es ist die im
-  Ledger explizit gelistete fehlende Kernfunktion; der Beweis ist der
+  Register explizit gelistete fehlende Kernfunktion; der Beweis ist der
   gruene Runner-Lauf mit Messzahlen, nicht die YAML-Zeilen.
 
 ## Gates (ehrlich, auf diesem Branch verifiziert)
@@ -121,7 +121,7 @@ cp1252` laeuft ohne Fehler durch.
 # Wave 4 (zweiter Teil) - PR-Readiness & Uebergabe
 
 Job: `job-mxcge14x-5fbb6c` ([Wave 4: PR-Readiness & Wave-Handover]) | Branch:
-`fleet/job-mxcge14x-5fbb6c` | Commit: `66339ff` | Merge-Ziel: `main`
+`job-mxcge14x-5fbb6c` | Commit: `66339ff` | Merge-Ziel: `main`
 (kein Auto-Merge, kein Auto-Publish, kein Tag — das sind Owner-Schritte
 gemaess `docs/RELEASE-CHECKLIST.md`).
 

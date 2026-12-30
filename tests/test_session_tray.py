@@ -61,3 +61,12 @@ def test_tray_wiring_and_security_guards() -> None:
     assert "3063" in menu_src
     assert "PS_CAT_ALL | PS_CAT_IP" in menu_src
     assert "(g_cat_mask == PS_CAT_ALL)" in menu_src
+
+
+def test_ci_runs_the_tray_selftest_and_looks_for_its_proofs() -> None:
+    """The self-test is its own CI step; the four proof pictures are looked for by name."""
+    ci = (REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    assert 'ArgumentList "--test-session-tray"' in ci
+    tray_step = ci.split('"--render-tray-proof", "build/proofs"', 1)[1].split("Windows Firewall", 1)[0]
+    for picture in ("single_clean", "tray_multi", "rapid_review", "compare_peek"):
+        assert picture in tray_step

@@ -287,7 +287,7 @@ def build_all(root: Path) -> dict:
     # v2/v3 Pro & Studio workflow modules: redaction/annotation/geometry/export logic
     # plus the Win32 clipboard/PNG hand-off and offline self-tests.
     v2_objs = []
-    for stem in ("redaction_ops_pixel_ops", "redaction_ops_verify", "redaction_ops_box", "redaction_ops_smartfill", "redaction_ops_style", "redaction_ops_history", "redaction_ops_utils", "export_policy_selftest", "ip_detect_selftest", "ink_growth_selftest", "blur_scale_selftest", "annotation_ops", "studio_ui", "session_tray", "session_tray_selftest", "ui_text", "dialogs_ui", "monitor_geometry", "quick_export", "v2_ui", "v2_selftest", "image_file_io", "image_file_io_selftest", "image_file_io_selftest_webp", "image_orientation", "window_capture", "window_capture_selftest", "ui_shapes", "snip_overlay", "snip_overlay_target", "snip_overlay_paint", "snip_overlay_selftest", "scroll_stitch", "scroll_stitch_read", "scroll_stitch_rows", "scroll_stitch_selftest", "scroll_stitch_selftest_rest", "scroll_stitch_selftest_noise", "scroll_stitch_selftest_bars", "scroll_stitch_selftest_pages", "scroll_capture", "scroll_capture_pill", "scroll_capture_window", "scroll_capture_selftest", "capture_scene", "capture_proof", "capture_proof_scroll"):
+    for stem in ("redaction_ops_pixel_ops", "redaction_ops_verify", "redaction_ops_box", "redaction_ops_smartfill", "redaction_ops_style", "redaction_ops_history", "redaction_ops_utils", "export_policy_selftest", "ip_detect_selftest", "ink_growth_selftest", "blur_scale_selftest", "annotation_ops", "studio_ui", "session_tray", "session_tray_selftest", "ui_text", "ui_strings", "ui_strings_selftest", "dialogs_ui", "monitor_geometry", "quick_export", "v2_ui", "v2_selftest", "image_file_io", "image_file_io_selftest", "image_file_io_selftest_webp", "image_orientation", "window_capture", "window_capture_selftest", "ui_shapes", "snip_overlay", "snip_overlay_target", "snip_overlay_paint", "snip_overlay_selftest", "snip_overlay_selftest_keys", "snip_overlay_selftest_proof", "snip_overlay_selftest_session", "scroll_stitch", "scroll_stitch_read", "scroll_stitch_rows", "scroll_stitch_selftest", "scroll_stitch_selftest_rest", "scroll_stitch_selftest_noise", "scroll_stitch_selftest_bars", "scroll_stitch_selftest_pages", "scroll_capture", "scroll_capture_pill", "scroll_capture_window", "scroll_capture_selftest", "capture_scene", "capture_proof", "capture_proof_scroll"):
         obj = build_dir / f"{stem}.obj"
         run_tool(
             [
@@ -326,6 +326,8 @@ def build_all(root: Path) -> dict:
             "ole32.lib", "oleaut32.lib", "uuid.lib", "shell32.lib",
             "shlwapi.lib", "windowscodecs.lib", "advapi32.lib",
             "bcrypt.lib", "crypt32.lib", "gdiplus.lib", "windowsapp.lib",
+            # The capture overlay listens to the session (lock, logoff, a cut RDP line), block N.
+            "wtsapi32.lib",
         ],
         env,
         root,
@@ -397,6 +399,8 @@ def build_all(root: Path) -> dict:
     run_tool([str(exe_path), "--test-snip-overlay"], env, build_dir)
     run_tool([str(exe_path), "--test-scroll-capture"], env, build_dir)
     run_tool([str(exe_path), "--test-session-tray"], env, build_dir)
+    run_tool([str(exe_path), "--test-session-limits"], env, build_dir)
+    run_tool([str(exe_path), "--test-settings"], env, build_dir)
 
     for src_f, dst_f in [
         (exe_path, root / "PrivateShot.exe"),

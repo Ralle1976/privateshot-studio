@@ -2,11 +2,11 @@
 
 Eine Welle, drei Jobs, zwei Seiten derselben Erkennung:
 
-| Job | Rolle | Branch |
-|---|---|---|
-| `job-mxcwfyug-53afe7` | Roadmap-Feature, Python-Referenz | `fleet/job-mxcwfyug-53afe7` |
-| `job-mxcx708l-1e5824` | Abnahme, ausgelieferte Engine (`docs/wave-6-abnahme-privateshot-studio.md`) | `fleet/job-mxcx708l-1e5824` |
-| `job-mxd1hn26-dcbd28` | PR-Readiness, ausgelieferte Engine (Knoten mit MSVC), Basis `6642ca8` | `fleet/job-mxd1hn26-dcbd28` |
+| Job | Rolle |
+|---|---|
+| `job-mxcwfyug-53afe7` | Roadmap-Feature, Python-Referenz | `job-mxcwfyug-53afe7` |
+| `job-mxcx708l-1e5824` | Abnahme, ausgelieferte Engine (`docs/wave-6-abnahme-privateshot-studio.md`) | `job-mxcx708l-1e5824` |
+| `job-mxd1hn26-dcbd28` | PR-Readiness, ausgelieferte Engine (Knoten mit MSVC), Basis `6642ca8` | `job-mxd1hn26-dcbd28` |
 
 Die Abschnitte bis "Gemessen in Job 1" sind der Stand von Job 1; nur die zwei
 Ueberschriften nennen jetzt die Seite. Danach kommt, was die Abnahme und der

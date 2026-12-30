@@ -1,6 +1,6 @@
 # Wave 11 Handover — privateshot-studio
 
-Wave 11 (Fleet-Etappen `job-mxeb6ke0-5c0a6a` Plan+Implementierung,
+Wave 11 (Etappen `job-mxeb6ke0-5c0a6a` Plan+Implementierung,
 `job-mxed4ceo-f6688b` Verifikation+Visual-Proof, `job-mxee5ff0-d368bb`
 PR-Readiness+Handover) hatte drei verbindliche Punkte: (1) die Detektor-Achse
 deterministisch machen, (2) die Lauf-Abhaengigkeit des `Stage1LayoutOCREngine`
@@ -116,7 +116,7 @@ Bestand, nicht von dieser Welle.
 - **Volle Suite: 732 gruen, 1 uebersprungen** (inklusive der nativen Tests,
   die ohne `bench_eval`-Binary springen); `ruff` sauber ueber alle geaenderten
   Dateien; `mypy` sauber ueber 7 Quell-Module. (Verify-Etappe)
-- **Nachverifiziert auf der PR-Readiness-Etappe** (Stand `fleet/job-mxee5ff0-d368bb`
+- **Nachverifiziert auf der PR-Readiness-Etappe** (Stand `job-mxee5ff0-d368bb`
   inkl. Kontrollszene-Auszug): volle Suite **730 gruen, 3 uebersprungen** (die
   zwei zusaetzlichen Skipps gegenueber der Verify-Etappe betreffen die
   rapidocr-Spalte, die auf diesem Knoten nicht installiert ist); `ruff check .`

@@ -175,9 +175,6 @@ privateshot::guard_ui::GuardThemePalette ToGuardThemePalette(const UiTheme& t, b
     return gt;
 }
 
-std::wstring ToWide(const std::string& s);
-std::string ToUtf8(const std::wstring& s);
-
 std::wstring GetUiConfigPath() {
     wchar_t exe_path[MAX_PATH] = {0};
     GetModuleFileNameW(nullptr, exe_path, MAX_PATH);
@@ -193,16 +190,7 @@ void LoadUiPreferences(float& out_scale, bool& out_dark, int& out_cvd, bool& out
     HDC sdc = GetDC(nullptr);
     int dpi = sdc ? GetDeviceCaps(sdc, LOGPIXELSX) : 96;
     if (sdc) ReleaseDC(nullptr, sdc);
-    float auto_scale = std::max(1.30f, std::min(1.85f, (static_cast<float>(dpi) / 96.0f) * 1.25f));
-    out_scale = auto_scale;
-    out_dark = false;
-    out_cvd = 0;
-    out_patterns = true;
-    out_delay_sec = 3;
-    out_hk_mods = MOD_CONTROL | MOD_SHIFT;
-    out_hk_vk = 'S';
-    out_quick_pattern = L"PrivateShot_%Y-%m-%d_%H-%M-%S";
-    g_diag_pipe_pref = false;
+    UiSettings s = DefaultUiSettings(static_cast<float>(dpi));
 
     std::ifstream ifs(GetUiConfigPath());
     if (!ifs && !IsPortableModeActive()) {
@@ -211,67 +199,43 @@ void LoadUiPreferences(float& out_scale, bool& out_dark, int& out_cvd, bool& out
             ifs.open(std::wstring(appdata) + L"\\PrivateShot\\privateshot_ui.cfg");
         }
     }
-    if (ifs) {
-        float val = 0.0f;
-        if (ifs >> val && val >= 0.90f && val <= 2.20f) {
-            out_scale = val;
-        }
-        int dm = 0, cm = 0, pm = 1, ds = 3;
-        if (ifs >> dm) out_dark = (dm != 0);
-        if (ifs >> cm && cm >= 0 && cm <= 4) out_cvd = cm;
-        if (ifs >> pm) out_patterns = (pm != 0);
-        if (ifs >> ds && ds >= 1 && ds <= 120) out_delay_sec = ds;
-        unsigned int hkm = MOD_CONTROL | MOD_SHIFT, hkv = 'S';
-        if (ifs >> hkm >> hkv) {
-            out_hk_mods = hkm & (MOD_CONTROL | MOD_SHIFT | MOD_ALT);
-            out_hk_vk = (hkv <= 0xFF) ? hkv : 0;
-        }
-        int ad = 1;
-        if (ifs >> ad) g_auto_deepscan = (ad != 0);
-        unsigned cm_mask = PS_CAT_ALL;
-        if (ifs >> cm_mask) {
-            unsigned cat_ver = 1;
-            if (!(ifs >> cat_ver)) cat_ver = 1;
-            if (cat_ver < 2 && (cm_mask == 31 || (cm_mask & PS_CAT_ADDRESS))) cm_mask |= PS_CAT_CUSTOM;
-            // The IP layer is opt-in: a config written before it existed must not switch it on silently.
-            if (cat_ver < 3) cm_mask &= ~PS_CAT_IP;
-            g_cat_mask = cm_mask & (PS_CAT_ALL | PS_CAT_IP);
-        }
-        std::string extra_tok;
-        while (ifs >> extra_tok) {
-            if (extra_tok == "diag_pipe=1" || extra_tok == "1") g_diag_pipe_pref = true;
-            else if (extra_tok == "diag_pipe=0" || extra_tok == "0") g_diag_pipe_pref = false;
-            else if (extra_tok.rfind("quick_pattern=", 0) == 0) {
-                std::wstring pattern = ToWide(extra_tok.substr(std::strlen("quick_pattern=")));
-                if (!pattern.empty()) out_quick_pattern = pattern;
-            }
-        }
-    }
+    if (ifs) ReadUiSettings(ifs, s);
+
+    out_scale = s.scale;
+    out_dark = s.dark;
+    out_cvd = s.cvd;
+    out_patterns = s.patterns;
+    out_delay_sec = s.delay_sec;
+    out_hk_mods = s.hotkey_mods;
+    out_hk_vk = s.hotkey_vk;
+    out_quick_pattern = s.quick_pattern;
+    g_auto_deepscan = s.deepscan;
+    g_cat_mask = s.cat_mask;
+    g_diag_pipe_pref = s.diag_pipe;
 }
 
 void SaveUiPreferences() {
     if (!g_app || g_bg_test.active || g_suppress_ui_pref_save) return;
-    std::ofstream ofs(GetUiConfigPath(), std::ios::trunc);
-    if (!ofs && !IsPortableModeActive()) {
-        wchar_t appdata[MAX_PATH] = {0};
-        if (GetEnvironmentVariableW(L"APPDATA", appdata, MAX_PATH) > 0) {
-            std::wstring dir = std::wstring(appdata) + L"\\PrivateShot";
-            CreateDirectoryW(dir.c_str(), nullptr);
-            ofs.open(dir + L"\\privateshot_ui.cfg", std::ios::trunc);
-        }
-    }
-    if (ofs) {
-        ofs << g_app->ui_scale << " "
-            << (g_app->dark_mode ? 1 : 0) << " "
-            << g_app->cvd_mode << " "
-            << (g_app->show_patterns ? 1 : 0) << " "
-            << g_app->delay_sec << " "
-            << g_app->hotkey_mods << " "
-            << g_app->hotkey_vk << " "
-            << (g_auto_deepscan ? 1 : 0) << " "
-            << g_cat_mask << " 3\n"
-            << "diag_pipe=" << (g_diag_pipe_pref ? 1 : 0) << "\n"
-            << "quick_pattern=" << ToUtf8(g_app->quick_save_pattern) << "\n";
+    UiSettings s;
+    s.scale = g_app->ui_scale;
+    s.dark = g_app->dark_mode;
+    s.cvd = g_app->cvd_mode;
+    s.patterns = g_app->show_patterns;
+    s.delay_sec = g_app->delay_sec;
+    s.hotkey_mods = g_app->hotkey_mods;
+    s.hotkey_vk = g_app->hotkey_vk;
+    s.deepscan = g_auto_deepscan;
+    s.cat_mask = g_cat_mask;
+    s.diag_pipe = g_diag_pipe_pref;
+    s.quick_pattern = g_app->quick_save_pattern;
+    const std::string text = WriteUiSettings(s);
+    if (ReplaceFileWith(GetUiConfigPath(), text)) return;
+    if (IsPortableModeActive()) return;
+    wchar_t appdata[MAX_PATH] = {0};
+    if (GetEnvironmentVariableW(L"APPDATA", appdata, MAX_PATH) > 0) {
+        const std::wstring dir = std::wstring(appdata) + L"\\PrivateShot";
+        CreateDirectoryW(dir.c_str(), nullptr);
+        ReplaceFileWith(dir + L"\\privateshot_ui.cfg", text);
     }
 }
 

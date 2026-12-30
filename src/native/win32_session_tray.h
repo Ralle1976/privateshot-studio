@@ -212,13 +212,19 @@ void CloseTraySlot(HWND hwnd, uint64_t slot_id) {
     if (slot_id == g_app->session_tray.ActiveId()) {
         ClearComparePeek(nullptr);
         InvalidateLfmJob();
-        if (HasPendingUserLearningEdits()) {
-            CommitActiveScreenLearning(hwnd, false);
-        }
+        bool profile_written = true;
+        CommitPendingLearning(hwnd, &profile_written);
         InferenceEngine::SecureZeroAndVerify(g_app->raw_bgra);
         InferenceEngine::SecureZeroAndVerify(g_app->studio.preview_bgra);
         g_app->session_tray.CloseSlot(slot_id);
         LoadActiveTraySlotToEditor(hwnd);
+        // The image that comes next shows its own banner; a learning that stayed in
+        // RAM is said in front of it.
+        if (!profile_written) {
+            g_app->last_learn_banner = LearningProfileWarning(false, g_app->last_learn_banner);
+            g_app->last_banner_is_success = false;
+            InvalidateRect(hwnd, nullptr, FALSE);
+        }
     } else if (g_app->session_tray.CloseSlot(slot_id) && hwnd && IsWindow(hwnd)) {
         InvalidateRect(hwnd, nullptr, FALSE);
     }
@@ -319,9 +325,8 @@ void ApplyGuardFindingPayload(HWND hwnd, privateshot::guard_ui::OpenInEditorPayl
         InferenceEngine::SecureZeroAndVerify(payload.bgra);
         return;
     }
-    if (HasPendingUserLearningEdits()) {
-        CommitActiveScreenLearning(hwnd, false);
-    }
+    bool profile_written = true;
+    CommitPendingLearning(hwnd, &profile_written);
     CommitActiveEditorToTraySlot();
     InferenceEngine::SecureZeroAndVerify(g_app->raw_bgra);
     g_app->raw_bgra = std::move(payload.bgra);
@@ -344,9 +349,10 @@ void ApplyGuardFindingPayload(HWND hwnd, privateshot::guard_ui::OpenInEditorPayl
     InvalidateLfmJob();
     ApplyActivePolicy();
     RegisterNewActiveTraySlot(L"W\u00E4chter");
-    g_app->last_learn_banner =
+    g_app->last_learn_banner = LearningProfileWarning(
+        profile_written,
         L"Datei-W\u00E4chter: \u201E" + payload.file_name + L"\u201C (" + payload.page_label +
-        L") \u2014 Rahmen pr\u00FCfen/anpassen & oben \u201EOriginaldatei geschw\u00E4rzt ersetzen\u201C klicken.";
+        L") \u2014 Rahmen pr\u00FCfen/anpassen & oben \u201EOriginaldatei geschw\u00E4rzt ersetzen\u201C klicken.");
     g_app->last_banner_is_success = false;
     InvalidateRect(hwnd, nullptr, FALSE);
 }

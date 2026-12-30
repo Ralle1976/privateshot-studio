@@ -9,7 +9,7 @@ Dieses Blatt ist das Protokoll der Umsetzung. Die Abnahme der Welle liegt in
 Mängel am Produkt behoben. Was sich dadurch geändert hat, steht unten unter
 „Stand nach der Abnahme“.
 
-## Rollen-Review vor dem Coding (Reverse Grill / EGM)
+## Rollen-Review vor dem Coding
 
 | Rolle | Prüfung | Ergebnis |
 | --- | --- | --- |
@@ -118,7 +118,7 @@ der Abnahme selbst stehen dort in Abschnitt 7.
 
 ## Übergabe (Stage 5, 2026-12-10)
 
-Diese Etappe (`fleet/job-mxhfdhqq-602e51`) fährt die Übergabe-Gates, stellt
+Diese Etappe (`job-mxhfdhqq-602e51`) fährt die Übergabe-Gates, stellt
 den konsolidierten Stand fest und trägt die Discovery-Lücken für Wave 17
 nach. Die Welle selbst ist auf `main` (`bc09193`, 2026-12-10) gemergt;
 released ist keines davon — auf `main` liegen 72 Commits nach dem Tag
@@ -135,10 +135,10 @@ released ist keines davon — auf `main` liegen 72 Commits nach dem Tag
 | Windows-CI als Referenz (Lauf #80, `ebbc8ef`) | beide Jobs grün — 859 pytest bestanden, 8 übersprungen, 237 nativ OK + 1 SKIP, alle sechs Beweisbilder |
 
 Vor dem Weiterbau geprüft: die zwei restlichen Fremd-Zweige auf dem Ursprung
-(`origin/fleet/job-mxdol90k-ee57c8`, `origin/fleet/job-mxdq8ysw-28f57e`) sind
+(`origin/job-mxdol90k-ee57c8`, `origin/job-mxdq8ysw-28f57e`) sind
 veraltete Wave-8-Überbleibsel. Ihr Inhalt ist über eigene Commits auf `main`
 (`ac51c3b`, `dd14d53`, `1866928`) gelandet und seitdem weiterentwickelt
-(`b9e3300` liest die Gates mit einer eigenen OCR-Modellfamilie und ersetzt
+(`b9e3300` liest die Gates mit einem eigenen OCR-Modell und ersetzt
 genau den alten Ansatz); der Wave-8-Handover-Text ist byte-identisch auf
 `main`. Nichts zu konsolidieren. Das Löschen der beiden Fern-Zweige bleibt
 dem Eigentümer.
@@ -184,7 +184,7 @@ dem Eigentümer.
   — erst bewerten, wenn die zwei Kernlücken oben geschlossen sind.
 
 Nichts gemergt, nichts getaggt, nichts publiziert von dieser Etappe: sie
-steht auf `fleet/job-mxhfdhqq-602e51`.
+steht auf `job-mxhfdhqq-602e51`.
 
 ## Grenzen, ehrlich
 

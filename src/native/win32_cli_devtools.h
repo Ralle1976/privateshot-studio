@@ -219,9 +219,29 @@ int RunKnowledgePackTest() {
         }
     }
 
+    // Block N8: the same packs on the way the dialog and the switch use.
+    const int rejected = RunKnowledgePackRejectTest();
     cleanup();
-    std::cout << "[PASS] Zero-PII Knowledge Pack & 24D EMA-RMSProp verified (embedded seed loaded, Layer-B export=0 hashes/names/digits, 7/7 poisoned packs rejected, confidence-weighted merge preserves Layer-A hashes, 16D->24D migration, 120-commit anti-freeze + LFM-3 hard-negative distillation)\n";
+    if (rejected != 0) return rejected;
+    std::cout << "[PASS] Zero-PII Knowledge Pack & 24D EMA-RMSProp verified (embedded seed loaded, Layer-B export=0 hashes/names/digits, 7/7 poisoned packs rejected, confidence-weighted merge preserves Layer-A hashes, 16D->24D migration, 120-commit anti-freeze + LFM-3 hard-negative distillation, refused packs leave the profile as it was (N8))\n";
     return 0;
+}
+
+// --merge-knowledge-pack without PRIVATESHOT_HEURISTICS_PATH writes into the own learning
+// profile. The command names that target (no path) and goes on only after "Ja". A pipe or a
+// closed stdin answers nothing, which declines; --yes skips the question for scripts.
+bool ConfirmMergeIntoOwnProfile() {
+    HANDLE hin = GetStdHandle(STD_INPUT_HANDLE);
+    const DWORD in_type = hin ? GetFileType(hin) : FILE_TYPE_UNKNOWN;
+    const bool piped = (in_type == FILE_TYPE_PIPE || in_type == FILE_TYPE_DISK);
+    if (!piped) ReopenConsoleInput();
+    std::cerr << "This merges the pack into your own learning profile - the one PrivateShot loads at every start.\n"
+                 "Continue? Type Ja: ";
+    std::cerr.flush();
+    std::wstring answer;
+    if (!std::getline(std::wcin, answer)) return false;
+    while (!answer.empty() && (answer.back() == L'\r' || answer.back() == L' ')) answer.pop_back();
+    return answer == L"Ja" || answer == L"ja" || answer == L"Yes" || answer == L"yes";
 }
 
 int RunNativeLfmTest() {
@@ -624,7 +644,8 @@ void PrintCliUsage(std::ostream& out) {
         << "  --inspect-resources             Print embedded model & zero-network IAT status JSON\n"
         << "  --validate-knowledge-pack <f>   Validate a Zero-PII Knowledge Pack JSON file\n"
         << "  --export-knowledge-pack <f>     Export a Zero-PII Knowledge Pack JSON file\n"
-        << "  --merge-knowledge-pack <f>      Merge a Zero-PII Knowledge Pack JSON file\n"
+        << "  --merge-knowledge-pack <f>      Merge a Zero-PII Knowledge Pack JSON file (asks before\n"
+        << "                                  writing the own learning profile; --yes skips the question)\n"
         << "  --bench <in.png> <out.json>     Benchmark detection on a synthetic image\n"
         << "  --dev-diag <in.png> <out.json>  Run isolated developer diagnostics (see --dev-diag --help)\n\n"
         << "Self-tests & proof renderers:\n"
@@ -636,7 +657,7 @@ void PrintCliUsage(std::ostream& out) {
         << "  --test-blur-scale               Run height-adaptive blur radius self-tests\n"
         << "  --test-image-file-io            Run image decoder self-tests\n"
         << "  --test-window-capture           Run window capture targeting self-tests\n"
-        << "  --test-snip-overlay             Run snip overlay self-tests\n"
+        << "  --test-snip-overlay [dir]      Run snip overlay self-tests (dir: write the keyboard-choice proof)\n"
         << "  --test-scroll-capture           Run scroll stitcher & capture self-tests\n"
         << "  --test-session-tray             Run session tray self-tests\n"
         << "  --test-editor-view [dir]        Run editor pan/zoom self-tests\n"

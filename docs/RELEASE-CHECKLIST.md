@@ -61,11 +61,19 @@ merged.
    ```
 3. Raise the version first, then tag the **merged** commit (not the branch tip)
    under it. `v3.1.0` is published and predates the blur radius fix, so it
-   cannot be reused. One version in four places: `APP_VERSION` in
-   `scripts/package_portable.py`, `FILEVERSION` in `src/native/resources.rc` and
-   `src/native/installer.rc`, and the version named in `README.md` and
-   `CHANGELOG.md` - `python scripts/release_checks.py` compares them under
-   **Release identity**. With `v3.2.0` as the example:
+   cannot be reused. The version is written by hand in more places than the
+   packaging script: `APP_VERSION` in `package_portable.py` (repository root,
+   not under `scripts/`); `PRIVATESHOT_VERSION_STR` and `PRIVATESHOT_VERSION_WSTR`
+   in `src/native/app_version.h`; `FILEVERSION` and `ProductVersion` in
+   `src/native/resources.rc` and `src/native/installer.rc`; `kAppVersion` and
+   the printed notice and title in `src/native/installer_main.cpp`;
+   `kDiagVersion` and the literal in the pipe's self-test and proof picture in
+   `src/native/diag_pipe.cpp`; and the version named in `README.md`,
+   `README.de.md` and `CHANGELOG.md`. `python scripts/release_checks.py`
+   compares the packaging version, both `.rc` files, `README.md` and
+   `CHANGELOG.md` under **Release identity**; `tests/test_version_consistency.py`
+   and `tests/test_hardening_infra.py` compare the rest. With `v3.2.0` as the
+   example:
    ```bash
    git tag -a v3.2.0 -m "PrivateShot Studio v3.2.0"
    git push origin v3.2.0

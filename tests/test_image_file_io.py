@@ -156,7 +156,7 @@ def test_learning_waits_for_the_new_image() -> None:
     body = _body(app_source(), LOAD_SIGNATURE)
     decoded = body.index("if (!imgio::DecodeImageFileToBGRA(path, bgra, w, h, &err)) {")
     adopted = body.index("g_app->raw_bgra = std::move(bgra);")
-    assert decoded < body.index("CommitPendingLearning(hwnd);") < adopted
+    assert decoded < body.index("CommitPendingLearning(hwnd, &profile_written);") < adopted
     assert "CommitActiveScreenLearning" not in body, "the loader applies learning edits on its own"
 
 

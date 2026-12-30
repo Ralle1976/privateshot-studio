@@ -1,6 +1,6 @@
 # Wave 14 Handover — privateshot-studio
 
-Wave 14 (Fleet-Etappe `job-mxf2l5s3-bbbd93`) hatte laut Ledger drei Punkte:
+Wave 14 (Etappe `job-mxf2l5s3-bbbd93`) hatte laut Register drei Punkte:
 den Windows-CI-Lauf auf `main @ d4f1d01` beobachten, die Showcase-PNGs auf der
 Release-Maschine regenerieren (Symbol-Glyphen-Drift, Pipette-Cursor von der
 Callout-Beschriftung nehmen) und die zwei Eigenbau-Suiten auf `build_bench.py`
@@ -9,7 +9,7 @@ der Lauf war rot.** Diese Welle hat ihn an der Wurzel erklaert und behoben, den
 Glyphen-Drift im Produkt beseitigt, das Showcase neu gerendert und die zwei
 Suiten auf den einen Builder gezogen.
 
-Der Branch `fleet/job-mxf2l5s3-bbbd93` baut auf `d4f1d01` auf (= `main`).
+Der Branch `job-mxf2l5s3-bbbd93` baut auf `d4f1d01` auf (= `main`).
 Kein Merge, kein Tag, kein Publish.
 
 ## 0. Rollen-Grill vor dem Coding (intern, ohne Rueckfragen)
@@ -33,7 +33,7 @@ OCR-Verifikation) sind laut ROADMAP ausgeliefert und im Repo gemessen; #4
 (winget-Manifest) wartet auf den CLA-Klick zu PR #500041. Schliessen ist eine
 Owner-Aktion (GitHub-Schreibzugriff), nicht Teil dieser Welle.
 
-**EGM-Zoom-Out nach der Umsetzung:** die Codebasis hat jetzt **einen** nativen
+**Zoom-out nach der Umsetzung:** die Codebasis hat jetzt **einen** nativen
 Bench-Builder (`benchmarks/build_bench.py`) und **einen** Spawn-Helfer
 (`benchmarks/binary_spawn.py`); `grep` ueber `benchmarks/` findet `cl.exe` nur
 noch im Builder. Die UI zeichnet markentragende Texte nur noch durch
@@ -164,12 +164,12 @@ weiterhin nur auf dem Launch-Branch und ist auf `main` nicht vorhanden.
 | 30-Szenen-Torture-Suite (gemeinsamer Builder) | **93/93 (100 %), 0 Fehlalarme, 0 OCR-Lecks, Exit 0** |
 | Deep-Generalization (gemeinsamer Builder) | **62/62 (100 %), 0 Fehlalarme**, Crop-/DPI-Invarianz **PASS**; d1-2B-Spalte `[HINWEIS]` (Modell nicht installiert), Exit 0 |
 | Glyphen-Vertrag | 3 Tests gruen; `⊘`/`✓` im gerenderten Hub korrekt |
-| CI auf `main @ 5b9ad07` (Ledger-Punkt) | Run 59 gruen (Wave 13); Run 60 auf `d4f1d01` rot → hier erklaert und gefixt |
+| CI auf `main @ 5b9ad07` (Register-Punkt) | Run 59 gruen (Wave 13); Run 60 auf `d4f1d01` rot → hier erklaert und gefixt |
 
-## 7. Wellen-Abnahme (QA, Cross-Family-Gegen-Audit)
+## 7. Wellen-Abnahme (QA, unabhängiges Gegen-Audit)
 
-Die Abnahme-Etappe (`fleet/job-mxfofeyt-408aac`, aufgesetzt auf dem
-Umsetzungs-Branch) hat die Welle gegengeprueft: ein Modell anderer Familie
+Die Abnahme-Etappe (`job-mxfofeyt-408aac`, aufgesetzt auf dem
+Umsetzungs-Branch) hat die Welle gegengeprueft: ein unabhängiger Leser
 auditete den Fix blind gegen den Code, die Abnahme selbst mass zusaetzlich
 (cmap, Pixel-Diff, Re-Runs). Alle fuenf Befunde waren `local_patch` und sind
 im selben Arbeitsgang behoben — kein architectural_ripple, kein Rollback.
@@ -251,16 +251,16 @@ kein Kaeufer-Veto.
 
 ## 10. Branch und Commits
 
-Die Umsetzungs-Etappe liegt auf `fleet/job-mxf2l5s3-bbbd93` (aufgesetzt auf
+Die Umsetzungs-Etappe liegt auf `job-mxf2l5s3-bbbd93` (aufgesetzt auf
 `d4f1d01` = `main`) in einem Commit (ui_text, 20 Zeichenstellen, Showcase-PNGs,
 Bench-Suiten, deep-Split, CI-JUnit, Helper-Fix, Tests, Doku). Die Abnahme-
-Etappe `fleet/job-mxfofeyt-408aac` setzt darauf auf und traegt die Befunde aus
+Etappe `job-mxfofeyt-408aac` setzt darauf auf und traegt die Befunde aus
 Abschnitt 7 (21. Zeichenstelle, vier fehlende Marken, Carrier-Pins, ehrliche
 Fallback-Formulierung, Tests); jeder Baum fuer sich getestet, nichts gemergt,
 nichts getaggt.
 
-Die PR-Readiness-Etappe (`fleet/job-mxfqmr6z-2af4f1`, aufgesetzt auf dem
-Abnahme-Branch) verifiziert den gemeinsamen Stand auf dem Fleet-Linux-Knoten
+Die PR-Readiness-Etappe (`job-mxfqmr6z-2af4f1`, aufgesetzt auf dem
+Abnahme-Branch) verifiziert den gemeinsamen Stand auf dem Linux-Knoten
 und schliesst den optionalen Restpunkt aus Abschnitt 9: die zwei Corpus-Gates
 (Windows-Schreibachse, nativer ClearType-Benchmark) loesen `--exe` ueber die
 eine Spawn-Regel (`startpfad`/`verlange_frisch`) auf — die Beurteilung hat

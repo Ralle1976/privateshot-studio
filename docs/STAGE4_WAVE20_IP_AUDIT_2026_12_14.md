@@ -45,7 +45,7 @@ die Modelle sind gitignored — die Arbeitskopie blieb während des gesamten Aud
 - **Hostnamen/Knotennamen:** Kein rechnerspezifischer Name in Historie oder Baum; der eine
   Pickaxe-Treffer der Namens-Klasse ist der prüfende Satz des vorigen Stage-4-Blatts, der
   die eigene Abwesenheit solcher Namen dokumentiert.
-- **Fleet-Kennungen:** Wellen-Dokumente, `CHANGELOG.md` und `ROADMAP.md` tragen
+- **Auftrags-Kennungen:** Wellen-Dokumente, `CHANGELOG.md` und `ROADMAP.md` tragen
   Auftrags-IDs als Spur-Vermerk (Projekt-Konvention seit Wave 10, vom eigenen Hygiene-Gate
   bewusst akzeptiert: nicht-rückrechenbare interne Bezeichner, kein Secret, keine Person).
   0 Gate-Funde. Dieses Audit-Dokument trägt selbst keine.
@@ -211,7 +211,7 @@ prüft zusätzlich (24 Tests).
 Nein: Build, Suite, Gates, Showcase und die Bench-Messung sind hier neu erzeugt; die
 Reproduktion traf die committed Zahl auf den Punkt. „Knotenabhängig?" — deshalb stehen
 die Zahlen laufgebunden mit Voraussetzung in der Tabelle, nie als Schwellen.
-„Voreingenommen, weil dieselbe Flotte?" — der Auftrag war zero-code; die Prüfung hätte
+„Voreingenommen, weil dieselbe Werkstatt?" — der Auftrag war zero-code; die Prüfung hätte
 jede Zeile rot machen können und hat die P2/P3-Posten unabhängig benannt.
 
 ## 9. Urteil

@@ -358,12 +358,10 @@ bool CaptureScreenRectToEditor(HWND owner_hwnd, const RECT& rect, bool use_delay
     const int ch = static_cast<int>(rect.bottom - rect.top);
     bool ok = false;
     if (proceed_cap) {
-        bool auto_learned = false;
-        if (HasPendingUserLearningEdits()) {
-            auto_learned = CommitActiveScreenLearning(owner_hwnd, false);
-        }
-        if (!auto_learned) g_app->last_learn_banner.clear();
+        bool profile_written = true;
+        const std::wstring step_banner = CommitPendingLearning(owner_hwnd, &profile_written);
         CommitActiveEditorToTraySlot();
+        ShowLearnStepBanner(step_banner, profile_written);
         InferenceEngine::SecureZeroAndVerify(g_app->raw_bgra);
         ok = g_app->engine.CaptureRectToRAM(rect.left, rect.top, cw, ch, g_app->raw_bgra, g_app->img_w, g_app->img_h);
     }

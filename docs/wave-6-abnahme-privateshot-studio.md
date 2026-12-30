@@ -1,7 +1,7 @@
 # Wave 6 Abnahme & Test - privateshot-studio
 
 Job: `job-mxcx708l-1e5824` ([Wave 6: Test, Visual-Proof & Käufer-Veto]) | Branch:
-`fleet/job-mxcx708l-1e5824`.
+`job-mxcx708l-1e5824`.
 
 Dieses Dokument ist die **Abnahme** der Wave 6, nicht deren Umsetzung. Die
 Umsetzung selbst liegt im Branch und im Wave-6-Handover von
@@ -242,7 +242,7 @@ dem die Engine gebaut wird.
 
 ## Nachtrag: PR-Readiness auf diesem Stand (2026-12-07)
 
-Der Branch `fleet/job-mxd1hn26-dcbd28` setzt auf dieser Abnahme auf. Vier ihrer
+Der Branch `job-mxd1hn26-dcbd28` setzt auf dieser Abnahme auf. Vier ihrer
 Aussagen sind dadurch ueberholt oder erweitert; alles Weitere steht im Handover
 (`docs/wave-6-privateshot-studio.md`).
 

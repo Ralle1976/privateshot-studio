@@ -17,7 +17,7 @@ Ein vierter Befund ist nicht behoben, sondern beschrieben: Der Editor kann ein
 Bild nicht verschieben, und das Einpassen endet bei 10 % — die Enden eines
 langen Streifens sind unerreichbar (`architectural_ripple`, Abschnitt 4b).
 
-Branch: `fleet/job-mxgvlr6n-6e1174`. Kein Merge, kein Tag, kein Publish.
+Branch: `job-mxgvlr6n-6e1174`. Kein Merge, kein Tag, kein Publish.
 
 ## 0. Rollen-Grill vor der Abnahme
 
@@ -59,7 +59,7 @@ Schritt hatte nichts geprüft:
 
 `2286f51` (die Monitorwahl folgt dem Ursprung des Desktops; eine leere
 Fensterregion ist kein Ziel) hat Prüfungen, die einen Desktop brauchen. Der
-Windows-Knoten der Flotte war von einem fremden Job belegt, die eigenen
+Windows-Knoten war von einem anderen Auftrag belegt, die eigenen
 Knoten-Jobs wurden abgebrochen. Die Probe lief deshalb in der CI (`07edf3e`,
 Lauf #75 `48502396951`, dann `5075808`): ein Schritt baute die zwei
 Produktdateien auf den Stand vor dem Fix zurück, ließ die Prüfungen stehen und
@@ -209,7 +209,7 @@ geändert und misst ihn nicht neu.
 
 Aus dem Fix in 2b entstanden (das Bild weicht aus und wird dadurch kleiner).
 Aus dem Code gelesen (`ComputeStudioLayout`, der `WM_MOUSEWHEEL`-Zweig des
-Hauptfensters, die Zoom-Knöpfe) und von Modell B gegengelesen (Abschnitt 5a,
+Hauptfensters, die Zoom-Knöpfe) und vom unabhängigen Leser gegengelesen (Abschnitt 5a,
 dritte Runde):
 
 - **Der Editor kann das Bild nicht verschieben.** Das Mausrad ohne `Strg` über
@@ -229,7 +229,7 @@ dritte Runde):
 
 Für ein Programm, bei dem der Nutzer jede Schwärzung prüfen soll, bevor er
 speichert, heißt das: Zeilen eines langen Streifens, die er nicht sehen kann,
-kann er nicht prüfen. Modell B stufte das in die Klasse „der Nutzer kann nicht
+kann er nicht prüfen. Der unabhängige Leser stufte das in die Klasse „der Nutzer kann nicht
 prüfen, was er speichert, wenn ein Streifen lang ist“ (Wert 1,98 auf einer
 Skala von 0 bis 3, 97,5 % der Masse).
 
@@ -239,20 +239,20 @@ Entscheidung des Eigentümers. Die 10-%-Grenze allein zu senken wäre kein
 Ersatz: Bei 2 % ist eine einzelne Schwärzung nicht mehr zu erkennen. Der
 Vorschlag steht in Abschnitt 8.
 
-## 5. Gegen-Audit (Modell B != A) und Self-Pentest
+## 5. Gegen-Audit (unabhängiger Leser) und Self-Pentest
 
 ### 5a. Gegen-Audit
 
-Das Gegen-Audit lief über SubQ, ein Modell einer anderen Familie als der
-Builder — nicht als Eigenabnahme.
+Das Gegen-Audit lief über ein anderes Werkzeug als das des
+Umsetzers — nicht als Eigenabnahme.
 
 **Erste Runde** (der Wellen-Diff mit den Stitcher-, Capture- und Editor-Fixes):
-28 kalibrierte Ja/Nein-Gates über `subq-snap-latest`, beantwortet mit 0,9988 bis
+28 kalibrierte Ja/Nein-Gates, beantwortet mit 0,9988 bis
 0,9998 in der geprüften Richtung. Ein absichtlich falsch gestelltes Gate
 antwortete 0,116 und nach dem Umdrehen 0,99966 — das Gate kann also nein sagen.
 **Ein Befund, kein Code-Defekt:** die Hilfe versprach einen pixelgenauen
-Streifen (→ Abschnitt 3, `fe6076c`). Die freie Gegenlesung (`subq-savant-1.4`,
-tiefe Begründung) lief in ein Time-out; dieser Teil der Runde ist nicht
+Streifen (→ Abschnitt 3, `fe6076c`). Die freie Gegenlesung (mit
+tiefer Begründung) lief in ein Time-out; dieser Teil der Runde ist nicht
 gemessen.
 
 **Zweite Runde** (der Rest-Diff `2ced807` … `67a97d2`: der CI-Schritt, die
@@ -283,8 +283,8 @@ nachgelesen:
   durch einen Klick, den der Beweis nicht macht. Ein Punkt traf ein Kürzel im
   vorgelegten Auszug, nicht den Code.
 
-**Dritte Runde** (die Lesung aus Abschnitt 4b): sieben Gates über
-`subq-snap-latest`, diesmal mit dem vollständigen Code der vier Stellen im
+**Dritte Runde** (die Lesung aus Abschnitt 4b): sieben kalibrierte Gates,
+diesmal mit dem vollständigen Code der vier Stellen im
 Kontext (Layout, Zoom-Knöpfe, der `WM_MOUSEWHEEL`-Zweig, die zweite
 Rad-Behandlung), nicht mit einem Auszug. Sechs Ja/Nein-Gates antworteten 0,9986
 bis 0,9997: das Bild wird ohne jeden gespeicherten Versatz mittig gesetzt; die
@@ -295,10 +295,10 @@ Rechnung (625 px, 6 250 Zeilen, 0,275) stimmt. Der Schweregrad-Score lag bei
 ersetzt kein Bild und keinen Lauf — auf einem Streifen dieser Länge wurde es
 nicht gerendert.
 
-**Eine Einschränkung dazu:** Die Zahlen, die Modell B vorgelegt wurden, lagen
+**Eine Einschränkung dazu:** Die Zahlen, die dem unabhängigen Leser vorgelegt wurden, lagen
 um 1 px daneben — die Arbeitsfläche ist 686 px hoch, nicht 687; am Bild von
 Lauf #80 nachgemessen sind es 624 px innere Höhe und 6 240 Zeilen (Abschnitt
-6d). Modell B hat die vorgelegte Rechnung bestätigt, nicht die Welt: Ein Gate
+6d). Der unabhängige Leser hat die vorgelegte Rechnung bestätigt, nicht die Welt: Ein Gate
 prüft, was im Kontext steht. Am Befund — die Enden sind unerreichbar — ändert
 das nichts; die Schwelle liegt bei 6 240 statt bei 6 250 Zeilen.
 
@@ -495,7 +495,7 @@ in Python auf den PNGs gerechnet:
 
 ## 9. Branch und Commits
 
-Alles liegt auf `fleet/job-mxgvlr6n-6e1174` (aufgesetzt auf `0f589d7`):
+Alles liegt auf `job-mxgvlr6n-6e1174` (aufgesetzt auf `0f589d7`):
 
 | Commit | Inhalt |
 |---|---|

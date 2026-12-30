@@ -89,6 +89,9 @@ def test_the_overlay_hover_takes_windows_through_the_shared_hit_test() -> None:
     target = _source("snip_overlay_target.cpp")
     resolve = target.split("bool ResolveHoverTarget(", 1)[1].split("\n}\n", 1)[0]
     assert "winpick::FindWindowAt(screen_pt, exclude_pid, hit)" in resolve
+    # The keyboard point of block I is marked through the same call as the mouse.
+    for name in ("snip_overlay.cpp", "snip_overlay_target.cpp", "snip_overlay_paint.cpp"):
+        assert "WindowFromPoint" not in _source(name), f"{name} has a hit test of its own"
 
 
 def test_the_overlay_is_never_its_own_target() -> None:

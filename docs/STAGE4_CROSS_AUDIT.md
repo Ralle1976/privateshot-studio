@@ -44,7 +44,7 @@ GUI-Selbsttests laut Wellenprotokoll brauchen.
 - **Hostnamen/Knotennamen:** Alle Muster-Treffer („Desktop-Hintergrund", „Desktop-Ursprung")
   sind deutsche Fachbegriffe, keine Rechnernamen. Kein Commit in der Historie führt einen
   `DESKTOP-*`-artigen Namen ein.
-- **Fleet-Kennungen:** Die Wellen-Dokumente tragen Fleet-Auftrags-IDs als Spur-Vermerk
+- **Auftrags-Kennungen:** Die Wellen-Dokumente tragen Auftrags-IDs als Spur-Vermerk
   (Projekt-Konvention seit Wave 10). Das ist vom eigenen Hygiene-Gate bewusst akzeptiert:
   die IDs sind nicht-rückrechenbare interne Bezeichner, kein Secret, keine Person. Dieses
   Audit-Dokument trägt selbst keine.
@@ -229,8 +229,8 @@ begründet; alternativ wäre eine künstliche Naht entstanden. Nachvollzogen und
   der Grenzen (Rad-Routing als Handler-Struktur, Windows-OCR-abhängige Zeilen unverändert).
 - **Windows-Laufzeitgrenzen, ehrlich:** GUI-Selbsttests brauchten und nutzten eine echte
   Desktop-Sitzung (hier vorhanden); auf Kopfless-Läufern melden sie `[SKIP]`. Der
-  g++-Selbsttest der Zweitlesung ist Linux-Schiene. Der `hub_write` an den Knowledge-Hub
-  entfällt auf diesem Runner planmäßig (Auftrag) — im Wellenprotokoll dokumentiert, kein
+  g++-Selbsttest der Zweitlesung ist Linux-Schiene. Der Abgleich mit dem zentralen Wissensbestand
+  entfällt auf diesem Bau-Knoten planmäßig (Auftrag) — im Wellenprotokoll dokumentiert, kein
   Fehler. Die Bildsichtung der 5 Beweisbilder ist technisch verifiziert (Maße/Größen/
   Format), die visuelle Abnahme bleibt der Master-Sichtung — dies ist die einzige
   Prüfschritt-Verlagerung dieses Audits und ist als solche benannt.
@@ -239,7 +239,7 @@ begründet; alternativ wäre eine künstliche Naht entstanden. Nachvollzogen und
 Build, Suite, Gates, Bilder sind hier lokal neu erzeugt; aus dem Wellenprotokoll wurden nur
 die Probe-Run-Nummern als Historie zitiert. „Windows-Ergebnisse sind knotenabhängig?" —
 deshalb nennt der Bericht Knoten-Kontext (echte Desktop-Sitzung) und hält Zahlen
-laufgebunden, nie als Schwellen. „Voreingenommen, weil dieselbe Flotte?" — der
+laufgebunden, nie als Schwellen. „Voreingenommen, weil dieselbe Werkstatt?" — der
 Prüfauftrag war zero-code; die Prüfung hätte jedes Ergebnis rot machen können und hat die
 P2/P3-Posten unabhängig benannt.
 

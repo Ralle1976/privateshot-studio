@@ -169,3 +169,36 @@ def test_cli_validate_export_and_merge_roundtrip(tmp_path: Path) -> None:
     )
     assert bad_mrg.returncode != 0
     assert json.loads(bad_mrg.stdout)["ok"] is False
+
+
+def test_merge_into_own_profile_asks_before_writing() -> None:
+    """Without PRIVATESHOT_HEURISTICS_PATH the merge names its target and waits for "Ja" first."""
+    source = (ROOT / "src" / "native" / "main_win32.cpp").read_text(encoding="utf-8")
+    branch = source.split('L"--merge-knowledge-pack") == 0', 1)[1].split('L"--bench") == 0', 1)[0]
+    assert branch.index("ConfirmMergeIntoOwnProfile()") < branch.index("MergeKnowledgePackFile(")
+    assert 'L"--yes"' in branch
+    assert "PRIVATESHOT_HEURISTICS_PATH" in branch
+    # The question lives in the CLI part, which wmain reaches through the shared unit.
+    cli = (ROOT / "src" / "native" / "win32_cli_devtools.h").read_text(encoding="utf-8")
+    assert "bool ConfirmMergeIntoOwnProfile()" in cli
+    assert "own learning profile" in cli
+
+
+def test_merge_into_own_profile_declines_without_answer() -> None:
+    """A closed stdin answers nothing: the command reports the cancellation and writes no profile."""
+    exe = _require_exe()
+    env = {k: v for k, v in os.environ.items() if k != "PRIVATESHOT_HEURISTICS_PATH"}
+    res = subprocess.run(
+        [str(exe), "--merge-knowledge-pack", str(SEED_PACK)],
+        env=env,
+        input="",
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=120,
+        check=False,
+    )
+    assert res.returncode != 0
+    assert json.loads(res.stdout)["error"] == "cancelled_before_write"
+    assert "own learning profile" in res.stderr

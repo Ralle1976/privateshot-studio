@@ -92,6 +92,7 @@ FORBIDDEN_SUBSTRINGS = (
 _RE_LEGACY_KEY = re.compile(r'"legacy_[A-Za-z0-9_]+"\s*:')
 _RE_HASH_FP = re.compile(r"\bh_[0-9a-fA-F]{8,}\b")
 _RE_WIN_ABS_PATH = re.compile(r"[A-Za-z]:(?:\\\\|\\|/)")
+_RE_UNC_PATH = re.compile(r"\\\\\\\\|//|\\/")  # two backslashes once decoded; two forward slashes, as they stand or with the slash escaped, as the native gate takes it
 _RE_UNIX_ABS_PATH = re.compile(r"/" + r"(?:home|Users)/")
 _RE_SHAPE_STRICT = re.compile(r"^#shape:[PZN]:(\d{1,2})(?:,(\d{1,2})){1,7}$")
 _RE_SAFE_META_STR = re.compile(r"^[a-z0-9_.\-]{1,48}$")
@@ -325,7 +326,7 @@ def _prescan_raw_json(raw_text: str) -> list[str]:
             errors.append(f"Zero-PII violation: forbidden Layer-A token detected: {forb}")
     if _RE_LEGACY_KEY.search(raw_text):
         errors.append("Zero-PII violation: forbidden legacy_* key detected in knowledge pack.")
-    if _RE_WIN_ABS_PATH.search(raw_text) or _RE_UNIX_ABS_PATH.search(raw_text):
+    if _RE_WIN_ABS_PATH.search(raw_text) or _RE_UNC_PATH.search(raw_text) or _RE_UNIX_ABS_PATH.search(raw_text):
         errors.append("Zero-PII violation: absolute filesystem path detected in knowledge pack.")
     if _RE_HASH_FP.search(raw_text):
         errors.append("Zero-PII violation: hash fingerprint token (h_<hex>) found in knowledge pack.")

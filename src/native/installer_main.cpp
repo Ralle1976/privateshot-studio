@@ -10,6 +10,7 @@
 #include <gdiplus.h>
 
 #include "installer_resource.h"
+#include "console_attach.h"
 
 #include <algorithm>
 #include <cmath>
@@ -762,8 +763,8 @@ int wmain(int argc, wchar_t** argv) {
     }
     if (argc > 1 && (!outRedirected || !errRedirected) &&
         AttachConsole(ATTACH_PARENT_PROCESS)) {
-        if (!outRedirected) freopen("CONOUT$", "w", stdout);
-        if (!errRedirected) freopen("CONOUT$", "w", stderr);
+        if (!outRedirected) ReopenConsoleOutput(stdout);
+        if (!errRedirected) ReopenConsoleOutput(stderr);
     }
 
     auto print_usage = [](std::wostream& os) {

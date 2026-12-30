@@ -74,6 +74,12 @@ def test_native_version_strings_match_app_version(app_version: str):
     # The pipe's self-test pins the version literally - it has to move with it.
     assert f'\\"version\\":\\"{app_version}\\"' in diag
 
+    # The installer's notice and title and the pipe's proof picture print it as a literal too.
+    for name in ("installer_main.cpp", "diag_pipe.cpp"):
+        text = (NATIVE / name).read_text(encoding="utf-8")
+        stale = sorted(set(re.findall(r"v\d+\.\d+\.\d+", text)) - {f"v{app_version}"})
+        assert not stale, f"{name} still names {stale}"
+
 
 def test_build_script_carries_no_hardcoded_version(app_version: str):
     """build_native.py must derive its deploy messages from APP_VERSION, not a literal."""

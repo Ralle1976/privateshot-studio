@@ -8,6 +8,7 @@
 namespace {
 
 int RunSelfTest(const std::wstring& out_png) {
+    if (privateshot::ui::RunUiStringsSelfTest() != 0) return 6;
     if (RunNameListSelfTest() != 0) return 12;
     if (RunFileNameNameSelfTest() != 0) return 21;
     if (privateshot::RunKeyRescueSelfTest() != 0) return 22;

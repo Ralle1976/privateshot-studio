@@ -103,8 +103,18 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         InvalidateRect(hwnd, nullptr, FALSE);
         return 0;
     }
-    case WM_DISPLAYCHANGE: {
+    case WM_DISPLAYCHANGE:
+    case WM_DPICHANGED: {
+        // Block N: on a new scale the window takes the size Windows suggests
+        // for it. The next paint computes the layout again - the view clamped
+        // as ever, the fit mode anew - and the edge bars take their new places.
+        if (msg == WM_DPICHANGED) {
+            const RECT* suggested = reinterpret_cast<const RECT*>(lParam);
+            SetWindowPos(hwnd, nullptr, suggested->left, suggested->top, suggested->right - suggested->left,
+                         suggested->bottom - suggested->top, SWP_NOZORDER | SWP_NOACTIVATE);
+        }
         InitEdgeSliders(hwnd);
+        InvalidateRect(hwnd, nullptr, FALSE);
         return 0;
     }
     case WM_SLIDER_ACTION: {
@@ -242,8 +252,9 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         return 0;
     }
     case WM_KEYDOWN: {
+        // F1 is the manual, as in every Windows program; the info dialog keeps its own ways.
         if (wParam == VK_F1) {
-            RunAboutDialog(hwnd);
+            TriggerAction(hwnd, ID_BTN_HELP);
             return 0;
         }
         if (wParam == VK_F4) {
