@@ -80,6 +80,12 @@ def test_the_self_test_drives_the_end_of_the_overlay_and_ends_nothing_by_hand() 
     assert "bool zero = !ov.st.dim.empty();" in check, "an emptied copy would pass the check"
 
 
+def test_an_overlay_window_is_made_once() -> None:
+    """Any local process can send WM_CREATE: one that finds the state set is refused before it is read."""
+    create = _case(OVERLAY, "case WM_CREATE: {", "auto* cs = reinterpret_cast<CREATESTRUCTW*>(lParam);")
+    assert "if (w != nullptr || lParam == 0) return -1;" in create, "a second create is read as if it carried the state"
+
+
 def test_the_scroll_pill_ends_like_cancel() -> None:
     branch = _case(SCROLL, "case WM_WTSSESSION_CHANGE:", "case WM_CLOSE:")
     assert "win->owner->session().Cancel();" in branch, "the strip does not end on the path of Cancel"

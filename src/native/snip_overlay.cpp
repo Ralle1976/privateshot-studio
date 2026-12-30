@@ -150,6 +150,9 @@ LRESULT CALLBACK OverlayWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
     auto* w = reinterpret_cast<OverlayWindow*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
     switch (msg) {
     case WM_CREATE: {
+        // Sent while the window is made, with its structure. A message from anywhere else
+        // finds the window's state set already, or comes without the structure: refused.
+        if (w != nullptr || lParam == 0) return -1;
         auto* cs = reinterpret_cast<CREATESTRUCTW*>(lParam);
         w = static_cast<OverlayWindow*>(cs->lpCreateParams);
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(w));

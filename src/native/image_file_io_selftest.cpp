@@ -56,6 +56,16 @@ bool EncoderClsid(const wchar_t* mime, CLSID* out) {
     return false;
 }
 
+// The check sum at the end of a PNG chunk: over its type and its data.
+uint32_t PngChunkCrc(const uint8_t* data, size_t len) {
+    uint32_t crc = 0xFFFFFFFFu;
+    for (size_t i = 0; i < len; ++i) {
+        crc ^= data[i];
+        for (int bit = 0; bit < 8; ++bit) crc = (crc >> 1) ^ (0xEDB88320u & (0u - (crc & 1u)));
+    }
+    return crc ^ 0xFFFFFFFFu;
+}
+
 // Writes an opaque BGRA buffer with a GDI+ encoder. `orientation` > 0 stores the
 // EXIF orientation tag next to unturned pixels, the way a camera does.
 bool SaveWithEncoder(
@@ -293,27 +303,31 @@ int RunImageFileIoSelfTest() {
           "garbage bytes rejected, output empty");
     check(!DecodeImageBytesToBGRA(nullptr, 0, L".png", out, ow, oh), "null input rejected");
 
-    // The size a file claims stands in its header: a small BMP whose header says
+    // The size a file claims stands in its header: a small PNG whose header says
     // it is a huge one is refused before a decoder decodes it.
-    std::vector<uint8_t> bmp_bytes;
-    {
-        std::ifstream in(f_bmp, std::ios::binary);
-        bmp_bytes.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    const std::wstring f_hdr = scratch.add(L"privateshot_image_io_selftest_header.png");
+    std::vector<uint8_t> png_bytes;
+    if (SaveWithEncoder(quad, qw, qh, f_hdr, L"image/png")) {
+        std::ifstream in(f_hdr, std::ios::binary);
+        png_bytes.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
     }
-    check(IsImageHeaderSizeAccepted(bmp_bytes.data(), bmp_bytes.size()) && IsImageHeaderSizeAccepted(junk.data(), junk.size()),
+    check(IsImageHeaderSizeAccepted(png_bytes.data(), png_bytes.size()) && IsImageHeaderSizeAccepted(junk.data(), junk.size()),
           "the size in a file's header is read without decoding, and a file no reader knows is left alone");
-    std::vector<uint8_t> huge_bmp = bmp_bytes;
-    if (huge_bmp.size() >= 26) {
-        // Width and height of the BMP header, little endian: 20000 each, over the limit of 12000.
-        for (const int at : {18, 22}) {
-            huge_bmp[at] = 0x20;
-            huge_bmp[at + 1] = 0x4E;
-            huge_bmp[at + 2] = 0x00;
-            huge_bmp[at + 3] = 0x00;
+    std::vector<uint8_t> huge_png = png_bytes;
+    // The first chunk after the signature is IHDR: width and height, four bytes each, big
+    // endian, then a check sum over the type and the data. 20000 each is over the limit.
+    if (huge_png.size() >= 33 && huge_png[12] == 'I' && huge_png[13] == 'H' && huge_png[14] == 'D' && huge_png[15] == 'R') {
+        for (const int at : {16, 20}) {
+            huge_png[at] = 0x00;
+            huge_png[at + 1] = 0x00;
+            huge_png[at + 2] = 0x4E;
+            huge_png[at + 3] = 0x20;
         }
+        const uint32_t crc = PngChunkCrc(huge_png.data() + 12, 17);
+        for (int i = 0; i < 4; ++i) huge_png[29 + i] = static_cast<uint8_t>(crc >> (24 - 8 * i));
     }
-    check(!IsImageHeaderSizeAccepted(huge_bmp.data(), huge_bmp.size()) &&
-              !DecodeImageBytesToBGRA(huge_bmp.data(), huge_bmp.size(), L".bmp", out, ow, oh) && out.empty(),
+    check(!IsImageHeaderSizeAccepted(huge_png.data(), huge_png.size()) &&
+              !DecodeImageBytesToBGRA(huge_png.data(), huge_png.size(), L".png", out, ow, oh) && out.empty(),
           "a file that claims a picture over the limit is refused before it is decoded");
     err.clear();
     check(!DecodeImageFileToBGRA(L"does_not_exist.png", out, ow, oh, &err) && !err.empty(),

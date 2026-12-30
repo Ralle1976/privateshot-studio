@@ -35,6 +35,7 @@ SOURCES = {
     "deepscan": (NATIVE / "win32_lfm_deepscan.h").read_text(encoding="utf-8"),
     "catalog": (NATIVE / "ui_strings.cpp").read_text(encoding="utf-8"),
     "state": (NATIVE / "win32_app_state.h").read_text(encoding="utf-8"),
+    "unit": (NATIVE / "main_win32.cpp").read_text(encoding="utf-8"),
     "actions": (NATIVE / "win32_studio_actions.h").read_text(encoding="utf-8"),
 }
 
@@ -64,9 +65,13 @@ def _guard_the_catalog_carries_the_toast(src: dict[str, str]) -> None:
 
 def _guard_the_toast_default_comes_first(src: dict[str, str]) -> None:
     """A call with two arguments builds only where the default duration was declared before it."""
-    unit = (NATIVE / "main_win32.cpp").read_text(encoding="utf-8")
-    scan, definition = unit.index('#include "win32_lfm_deepscan.h"'), unit.index('#include "win32_studio_actions.h"')
+    unit = src["unit"]
+    declaration, scan, definition = (
+        unit.index(line)
+        for line in ('#include "win32_app_state.h"', '#include "win32_lfm_deepscan.h"', '#include "win32_studio_actions.h"')
+    )
     assert scan < definition, "the scan lies after the toast's definition: this guard has nothing to hold"
+    assert declaration < scan, "the toast is declared only after the part that calls it with two arguments"
     declared = src["state"].split(TOAST, 1)[1].split("\n", 1)[0]
     assert "int duration_ms = 2800)" in declared, "the first declaration of the toast carries no default duration"
     defined = src["actions"].split(TOAST, 1)[1].split("\n", 1)[0]
@@ -110,6 +115,17 @@ MUTATIONS = [
         "catalog",
         'L"LFM deep scan discarded: the image was replaced, recaptured or saved in the meantime."',
         'L""',
+    ),
+    (
+        "unit",
+        '#include "win32_app_state.h"\n#include "win32_settings_file.h"\n#include "win32_theme_prefs.h"\n'
+        '#include "win32_draw_helpers.h"\n#include "win32_editor_layout.h"\n#include "win32_learning_ui.h"\n'
+        '#include "win32_countdown.h"\n#include "win32_capture.h"\n#include "win32_monitor_picker.h"\n'
+        '#include "win32_image_file_open.h"\n#include "win32_lfm_deepscan.h"\n',
+        '#include "win32_settings_file.h"\n#include "win32_theme_prefs.h"\n#include "win32_draw_helpers.h"\n'
+        '#include "win32_editor_layout.h"\n#include "win32_learning_ui.h"\n#include "win32_countdown.h"\n'
+        '#include "win32_capture.h"\n#include "win32_monitor_picker.h"\n#include "win32_image_file_open.h"\n'
+        '#include "win32_lfm_deepscan.h"\n#include "win32_delay_dialog.h"\n#include "win32_app_state.h"\n',
     ),
     ("state", "int duration_ms = 2800);", "int duration_ms);"),
     ("actions", "int duration_ms) {", "int duration_ms = 2800) {"),

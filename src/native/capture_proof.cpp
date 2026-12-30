@@ -219,14 +219,14 @@ bool RenderWindowHoverProof(InferenceEngine& engine, const RECT& backdrop, const
                             DeskIsIntact(shot, sw, sh, Dimmed(kDeskArgb));
         if (!dimmed) std::cerr << "[FAIL] window proof: the overlay screen does not show the dimmed desk\n";
         ok = dimmed && ok;
-        snip::DestroyOverlayWindows(st);
+        // The one end of an overlay: the windows go, then the darkened copy.
+        snip::EndOverlay(st);
     }
     if (ok && !SavePng(shot, sw, sh, out_png)) {
         std::cerr << "[FAIL] window proof: the picture could not be saved\n";
         ok = false;
     }
     InferenceEngine::SecureZeroAndVerify(frozen);
-    InferenceEngine::SecureZeroAndVerify(st.dim);
     InferenceEngine::SecureZeroAndVerify(shot);
     return ok;
 }
