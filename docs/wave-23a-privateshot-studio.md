@@ -444,6 +444,83 @@ Der Linux-Job war in beiden Läufen grün. [52764938922](https://github.com/Rall
 auf `71af1a6`: beide Jobs grün, null `[FAIL]` im ganzen Log, die beiden Prüfungen des Kopf-Checks
 auf echtem Windows `[OK]`.
 
+### 4.8 Welle-2-Abnahme, Stufe 5, 2026-12-30: Der Kopf-Check schließt, ein GIF wird an seiner Leinwand gemessen, das Overlay verweigert ein Erzeugen ohne Zustand
+
+**Ausgangspunkt.** Das unabhängige Gegen-Audit der zweiten Welle (`724c858`) nannte drei Härtungspunkte,
+die keinen Aufschub brauchten und nicht blockierend waren: Der Kopf-Check fiel für die Formate, die
+Windows' Leser nicht öffnet, ungeprüft nach GDI+ durch; ein GIF wurde nur an seinem ersten Bild
+gemessen, nicht an der Leinwand, auf der das Bild steht; ein Header-Reject lief trotzdem in ein
+zweites Öffnen von Windows' Leser. Dazu kam der Blick auf `WM_CREATE` im Overlay: Die Fensterprozedur
+las den Zustand des Fensters aus `cs->lpCreateParams`, ohne ihn zu prüfen.
+
+**Verifizierter Funktions-Fix — der Kopf-Check schließt (`510d0c8`).** Der Kopf-Check verweigerte ein
+Bild über den Grenzen nur, wenn Windows' eigener Leser die Größe lesen konnte. Eine Datei, die er
+nicht öffnet — ein WMF- oder EMF-Strom unter einem `.png`-Namen — fiel ungeprüft nach
+`Gdiplus::Bitmap::FromStream` durch, und GDI+ legt das ganze Bild an, sobald es nach einem gefragt
+wird: Eine Datei, die 20000 × 20000 px behauptet, wurde in 1,6 GB dekodiert, ehe sie verweigert
+wurde. Der Kopf-Check ist jetzt fail-closed: Eine Datei, deren Kopf kein Leser lesen kann, wird
+verweigert, und kein Dekoder läuft auf ihr. Ein GIF wird an seiner Leinwand gemessen, nicht nur an
+seinem ersten Bild: Der Logical Screen Descriptor in den ersten zehn Bytes der Datei trägt die Größe
+der Fläche, auf der das Bild steht, und das erste Bild ist nur ein Stück davon. Beide Größen gehen
+gegen dieselben Grenzen — 12000 px je Seite und 64 Megapixeln.
+
+**Verifizierter Funktions-Fix — ein verweigerter Kopf beendet den Weg (`510d0c8`).** Nach der
+Verweigerung läuft Windows' Leser nicht ein zweites Mal für eine Datei, die schon abgewiesen wurde.
+
+**Verifizierter Funktions-Fix — das Overlay verweigert ein Erzeugen ohne Zustand (`510d0c8`).**
+`cs->lpCreateParams` ist in einem Erzeugen von irgendwoher null; das Fenster benutzte den Zeiger
+unmittelbar danach als seinen Zustand (`w->back_dc = …`). Ein Erzeugen ohne Zustand wird abgewiesen,
+ehe der Zustand benutzt wird.
+
+**Der Weg in den Dekoder ist jetzt ein Weg in eine Einheit (`510d0c8`).** Die beiden Dekoder und das
+Lesen der Kopfgrößen liegen in `image_decode.cpp`; `image_file_io.cpp` bleibt der Weg in eine Datei —
+Name, Endung, Größe und das Verdikt über ihren Kopf. Der öffentliche Kopf des Moduls ändert sich
+nicht: `IsImageHeaderSizeAccepted` behält Namen und Ort, nur sein Versprechen ändert sich (jetzt:
+eine Datei, die kein Leser kennt, wird verweigert). Die Datei schrumpft von 310 auf 175 Zeilen; die
+neue Einheit hat 226. `build_native.py` baut sie mit; die Wiki-Seite nennt sie.
+
+**Die zweite Lesart dieses Schritts — was sie fand und was daraus wurde.** Eine unabhängige Lesung
+(von einem anderen Leser als dem Umsetzer) prüfte den Plan und das Ergebnis dieses Schritts und
+fand fünf Dinge, die übernommen wurden:
+
+1. Der Kommentar über `ext_hint` im öffentlichen Kopf stimmte nach der Änderung nicht mehr („geht
+   direkt zu WIC"): er sagt jetzt, dass der Kopf-Check vor jedem Dekoder läuft.
+2. Die neue Datei musste in die Liste der überwachten Dateien des Textkatalogs (`image_decode.cpp`,
+   `image_decode.h`), sonst fällt der Katalog-Wächter: „eine Datei, die auftaucht, wird nicht
+   überwacht, bis sie genannt ist".
+3. Die Prüfung von `tests/test_session_capture_end.py` schneidet den `WM_CREATE`-Block an der
+   Deklarationszeile; sie ist byteweise gleich geblieben, die neue Prüfung steht danach.
+4. Die Prüfung auf die Canvas-Größe muss `IsImageSizeAccepted` benutzen (Seitenlänge **und**
+   Pixelzahl), nicht nur die Pixelzahl.
+5. Der ehrliche Zuschnitt von Punkt 3 des Audits ist nicht „kein zweites Öffnen nach dem Reject",
+   sondern „ein Öffnen je Dekodierung": Der Annahmepfad öffnet Windows' Leser weiterhin zweimal
+   (Kopf-Check, dann der Weg in die Pixel). Das ist der Stand von vorher und bleibt als Grenze
+   benannt (§7, neue Grenze 28).
+
+**Gemessen.**
+
+| | Wert |
+|---|---|
+| Suite auf diesem Knoten | 1490 passed, 229 skipped |
+| `ruff check .` | ohne Befund |
+| `mypy` | ohne Befund (41 Dateien) |
+| Hygiene-Tor (Arbeitsbaum + Vorgeschichte) | 0 Befunde |
+| `git diff --check` | ohne Befund |
+| Mutationen | 5 (das Tor entfernt, das Verdikt wieder offen, die Canvas-Prüfung entfernt, die Canvas-Bytes falsch, die Nullprüfung entfernt) — je eine macht den passenden Wächter rot |
+| Größen | `image_file_io.cpp` 310 → 175, `image_decode.cpp` 226 neu, `snip_overlay.cpp` 478 → 481, `image_file_io_selftest.cpp` 369 → 395 |
+
+**Grenzen, ehrlich.** Der native Bau ist auf diesem Knoten nicht zu belegen: Es gibt hier weder
+MSVC noch einen Windows-SDK noch `g++`. Der native Selbsttest und die neue Einheit werden erst im
+Windows-Lauf der CI gebaut — das ist der Lauf, der diesen Schritt prüft; die Wächter am Quelltext
+sind hier bewiesen (fünf Mutationen). Der Kopf-Check verweigert jetzt auch eine Datei, die Windows'
+Leser nicht öffnet, obwohl GDI+ sie öffnen würde — eine PNG mit kaputter Prüfsumme etwa, die Windows'
+Leser nicht öffnet. Sie wird mit der benannten Ursache abgewiesen („Bild konnte nicht dekodiert
+werden (beschädigte oder unbekannte Bilddatei)"). Ein Kopf-Leser des Programms selbst — PNG (IHDR),
+BMP (DIB), JPEG (SOF), TIFF (IFD), WebP (VP8) — würde das verlustfrei schließen; er braucht je
+Format eine eigene Vorlage und ist der nächsten Welle benannt (Grenze 28). `snip_overlay.cpp` steht
+mit 481 Zeilen weiter über der 300-Zeilen-Marke: Punkt 13 in §9 ist mit diesem Schritt nicht
+geschlossen. `image_file_io_selftest.cpp` steht mit 395 Zeilen darüber, ebenfalls eine Grenze.
+
 ---
 
 ## 5. Befunde der Doku-Gegenlesung (behoben)
@@ -645,6 +722,15 @@ RDP-Trennung und Standby. Es steht als Grenze auf der Wand.
     Spann unter 2 × 2 px — ein zitternder Zeiger ruft die Meldung hervor. N5 hat einen Selbsttest
     der Startlogik, keinen Lauf mit zwei gestarteten Programmen. N1, N1b, N2, N3 und N5 sind weiter
     nicht am Schreibtisch gefahren (§6).
+28. **Der Kopf-Check verweigert jetzt auch, was GDI+ öffnen würde.** Eine Datei, die Windows' Leser
+    nicht öffnet, erreicht GDI+ nicht mehr — eine PNG mit kaputter Prüfsumme etwa, die GDI+ öffnen
+    würde. Sie wird mit der benannten Ursache abgewiesen („Bild konnte nicht dekodiert werden
+    (beschädigte oder unbekannte Bilddatei)"). Ein Kopf-Leser des Programms selbst — PNG (IHDR),
+    BMP (DIB), JPEG (SOF), TIFF (IFD), WebP (VP8) — würde das verlustfrei schließen; er braucht je
+    Format eine eigene Vorlage und ist der nächsten Welle benannt. Der Annahmepfad öffnet Windows'
+    Leser weiterhin zweimal (Kopf-Check, dann der Weg in die Pixel): ein Öffnen je Dekodierung ist
+    die ehrliche Fassung von Punkt 3 des Audits. `image_file_io_selftest.cpp` steht mit 395 Zeilen
+    über der 300-Zeilen-Marke, `snip_overlay.cpp` mit 481.
 
 ---
 
@@ -711,8 +797,11 @@ gelesenen Dateien nicht neu bewertet." Richtig — Grenze 2, der nächste Ordner
     das Tor selbst bleibt beim Arbeitsbaum.
 12. `WM_GETMINMAXINFO` die Null prüfen, sobald die Fensterprozedur Zeilen freigibt, und den Blick
     auf das Handle in `WM_DROPFILES` (Grenze 20).
-13. `image_file_io.cpp` (310 Zeilen) und `snip_overlay.cpp` (478) teilen (Grenze 22); den Kopf-Check
-    auf die Formate bringen, die Windows' Leser nicht öffnet (Grenze 21).
+13. `snip_overlay.cpp` (481 Zeilen) teilen (Grenze 22); einen Kopf-Leser des Programms selbst bauen
+    — PNG (IHDR), BMP (DIB), JPEG (SOF), TIFF (IFD), WebP (VP8) —, damit der Kopf-Check verlustfrei
+    schließt (Grenze 28); den Annahmepfad auf ein Öffnen von Windows' Leser je Dekodierung bringen
+    (Grenze 28). `image_file_io.cpp` ist geteilt: 310 → 175 Zeilen, die Dekoder liegen in
+    `image_decode.cpp`.
 14. Die Beweis-Szenen mit fester Uhrzeit rendern und das Timer-Bild der Scroll-Aufnahme an eine
     feste Stelle der Szene binden — dann sind zwei Läufe bildgleich vergleichbar (Grenze 26).
 15. Die drei Beobachtungen der Beweisbilder entscheiden: die Pille auf der Titelzeile des
