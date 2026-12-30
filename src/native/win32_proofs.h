@@ -61,7 +61,7 @@ void BgTestStep(HWND hwnd) {
         return;
     }
     double el = std::chrono::duration<double>(std::chrono::steady_clock::now() - t.t0).count();
-    if ((g_lfm.busy || g_lfm.pending_auto) && el < 300.0) return;
+    if ((g_lfm.busy || g_lfm.pending_auto || g_lfm.pending_manual) && el < 300.0) return;
     KillTimer(hwnd, kBgTestTimerId);
     auto esc = [](const std::string& v) { std::string o; for (char c : v) { if (c == '"' || c == '\\') o.push_back('\\'); o.push_back(c); } return o; };
     std::ofstream ofs(t.out, std::ios::binary);
@@ -71,7 +71,7 @@ void BgTestStep(HWND hwnd) {
         << ",\n  \"second_capture_queued\": " << (t.pending_after_second ? "true" : "false")
         << ",\n  \"first_scan_cancel_requested\": " << (t.cancel_after_second ? "true" : "false")
         << ",\n  \"scans_finished\": " << g_lfm_done_total << ",\n  \"scans_discarded\": " << g_lfm_done_discarded
-        << ",\n  \"timed_out\": " << ((g_lfm.busy || g_lfm.pending_auto) ? "true" : "false")
+        << ",\n  \"timed_out\": " << ((g_lfm.busy || g_lfm.pending_auto || g_lfm.pending_manual) ? "true" : "false")
         << ",\n  \"total_seconds\": " << el << ",\n  \"last_lfm_ms\": " << g_app->last_lfm_ms << ",\n  \"regions\": [";
     bool first = true;
     for (const auto& r : g_app->regions) {

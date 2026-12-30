@@ -115,8 +115,10 @@ struct ScrollCapture::State {
         Pill* win = PillOf(hwnd);
         switch (msg) {
         case WM_CREATE: {
+            if (win != nullptr || lParam == 0) return -1;
             auto* cs = reinterpret_cast<CREATESTRUCTW*>(lParam);
             win = static_cast<Pill*>(cs->lpCreateParams);
+            if (!win) return -1;
             SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(win));
             HDC hdc = GetDC(hwnd);
             win->back_dc = CreateCompatibleDC(hdc);
@@ -154,6 +156,7 @@ struct ScrollCapture::State {
             return 0;
         }
         case WM_DRAWITEM: {
+            if (lParam == 0) return FALSE;
             auto* item = reinterpret_cast<DRAWITEMSTRUCT*>(lParam);
             wchar_t text[32];
             GetWindowTextW(item->hwndItem, text, 32);
@@ -226,8 +229,10 @@ struct ScrollCapture::State {
         ScrollCapture* owner = OwnerOf(hwnd);
         switch (msg) {
         case WM_CREATE: {
+            if (owner != nullptr || lParam == 0) return -1;
             auto* cs = reinterpret_cast<CREATESTRUCTW*>(lParam);
             owner = static_cast<ScrollCapture*>(cs->lpCreateParams);
+            if (!owner) return -1;
             SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(owner));
             SetLayeredWindowAttributes(hwnd, 0, 255, LWA_ALPHA);
             return 0;

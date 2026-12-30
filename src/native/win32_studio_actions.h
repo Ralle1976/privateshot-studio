@@ -529,8 +529,10 @@ LRESULT CALLBACK QuickNameDlgProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPa
     auto* st = reinterpret_cast<QuickNameDlgState*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
     switch (msg) {
     case WM_CREATE: {
+        if (st != nullptr || lParam == 0) return -1;
         auto* cs = reinterpret_cast<CREATESTRUCTW*>(lParam);
         st = reinterpret_cast<QuickNameDlgState*>(cs->lpCreateParams);
+        if (!st) return -1;
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(st));
         HINSTANCE hi = GetModuleHandleW(nullptr);
         HFONT font = static_cast<HFONT>(GetStockObject(DEFAULT_GUI_FONT));

@@ -39,9 +39,9 @@ def test_every_capture_window_asks_the_rule() -> None:
     assert OVERLAY.count("session::EndsCapture(msg, wParam)") == 1
     assert SCROLL.count("session::EndsCapture(msg, wParam)") == 1
     shell = app_source()
-    assert shell.count("session::EndsCapture(msg, wParam)") == 1, "the countdown asks the rule"
+    assert shell.count("session::EndsCapture(msg, wParam)") == 2, "the countdown and monitor picker ask the rule"
     # Nowhere a second rule: the constants are named in the rule and in its tests only.
-    for name in ("snip_overlay.cpp", "scroll_capture_window.cpp", "win32_countdown.h", "win32_capture.h"):
+    for name in ("snip_overlay.cpp", "scroll_capture_window.cpp", "win32_countdown.h", "win32_capture.h", "win32_monitor_picker.h"):
         assert "PBT_APMSUSPEND" not in (NATIVE / name).read_text(encoding="utf-8"), name
 
 
@@ -101,6 +101,21 @@ def test_the_countdown_is_called_off_by_the_same_messages() -> None:
     run = _case(shell, "bool RunNonActivatingCountdown(", "\n}\n")
     assert "WTSRegisterSessionNotification(cd_hwnd, NOTIFY_FOR_THIS_SESSION);" in run
     assert run.index("WTSUnRegisterSessionNotification(cd_hwnd);") < run.index("DestroyWindow(cd_hwnd);")
+
+
+def test_the_monitor_picker_ends_on_session_change_and_keeps_wm_quit() -> None:
+    picker = (NATIVE / "win32_monitor_picker.h").read_text(encoding="utf-8")
+    proc = _case(picker, "LRESULT CALLBACK MonitorPickerWndProc(", "\n// Shared capture path")
+    branch = _case(proc, "case WM_WTSSESSION_CHANGE:", "case WM_DESTROY:")
+    for message in ("WM_POWERBROADCAST", "WM_DISPLAYCHANGE", "WM_DPICHANGED"):
+        assert message in branch, message
+    assert "session::EndsCapture(msg, wParam)" in branch
+    assert "mp->accepted = false;" in branch and "mp->done = true;" in branch
+    assert "WTSRegisterSessionNotification(hwnd, NOTIFY_FOR_THIS_SESSION);" in _case(proc, "case WM_CREATE: {", "\n    }\n")
+    assert "WTSUnRegisterSessionNotification(hwnd);" in _case(proc, "case WM_DESTROY:", "\n    }\n")
+    run = _case(picker, "void RunVisualMonitorPicker(", "\n// 1-click capture")
+    assert "(got = GetMessageW(&msg, nullptr, 0, 0)) > 0" in run
+    assert "if (got == 0) PostQuitMessage(0);" in run
 
 
 def test_the_editor_takes_the_new_scale_and_lays_out_again() -> None:

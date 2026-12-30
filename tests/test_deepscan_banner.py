@@ -150,6 +150,7 @@ CHECKS = [
     "a cancelled scan is discarded and said",
     "a missing report is discarded",
     "the queued scan of the next image starts",
+    "a queued manual scan starts as manual with its options",
     "every finished scan is counted",
 ]
 

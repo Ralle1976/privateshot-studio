@@ -187,7 +187,9 @@ LRESULT CALLBACK AboutDialogWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
     auto* st = reinterpret_cast<AboutDialogState*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
     switch (msg) {
     case WM_CREATE: {
+        if (st != nullptr || lParam == 0) return -1;
         auto* cs = reinterpret_cast<CREATESTRUCTW*>(lParam);
+        if (!cs->lpCreateParams) return -1;
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(cs->lpCreateParams));
         return 0;
     }
@@ -819,7 +821,9 @@ LRESULT CALLBACK ShortcutsAiDialogWndProc(HWND hwnd, UINT msg, WPARAM wParam, LP
     auto* st = reinterpret_cast<ShortcutsAiDialogState*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
     switch (msg) {
     case WM_CREATE: {
+        if (st != nullptr || lParam == 0) return -1;
         auto* cs = reinterpret_cast<CREATESTRUCTW*>(lParam);
+        if (!cs->lpCreateParams) return -1;
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(cs->lpCreateParams));
         return 0;
     }

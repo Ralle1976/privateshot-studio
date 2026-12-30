@@ -376,7 +376,9 @@ LRESULT CALLBACK LearnStepDialogWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPAR
     auto* st = reinterpret_cast<LearnStepDialogState*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
     switch (msg) {
     case WM_CREATE: {
+        if (st != nullptr || lParam == 0) return -1;
         auto* cs = reinterpret_cast<CREATESTRUCTW*>(lParam);
+        if (!cs->lpCreateParams) return -1;
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(cs->lpCreateParams));
         return 0;
     }
@@ -567,6 +569,8 @@ bool CommitActiveScreenLearning(HWND hwnd, bool live_reclassify_current, bool* p
         PreserveUserEditsOnReclassify(old_regs, g_app->last_tokens, refreshed);
         g_app->regions = refreshed;
         g_app->initial_regions = g_app->regions; ApplyActivePolicy();
+        g_app->studio.MarkPreviewDirty();
+        InvalidateRect(hwnd, nullptr, FALSE);
         int total_red = 0;
         for (const auto& r : g_app->regions) if (r.action == "REDACT") ++total_red;
         info.after_redact_count = total_red;

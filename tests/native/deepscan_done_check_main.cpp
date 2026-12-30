@@ -13,11 +13,19 @@
 struct PS_DeepScanReport {
     bool cancelled = false;
 };
+struct PS_DeepScanOptions {
+    bool ask_names = true;
+    bool ask_numbers = true;
+    bool visual_fallback = true;
+    std::atomic<bool>* cancel = nullptr;
+};
 struct LfmJob {
     std::thread worker;
     std::atomic<bool> cancel{false};
     bool busy = true;
     bool pending_auto = false;
+    bool pending_manual = false;
+    PS_DeepScanOptions pending_manual_opt{};
     bool is_auto = false;
 };
 struct AppState {
@@ -43,11 +51,19 @@ inline std::wstring Str(UiKey) { return L"DISCARDED"; }
 
 int g_applied = 0;
 int g_auto_started = 0;
+int g_manual_started = 0;
+bool g_last_manual_visual_fallback = false;
 std::vector<std::wstring> g_toasts;
 void KillTimer(HWND, UINT_PTR) {}
 void InvalidateRect(HWND, void*, bool) {}
 void ApplyDeepScanReport(HWND, const PS_DeepScanReport&, bool) { ++g_applied; }
 void StartAutoDeepScanIfNeeded(HWND) { ++g_auto_started; }
+void StartLfmDeepScan(HWND, bool is_auto, PS_DeepScanOptions opt) {
+    if (!is_auto) {
+        ++g_manual_started;
+        g_last_manual_visual_fallback = opt.visual_fallback;
+    }
+}
 void ShowAppToast(const std::wstring& text, bool, int) { g_toasts.push_back(text); }
 
 #include "deepscan_done.inc"
@@ -111,7 +127,18 @@ int main() {
     OnLfmDeepScanDone(nullptr, g_capture_gen, &rep);
     Check(g_applied == 2 && g_auto_started == 1 && !g_lfm.pending_auto, "the queued scan of the next image starts");
 
-    Check(g_lfm_done_total == 6, "every finished scan is counted");
+    // A manual click queued while an older scan was winding down starts as a manual scan with its options.
+    ScanRunning(true);
+    g_lfm.pending_auto = true;
+    g_lfm.pending_manual = true;
+    g_lfm.pending_manual_opt = PS_DeepScanOptions{};
+    g_lfm.pending_manual_opt.visual_fallback = true;
+    OnLfmDeepScanDone(nullptr, g_capture_gen - 1, &rep);
+    Check(g_manual_started == 1 && g_last_manual_visual_fallback && g_auto_started == 1 &&
+              !g_lfm.pending_manual && !g_lfm.pending_auto,
+          "a queued manual scan starts as manual with its options");
+
+    Check(g_lfm_done_total == 7, "every finished scan is counted");
 
     if (g_failed) {
         std::printf("%d check(s) failed\n", g_failed);

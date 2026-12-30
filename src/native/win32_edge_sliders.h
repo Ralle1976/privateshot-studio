@@ -123,7 +123,9 @@ LRESULT CALLBACK EdgeSliderWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lP
     auto* sw = reinterpret_cast<EdgeSliderWindow*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
     switch (msg) {
     case WM_NCCREATE: {
+        if (sw != nullptr || lParam == 0) return FALSE;
         auto* cs = reinterpret_cast<CREATESTRUCTW*>(lParam);
+        if (!cs->lpCreateParams) return FALSE;
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(cs->lpCreateParams));
         return TRUE;
     }

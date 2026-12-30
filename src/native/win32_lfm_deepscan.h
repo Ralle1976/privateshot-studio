@@ -19,8 +19,18 @@ struct LfmWork {
 static void StartLfmDeepScan(HWND hwnd, bool is_auto, PS_DeepScanOptions opt) {
     if (!g_app || g_app->raw_zeroed || g_app->raw_bgra.empty() || g_app->img_w <= 0 || g_app->img_h <= 0) return;
     if (g_lfm.busy) {
-        // Same image: a scan is running already. Older image: let it wind down, then scan the current one.
-        if (g_lfm.gen != g_capture_gen) { g_lfm.cancel = true; g_lfm.pending_auto = true; }
+        // Same image: a scan is running already. Older image: let it wind down, then scan the current one
+        // with the strongest requested mode (a manual click must not be downgraded to an auto scan).
+        if (g_lfm.gen != g_capture_gen) {
+            g_lfm.cancel = true;
+            if (!is_auto) {
+                g_lfm.pending_manual = true;
+                g_lfm.pending_manual_opt = opt;
+                g_lfm.pending_auto = false;
+            } else if (!g_lfm.pending_manual) {
+                g_lfm.pending_auto = true;
+            }
+        }
         return;
     }
     if (g_lfm.worker.joinable()) g_lfm.worker.join();
@@ -89,7 +99,13 @@ static void OnLfmDeepScanDone(HWND hwnd, int gen, const PS_DeepScanReport* rep_p
         }
     }
     InvalidateRect(hwnd, nullptr, FALSE);
-    if (g_lfm.pending_auto) {
+    if (g_lfm.pending_manual) {
+        g_lfm.pending_manual = false;
+        g_lfm.pending_auto = false;
+        const PS_DeepScanOptions next_opt = g_lfm.pending_manual_opt;
+        g_lfm.pending_manual_opt = PS_DeepScanOptions{};
+        StartLfmDeepScan(hwnd, false, next_opt);
+    } else if (g_lfm.pending_auto) {
         g_lfm.pending_auto = false;
         StartAutoDeepScanIfNeeded(hwnd);
     }
@@ -122,19 +138,22 @@ static void ApplyDeepScanReport(HWND hwnd, const PS_DeepScanReport& rep, bool is
         int reg_idx = item.reg_idx;
 
         // LiquidAI/d1-2B official calibrated decision threshold: prob >= 0.44..0.48 -> YES (REDACT)
-        if (kind == "review" && reg_idx >= 0 && reg_idx < static_cast<int>(g_app->regions.size())) {
+        if (kind == "review") {
+            if (reg_idx < 0 || reg_idx >= static_cast<int>(g_app->regions.size())) continue;
             auto& target = g_app->regions[static_cast<size_t>(reg_idx)];
             if (target.x != rx || target.y != ry || target.w != rw || target.h != rh) continue;
-            if (prob >= 0.44f && target.action != "REDACT") {
+            if (target.user_overridden || target.action != "REVIEW") continue;
+            if (prob >= 0.44f) {
                 target.action = "REDACT";
                 target.data_type = "FULL_NAME";
                 target.confidence = prob;
                 target.reason = "LFM3 d1-2B Tiefenscan (Person best\u00E4tigt)";
                 ++hits;
-            } else if (prob <= 0.14f && target.action == "REVIEW") {
+            } else if (prob <= 0.14f) {
                 target.action = "SAFE";
                 target.confidence = 1.0f - prob;
                 target.reason = "LFM3 d1-2B Tiefenscan (Kein Personenname)";
+                ++hits;
             }
         } else if (kind == "number") {
             // Number question: only confident answers become a redaction, typed by what the question asked for.
@@ -151,6 +170,7 @@ static void ApplyDeepScanReport(HWND hwnd, const PS_DeepScanReport& rep, bool is
                 } else if (prob <= 0.14f) {
                     ex.action = "SAFE"; ex.confidence = 1.0f - prob;
                     ex.reason = "LFM3 d1-2B Tiefenscan (keine Telefonnummer)";
+                    ++hits;
                 }
                 break;
             }
@@ -158,7 +178,11 @@ static void ApplyDeepScanReport(HWND hwnd, const PS_DeepScanReport& rep, bool is
             if (rw < 8 || rh < 6 || prob < 0.48f) continue;
             bool covered = false;
             for (const auto& ex : g_app->regions) {
-                if (ex.action == "REDACT" && rx >= ex.x - 4 && rx + rw <= ex.x + ex.w + 4 && ry >= ex.y - 4 && ry + rh <= ex.y + ex.h + 4) {
+                const bool enclosed = rx >= ex.x - 4 && rx + rw <= ex.x + ex.w + 4 && ry >= ex.y - 4 && ry + rh <= ex.y + ex.h + 4;
+                const bool safe_overlap = ex.user_overridden && ex.action == "SAFE" &&
+                                          (std::min(rx + rw, ex.x + ex.w) - std::max(rx, ex.x) > 2) &&
+                                          (std::min(ry + rh, ex.y + ex.h) - std::max(ry, ex.y) > 0);
+                if ((ex.action == "REDACT" && enclosed) || (ex.user_overridden && enclosed) || safe_overlap) {
                     covered = true; break;
                 }
             }
@@ -177,6 +201,7 @@ static void ApplyDeepScanReport(HWND hwnd, const PS_DeepScanReport& rep, bool is
             int rx2 = rx + rw, ry2 = ry + rh;
             int cy = ry + rh / 2;
             bool fully_redacted = false;
+            bool user_protected = false;
             int merge_idx = -1;
             for (size_t ei = 0; ei < g_app->regions.size(); ++ei) {
                 const auto& ex = g_app->regions[ei];
@@ -187,11 +212,19 @@ static void ApplyDeepScanReport(HWND hwnd, const PS_DeepScanReport& rep, bool is
                     break;
                 }
                 int ov_x = std::min(rx2, ex_x2) - std::max(rx, ex.x);
+                int ov_y = std::min(ry2, ex_y2) - std::max(ry, ex.y);
                 if (ov_x > 2 && std::abs(cy - ex_cy) <= std::max(rh, ex.h)) {
+                    if (ex.user_overridden) {
+                        if (ex.action == "SAFE" && ov_y > 0) {
+                            user_protected = true;
+                            break;
+                        }
+                        continue;
+                    }
                     merge_idx = static_cast<int>(ei);
                 }
             }
-            if (fully_redacted) continue;
+            if (fully_redacted || user_protected) continue;
 
             if (merge_idx >= 0 && prob >= 0.48f) {
                 auto& ex = g_app->regions[static_cast<size_t>(merge_idx)];
@@ -231,7 +264,10 @@ static void ApplyDeepScanReport(HWND hwnd, const PS_DeepScanReport& rep, bool is
     }
 
     g_app->last_lfm_hits = hits;
-    if (hits > 0) g_app->has_uncommitted_learning = true;
+    if (hits > 0) {
+        g_app->has_uncommitted_learning = true;
+        g_app->studio.MarkPreviewDirty();
+    }
     InvalidateRect(hwnd, nullptr, FALSE);
 
     if (!is_auto && rep.model_label.find("d1-2B-ONNX") == std::string::npos) {

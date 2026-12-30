@@ -39,10 +39,11 @@ PATHS = {
         "monitor_picker",
         "bool CaptureScreenRectToEditor(",
         (
+            "ok = g_app->engine.CaptureRectToRAM(",
             "const std::wstring step_banner = CommitPendingLearning(owner_hwnd, &profile_written);",
             "CommitActiveEditorToTraySlot();",
             "ShowLearnStepBanner(step_banner, profile_written);",
-            "ok = g_app->engine.CaptureRectToRAM(",
+            "g_app->raw_bgra = std::move(captured_bgra);",
         ),
     ),
     "demo": (

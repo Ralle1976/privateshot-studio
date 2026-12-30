@@ -179,7 +179,9 @@ LRESULT CALLBACK DelayDialogWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
 
     switch (msg) {
     case WM_CREATE: {
+        if (st != nullptr || lParam == 0) return -1;
         auto* cs = reinterpret_cast<CREATESTRUCTW*>(lParam);
+        if (!cs->lpCreateParams) return -1;
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(cs->lpCreateParams));
         return 0;
     }

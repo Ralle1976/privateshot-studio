@@ -131,6 +131,8 @@ bool ResolveExportDoubts(HWND hwnd, const wchar_t* export_verb, ExportDoubts& ou
         // while the message box was up, and those have to be redacted as well.
         if (v2::PromoteOpenDoubtsToRedact(g_app->regions) > 0) {
             g_app->has_uncommitted_learning = true;
+            g_app->studio.MarkPreviewDirty();
+            if (hwnd && IsWindow(hwnd)) InvalidateRect(hwnd, nullptr, FALSE);
         }
         out_state = ExportDoubts::Resolved;
     } else {

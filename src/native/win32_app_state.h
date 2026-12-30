@@ -248,6 +248,8 @@ struct LfmJob {
     std::atomic<bool> cancel{false};
     bool busy = false;          // UI thread only
     bool pending_auto = false;  // a newer capture arrived while an older scan was still winding down
+    bool pending_manual = false; // the user clicked DeepScan while an older scan was still winding down
+    PS_DeepScanOptions pending_manual_opt{};
     bool is_auto = false;       // started by the trigger: no error pop-up for a scan nobody clicked
     int gen = 0;
     std::chrono::steady_clock::time_point t0;
@@ -268,6 +270,9 @@ static LfmReportBridge g_lfm_report;
 static void InvalidateLfmJob() {
     ++g_capture_gen;
     if (g_lfm.busy) g_lfm.cancel = true;
+    g_lfm.pending_auto = false;
+    g_lfm.pending_manual = false;
+    g_lfm.pending_manual_opt = PS_DeepScanOptions{};
 }
 void StartAutoDeepScanIfNeeded(HWND hwnd);
 static int g_lfm_done_total = 0, g_lfm_done_discarded = 0;
