@@ -17,6 +17,7 @@ from __future__ import annotations
 import re
 import struct
 import subprocess
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -191,6 +192,96 @@ def _source(name: str) -> str:
 def _body(source: str, signature: str) -> str:
     """The text of one function, up to the closing brace at column 0."""
     return source.split(signature, 1)[1].split("\n}\n", 1)[0]
+
+
+def _guard_create_refuses_a_missing_state(overlay: str) -> None:
+    """WM_CREATE carries the window's state in its structure (#59).
+
+    Any local process can send the message. A create whose structure carries
+    no state is refused before the state is used.
+    """
+    create = overlay.split("case WM_CREATE:", 1)[1].split("case WM_ERASEBKGND:", 1)[0]
+    assert "if (w != nullptr || lParam == 0) return -1;" in create, "a create without the structure is not refused"
+    taken = "w = static_cast<OverlayWindow*>(cs->lpCreateParams);"
+    refused = "if (!w) return -1;"
+    assert taken in create, "the state does not come from the structure of the create"
+    assert refused in create, "a create without the state is not refused"
+    # The state is checked as soon as it is taken, before anything reads it or keeps it.
+    assert create.index(taken) < create.index(refused)
+    for use in ("SetWindowLongPtrW(hwnd, GWLP_USERDATA", "w->back_dc", "w->mon", "w->shared->windows.push_back"):
+        assert create.index(refused) < create.index(use), f"the state is used before it is checked: {use}"
+
+
+def _guard_proof_ends_its_overlay_on_every_path(proof: str) -> None:
+    """The proof darkens a copy of the screen before it makes the window (#59).
+
+    A window that does not come must not leave that copy in memory: the one end
+    of an overlay runs on every path, outside every condition.
+    """
+    hover = _body(proof, "bool RenderWindowHoverProof(")
+    assert "snip::BuildDimmed(frozen, st.dim);" in hover
+    assert hover.count("snip::EndOverlay(st);") == 1, "the proof ends its overlay on more than one path, or on none"
+    end = hover.index("snip::EndOverlay(st);")
+    assert hover.index("snip::BuildDimmed(frozen, st.dim);") < end
+    assert hover.index("snip::CreateOverlayWindow(st, mon, true);") < end
+    # At the depth of the function body: no branch decides whether the darkened copy is zeroed.
+    line_start = hover.rfind("\n", 0, end) + 1
+    assert hover[line_start:end] == "    ", "the end of the overlay stands inside a condition"
+    before = hover[:end]
+    assert before.count("{") - before.count("}") == 1, "the end of the overlay stands inside a block"
+    assert not re.search(r"\breturn\b", before), "the proof returns before the darkened copy is zeroed"
+    assert "SecureZeroAndVerify(st.dim)" not in hover, "the proof zeroes the darkened copy by hand"
+
+
+def test_the_overlay_refuses_a_create_without_its_state() -> None:
+    _guard_create_refuses_a_missing_state(_source("snip_overlay.cpp"))
+
+
+def test_the_window_proof_ends_its_overlay_when_no_window_came() -> None:
+    _guard_proof_ends_its_overlay_on_every_path(_source("capture_proof.cpp"))
+
+
+HARDENING_MUTATIONS = [
+    # The check of the state is gone.
+    ("snip_overlay.cpp", _guard_create_refuses_a_missing_state, "        if (!w) return -1;\n", ""),
+    # The check comes after the state was kept and read.
+    (
+        "snip_overlay.cpp",
+        _guard_create_refuses_a_missing_state,
+        "        if (!w) return -1;\n        SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(w));\n",
+        "        SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(w));\n        if (!w) return -1;\n",
+    ),
+    # The create that finds the state set, or comes without a structure, is read.
+    ("snip_overlay.cpp", _guard_create_refuses_a_missing_state, "if (w != nullptr || lParam == 0) return -1;", ""),
+    # The end of the overlay is gone from the proof.
+    ("capture_proof.cpp", _guard_proof_ends_its_overlay_on_every_path, "    snip::EndOverlay(st);\n", ""),
+    # The end of the overlay is back behind the window: no window, no end.
+    (
+        "capture_proof.cpp",
+        _guard_proof_ends_its_overlay_on_every_path,
+        "    snip::EndOverlay(st);\n",
+        "    if (overlay != nullptr) snip::EndOverlay(st);\n",
+    ),
+    (
+        "capture_proof.cpp",
+        _guard_proof_ends_its_overlay_on_every_path,
+        "    snip::EndOverlay(st);\n",
+        "    if (overlay != nullptr) {\n    snip::EndOverlay(st);\n    }\n",
+    ),
+]
+
+
+@pytest.mark.parametrize(
+    "name,guard,old,new",
+    HARDENING_MUTATIONS,
+    ids=[f"{name}:{index}" for index, (name, _, _, _) in enumerate(HARDENING_MUTATIONS)],
+)
+def test_the_hardening_guards_catch_the_mutation(name: str, guard: Callable[[str], None], old: str, new: str) -> None:
+    """Taking a check away, or moving it behind what it guards, makes its guard red."""
+    source = _source(name)
+    assert old in source, f"the mutation does not fit the source any more: {old.strip()[:60]}"
+    with pytest.raises(AssertionError):
+        guard(source.replace(old, new, 1))
 
 
 def test_the_overlay_lives_in_its_own_module() -> None:

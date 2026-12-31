@@ -14,6 +14,7 @@
 #include <ole2.h>
 #include <gdiplus.h>
 
+#include "image_decode.h"
 #include "image_file_io.h"
 #include "image_orientation.h"
 #include "v2_ui.h"
@@ -108,6 +109,34 @@ std::vector<uint8_t> QuadrantImage(int w, int h) {
         }
     }
     return img;
+}
+
+// The bytes of a file the self-test has just written.
+std::vector<uint8_t> ReadFileBytes(const std::wstring& path) {
+    std::vector<uint8_t> bytes;
+    std::ifstream in(path, std::ios::binary);
+    bytes.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    return bytes;
+}
+
+// A small metafile as bytes, drawn here: a format GDI+ opens and turns into
+// pixels on its own, and one Windows' own reader of pictures has no decoder for.
+std::vector<uint8_t> SmallMetafileBytes() {
+    std::vector<uint8_t> bytes;
+    // The frame of the metafile in hundredths of a millimetre: two centimetres each way.
+    const RECT frame{0, 0, 2000, 2000};
+    const HDC dc = CreateEnhMetaFileW(nullptr, nullptr, &frame, nullptr);
+    if (!dc) return bytes;
+    Rectangle(dc, 2, 2, 30, 30);
+    const HENHMETAFILE metafile = CloseEnhMetaFile(dc);
+    if (!metafile) return bytes;
+    const UINT size = GetEnhMetaFileBits(metafile, 0, nullptr);
+    if (size > 0) {
+        bytes.resize(size);
+        if (GetEnhMetaFileBits(metafile, size, bytes.data()) != size) bytes.clear();
+    }
+    DeleteEnhMetaFile(metafile);
+    return bytes;
 }
 
 // Colour of a quadrant centre in the decoded image, by name: 0 red, 1 green,
@@ -308,11 +337,26 @@ int RunImageFileIoSelfTest() {
     const std::wstring f_hdr = scratch.add(L"privateshot_image_io_selftest_header.png");
     std::vector<uint8_t> png_bytes;
     if (SaveWithEncoder(quad, qw, qh, f_hdr, L"image/png")) {
-        std::ifstream in(f_hdr, std::ios::binary);
-        png_bytes.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+        png_bytes = ReadFileBytes(f_hdr);
     }
-    check(IsImageHeaderSizeAccepted(png_bytes.data(), png_bytes.size()) && IsImageHeaderSizeAccepted(junk.data(), junk.size()),
-          "the size in a file's header is read without decoding, and a file no reader knows is left alone");
+    check(IsImageHeaderSizeAccepted(png_bytes.data(), png_bytes.size()),
+          "the size in a file's header is read without decoding");
+    // A file no reader knows is refused as well: GDI+ takes it without asking
+    // and lays out the whole picture as soon as it is asked for one.
+    check(!IsImageHeaderSizeAccepted(junk.data(), junk.size()) &&
+              !DecodeImageBytesToBGRA(junk.data(), junk.size(), L".png", out, ow, oh) && out.empty(),
+          "a file no reader knows is refused before a decoder decodes it");
+    // A metafile dressed as a PNG is such a file, and not a harmless one: GDI+ alone opens
+    // it and lays its picture out - shown here on the small one drawn above - while Windows'
+    // own reader has no decoder for it and so no size to check. The way in refuses it.
+    const std::vector<uint8_t> metafile = SmallMetafileBytes();
+    std::vector<uint8_t> metafile_px;
+    int metafile_w = 0, metafile_h = 0;
+    const bool gdiplus_alone_decodes = !metafile.empty() &&
+        DecodeImageViaGdiplus(metafile.data(), metafile.size(), metafile_px, metafile_w, metafile_h) && !metafile_px.empty();
+    check(gdiplus_alone_decodes && !IsImageHeaderSizeAccepted(metafile.data(), metafile.size()) &&
+              !DecodeImageBytesToBGRA(metafile.data(), metafile.size(), L".png", out, ow, oh) && out.empty(),
+          "a metafile dressed as a PNG, which GDI+ alone decodes, is refused before a decoder decodes it");
     std::vector<uint8_t> huge_png = png_bytes;
     // The first chunk after the signature is IHDR: width and height, four bytes each, big
     // endian, then a check sum over the type and the data. 20000 each is over the limit.
@@ -329,6 +373,20 @@ int RunImageFileIoSelfTest() {
     check(!IsImageHeaderSizeAccepted(huge_png.data(), huge_png.size()) &&
               !DecodeImageBytesToBGRA(huge_png.data(), huge_png.size(), L".png", out, ow, oh) && out.empty(),
           "a file that claims a picture over the limit is refused before it is decoded");
+    // A GIF is measured by its canvas, not only by the frame a reader opens:
+    // the picture is drawn on the canvas, and the frame is only a piece of it.
+    // The canvas of the file is widened past the limit; the frame in it stays
+    // the small one it was.
+    std::vector<uint8_t> wide_gif = ReadFileBytes(f_gif);
+    const bool gif_read = wide_gif.size() >= 10 && wide_gif[0] == 'G' && wide_gif[1] == 'I' && wide_gif[2] == 'F';
+    if (gif_read) {
+        const int canvas_w = kMaxImageDim + 1;
+        wide_gif[6] = static_cast<uint8_t>(canvas_w & 0xFF);
+        wide_gif[7] = static_cast<uint8_t>((canvas_w >> 8) & 0xFF);
+    }
+    check(gif_read && !IsImageHeaderSizeAccepted(wide_gif.data(), wide_gif.size()) &&
+              !DecodeImageBytesToBGRA(wide_gif.data(), wide_gif.size(), L".gif", out, ow, oh) && out.empty(),
+          "a GIF whose canvas is over the limit is refused before it is decoded");
     err.clear();
     check(!DecodeImageFileToBGRA(L"does_not_exist.png", out, ow, oh, &err) && !err.empty(),
           "missing file rejected with a reason");

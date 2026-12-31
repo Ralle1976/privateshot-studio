@@ -155,6 +155,8 @@ LRESULT CALLBACK OverlayWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
         if (w != nullptr || lParam == 0) return -1;
         auto* cs = reinterpret_cast<CREATESTRUCTW*>(lParam);
         w = static_cast<OverlayWindow*>(cs->lpCreateParams);
+        // The structure without the window's state is a create from anywhere:
+        // refused, before the state is used.
         if (!w) return -1;
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(w));
         ApplyPerMonitorDpi(hwnd);

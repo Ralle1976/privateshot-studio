@@ -101,7 +101,8 @@ BASELINE = {
 CLEAN = (
     "annotation_ops.h", "capture_proof.h", "capture_proof_parts.h", "capture_scene.h", "card_glue.cpp", "card_glue.h",
     "credential_label.cpp", "credential_label.h", "diag_pipe_answer.h", "dialogs_ui.h", "export_policy.cpp", "export_policy.h",
-    "file_guard.h", "file_guard_ui.h", "fragment_anchor.h", "image_file_io.h", "image_orientation.h",
+    "file_guard.h", "file_guard_ui.h", "fragment_anchor.h", "image_decode.cpp", "image_decode.h",
+    "image_file_io.h", "image_orientation.h",
     "installer_resource.h", "ip_detect.cpp", "ip_detect.h", "key_rescue.cpp", "key_rescue.h", "label_glue.cpp",
     "label_glue.h", "label_value.cpp", "label_value.h", "monitor_geometry.cpp", "monitor_geometry.h",
     "name_in_filename.cpp", "name_in_filename.h", "name_list.cpp", "name_list.h", "privateshot_inference.h",
