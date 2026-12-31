@@ -150,15 +150,22 @@ void TriggerAction(HWND hwnd, int id) {
             msg += (g_app->raw_zeroed ? L"BEST\u00C4TIGT (0x00)" : L"Pr\u00FCfung");
             if (!profile_written) {
                 // The learning stayed in RAM: the message says so, and the banner keeps it
-                // for the case the box does not come up.
+                // in front of any banner carried by the next tray slot.
                 msg += ui::Str(ui::UiKey::LearningNotWrittenNote);
-                g_app->last_learn_banner = ui::Str(ui::UiKey::LearningNotWrittenPlain);
+                g_app->last_learn_banner = LearningProfileWarning(false, g_app->last_learn_banner);
                 g_app->last_banner_is_success = false;
+                InvalidateRect(hwnd, nullptr, FALSE);
             }
             if (guard_doubts == ExportDoubts::Kept) {
                 msg += L"\n\n\u26A0 Offene Zweifelsf\u00E4lle (gelb) bleiben in der Datei sichtbar (evtl. personenbezogene Daten!).";
             }
             MessageBoxW(hwnd, msg.c_str(), title, MB_OK | MB_ICONINFORMATION);
+        } else if (!profile_written) {
+            // The replace was cancelled or failed, but the learning step stayed in RAM:
+            // keep the warning on the banner so it is never lost silently.
+            g_app->last_learn_banner = LearningProfileWarning(false, g_app->last_learn_banner);
+            g_app->last_banner_is_success = false;
+            InvalidateRect(hwnd, nullptr, FALSE);
         }
         return;
     }
@@ -280,6 +287,13 @@ void TriggerAction(HWND hwnd, int id) {
                 const uint64_t saved_id = g_app->session_tray.ActiveId();
                 if (saved_id != 0) g_app->session_tray.CloseSlot(saved_id);
                 LoadActiveTraySlotToEditor(hwnd);
+                if (!profile_written) {
+                    // The learning stayed in RAM: keep the warning in front of any banner
+                    // carried by the next tray slot.
+                    g_app->last_learn_banner = LearningProfileWarning(false, g_app->last_learn_banner);
+                    g_app->last_banner_is_success = false;
+                    InvalidateRect(hwnd, nullptr, FALSE);
+                }
                 g_app->last_saved_path = saved_path_copy;
                 std::wstring learn_note;
                 if (had_pending_save || db_upd || delta_save_hashes > 0 || new_rx > 0) {
@@ -307,7 +321,14 @@ void TriggerAction(HWND hwnd, int id) {
                                    doubt_note + learn_note;
                 MessageBoxW(hwnd, msg.c_str(), L"PrivateShot \u2014 Gespeichert & RAM genullt", MB_OK | MB_ICONINFORMATION);
             } else {
-                MessageBoxW(hwnd, L"Speichern der PNG-Datei fehlgeschlagen.", L"PrivateShot Fehler", MB_OK | MB_ICONERROR);
+                std::wstring err_msg = L"Speichern der PNG-Datei fehlgeschlagen.";
+                if (!profile_written) {
+                    err_msg += ui::Str(ui::UiKey::LearningNotWrittenNote);
+                    g_app->last_learn_banner = LearningProfileWarning(false, g_app->last_learn_banner);
+                    g_app->last_banner_is_success = false;
+                    InvalidateRect(hwnd, nullptr, FALSE);
+                }
+                MessageBoxW(hwnd, err_msg.c_str(), L"PrivateShot Fehler", MB_OK | MB_ICONERROR);
             }
         }
     } else if (id == ID_BTN_WIPE && has_img) {
