@@ -33,10 +33,11 @@ bool IsImageSizeAccepted(int w, int h);
 bool IsImageFileSizeAccepted(uint64_t bytes);
 
 // The size as it stands in the file's header, read by Windows' own decoder
-// without decoding a pixel. False when that size is over the limits and when
-// no reader can read a size at all: a file no reader knows is refused before a
-// decoder lays it out in memory.
-bool IsImageHeaderSizeAccepted(const uint8_t* data, size_t len);
+// without decoding a pixel: the size of picture number `frame` (the first is
+// 0) and, for a GIF, of the canvas that picture is drawn on. False when that
+// size is over the limits and when no reader can read a size at all: a file
+// no reader knows is refused before a decoder lays it out in memory.
+bool IsImageHeaderSizeAccepted(const uint8_t* data, size_t len, int frame = 0);
 
 // NUL-terminated filter for GetOpenFileNameW ("PNG\0*.png\0...\0\0").
 const wchar_t* OpenImageFileFilter();
@@ -44,18 +45,21 @@ const wchar_t* OpenImageFileFilter();
 // Decodes image bytes that are already in memory. The size in the file's
 // header refuses a picture over the limits before a decoder decodes it.
 // `ext_hint` selects the front-end (`.webp` skips GDI+ and is read by
-// Windows' own reader). On failure the output buffer is empty and zeroed.
+// Windows' own reader). `frame` is the picture to decode, counting from 0: a
+// multi-page TIFF or an animated GIF is read picture by picture. On failure
+// the output buffer is empty and zeroed.
 bool DecodeImageBytesToBGRA(
     const uint8_t* data,
     size_t len,
     const std::wstring& ext_hint,
     std::vector<uint8_t>& out_bgra,
     int& out_w,
-    int& out_h
+    int& out_h,
+    int frame = 0
 );
 
-// Reads and decodes an image file. `out_err` (optional) receives a
-// user-facing reason that never contains the path.
+// Reads and decodes an image file: its first picture. `out_err` (optional)
+// receives a user-facing reason that never contains the path.
 bool DecodeImageFileToBGRA(
     const std::wstring& path,
     std::vector<uint8_t>& out_bgra,
@@ -73,6 +77,17 @@ int RunImageFileIoSelfTest();
 // depends on an optional part of Windows. Prints its own lines; returns the
 // number of failed checks.
 int RunWebpChecks();
+
+// Writes two opaque BGRA pictures of one size as the two pages of a TIFF. A
+// fixture for the self-tests of the decoder and of the File Guard, nothing the
+// app uses.
+bool WriteTwoPageTiffForTest(
+    const uint8_t* page1,
+    const uint8_t* page2,
+    int w,
+    int h,
+    const std::wstring& path
+);
 
 } // namespace imgio
 } // namespace privateshot

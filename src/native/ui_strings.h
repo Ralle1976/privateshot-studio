@@ -34,6 +34,8 @@ enum class UiKey : unsigned {
     LearningNotWrittenNote,
     LearningNotWrittenTitle,
     DeepScanDiscarded,
+    GuardMultiFrameNote,
+    GuardMultiFrameNotReplaced,
     Count,
 };
 

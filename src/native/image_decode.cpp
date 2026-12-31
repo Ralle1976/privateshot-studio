@@ -46,17 +46,6 @@ struct ScopedComInit {
     }
 };
 
-// GDI+ is reference counted and started for the whole process lifetime here;
-// the engine starts it too, which is harmless.
-void EnsureGdiplusStarted() {
-    static std::once_flag s_flag;
-    static ULONG_PTR s_token = 0;
-    std::call_once(s_flag, []() {
-        Gdiplus::GdiplusStartupInput input;
-        Gdiplus::GdiplusStartup(&s_token, &input, nullptr);
-    });
-}
-
 // Transparent pixels become white: a screenshot with an alpha channel must not
 // turn into black background once the redaction boxes are burned in.
 void CompositeOverWhiteInPlace(std::vector<uint8_t>& bgra) {
@@ -74,16 +63,17 @@ void CompositeOverWhiteInPlace(std::vector<uint8_t>& bgra) {
     }
 }
 
-// Windows' own reader of an image, opened on its first frame. The frame's size
-// stands in the file's header: it is there as soon as the frame is open, before
-// a pixel is decoded. The interfaces are released the other way from the one
-// they came.
+// Windows' own reader of an image. It counts the pictures of a file as soon as
+// the file is open, and opens any one of them. A picture's size stands in the
+// file's header: it is there as soon as its frame is open, before a pixel is
+// decoded. The interfaces are released the other way from the one they came.
 struct WicFrame {
     ScopedComInit com;
     IWICImagingFactory* factory = nullptr;
     IWICStream* stream = nullptr;
     IWICBitmapDecoder* decoder = nullptr;
     IWICBitmapFrameDecode* frame = nullptr;
+    UINT frames = 0;
     UINT w = 0, h = 0;
 
     ~WicFrame() {
@@ -93,12 +83,17 @@ struct WicFrame {
         if (factory) factory->Release();
     }
 
+    // Opens the file and counts its pictures. A file without a picture is not open.
     bool Open(const uint8_t* data, size_t len) {
         return SUCCEEDED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&factory))) && factory &&
                SUCCEEDED(factory->CreateStream(&stream)) && stream &&
                SUCCEEDED(stream->InitializeFromMemory(const_cast<BYTE*>(data), static_cast<DWORD>(len))) &&
                SUCCEEDED(factory->CreateDecoderFromStream(stream, nullptr, WICDecodeMetadataCacheOnDemand, &decoder)) && decoder &&
-               SUCCEEDED(decoder->GetFrame(0, &frame)) && frame && SUCCEEDED(frame->GetSize(&w, &h));
+               SUCCEEDED(decoder->GetFrameCount(&frames)) && frames > 0;
+    }
+
+    bool OpenFrame(UINT index) {
+        return index < frames && SUCCEEDED(decoder->GetFrame(index, &frame)) && frame && SUCCEEDED(frame->GetSize(&w, &h));
     }
 
     bool SizeAccepted() const { return IsImageSizeAccepted(static_cast<int>(w), static_cast<int>(h)); }
@@ -106,10 +101,29 @@ struct WicFrame {
 
 } // namespace
 
-bool ReadFrameSize(const uint8_t* data, size_t len, int& out_w, int& out_h) {
+// GDI+ is reference counted and started for the whole process lifetime here;
+// the engine starts it too, which is harmless.
+void EnsureGdiplusStarted() {
+    static std::once_flag s_flag;
+    static ULONG_PTR s_token = 0;
+    std::call_once(s_flag, []() {
+        Gdiplus::GdiplusStartupInput input;
+        Gdiplus::GdiplusStartup(&s_token, &input, nullptr);
+    });
+}
+
+bool ReadFrameCount(const uint8_t* data, size_t len, int& out_frames) {
     if (!data || len == 0 || len > 0x7FFFFFFFu) return false;
     WicFrame read;
     if (!read.Open(data, len)) return false;
+    out_frames = static_cast<int>(read.frames);
+    return true;
+}
+
+bool ReadFrameSize(const uint8_t* data, size_t len, int& out_w, int& out_h, int frame) {
+    if (!data || len == 0 || len > 0x7FFFFFFFu || frame < 0) return false;
+    WicFrame read;
+    if (!read.Open(data, len) || !read.OpenFrame(static_cast<UINT>(frame))) return false;
     out_w = static_cast<int>(read.w);
     out_h = static_cast<int>(read.h);
     return true;
@@ -183,14 +197,15 @@ bool DecodeImageViaWic(
     size_t len,
     std::vector<uint8_t>& out_bgra,
     int& out_w,
-    int& out_h
+    int& out_h,
+    int frame
 ) {
-    if (!data || len == 0 || len > 0x7FFFFFFFu) return false;
+    if (!data || len == 0 || len > 0x7FFFFFFFu || frame < 0) return false;
     WicFrame read;
     IWICFormatConverter* pConv = nullptr;
     bool ok = false;
 
-    if (read.Open(data, len) && read.SizeAccepted()) {
+    if (read.Open(data, len) && read.OpenFrame(static_cast<UINT>(frame)) && read.SizeAccepted()) {
         if (SUCCEEDED(read.factory->CreateFormatConverter(&pConv)) && pConv &&
             SUCCEEDED(pConv->Initialize(
                 read.frame,

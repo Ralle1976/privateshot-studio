@@ -184,7 +184,96 @@ std::vector<uint8_t> ReferenceTurn(const std::vector<uint8_t>& src, int sw, int 
     return dst;
 }
 
+// A two-page TIFF written here, byte by byte: a 2x2 page, then a page of the
+// size it is given. Both pages point at the same twelve bytes of pixels, so the
+// second page asks a decoder for pixels only when its size is within the limits.
+std::vector<uint8_t> TwoPageTiffBytes(uint16_t page2_w, uint16_t page2_h) {
+    std::vector<uint8_t> b;
+    auto u16 = [&b](uint32_t v) {
+        b.push_back(static_cast<uint8_t>(v & 0xFF));
+        b.push_back(static_cast<uint8_t>((v >> 8) & 0xFF));
+    };
+    auto u32 = [&b, &u16](uint32_t v) {
+        u16(v & 0xFFFF);
+        u16(v >> 16);
+    };
+    // A directory entry: tag, type, count, and the value - inline when it fits in four bytes.
+    auto entry = [&](uint16_t tag, uint16_t type, uint32_t count, uint32_t value) {
+        u16(tag);
+        u16(type);
+        u32(count);
+        if (type == 3) {
+            u16(value);
+            u16(0);
+        } else {
+            u32(value);
+        }
+    };
+    auto page = [&](uint16_t w, uint16_t h) {
+        constexpr uint32_t kBitsPerSampleAt = 236, kPixelsAt = 242; // where the layout below puts them
+        u16(9);
+        entry(0x0100, 3, 1, w);              // ImageWidth
+        entry(0x0101, 3, 1, h);              // ImageLength
+        entry(0x0102, 3, 3, kBitsPerSampleAt); // BitsPerSample: three 8s
+        entry(0x0103, 3, 1, 1);              // Compression: none
+        entry(0x0106, 3, 1, 2);              // PhotometricInterpretation: RGB
+        entry(0x0111, 4, 1, kPixelsAt);      // StripOffsets
+        entry(0x0115, 3, 1, 3);              // SamplesPerPixel
+        entry(0x0116, 3, 1, h);              // RowsPerStrip
+        entry(0x0117, 4, 1, 12);             // StripByteCounts
+    };
+    b.push_back('I');
+    b.push_back('I');
+    u16(42);
+    u32(8);                                 // the directory of the first page
+    page(2, 2);
+    u32(122);                               // the directory of the second page
+    page(page2_w, page2_h);
+    u32(0);
+    u16(8);
+    u16(8);
+    u16(8);                                 // bits per sample
+    static const uint8_t kPixels[12] = {0xFF, 0, 0, 0, 0xFF, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF};
+    b.insert(b.end(), kPixels, kPixels + 12);
+    return b;
+}
+
 } // namespace
+
+// Two opaque BGRA pages of one size as the two pages of one TIFF. The way GDI+
+// writes several pages: the first page with the flag for several, every
+// further one as a page of the same file, then the flush.
+bool WriteTwoPageTiffForTest(
+    const uint8_t* page1,
+    const uint8_t* page2,
+    int w,
+    int h,
+    const std::wstring& path
+) {
+    if (!page1 || !page2 || w <= 0 || h <= 0 || path.empty()) return false;
+    EnsureGdiplusStarted();
+    CLSID clsid{};
+    if (!EncoderClsid(L"image/tiff", &clsid)) return false;
+    Gdiplus::Bitmap first(w, h, w * 4, PixelFormat32bppARGB, const_cast<BYTE*>(page1));
+    Gdiplus::Bitmap second(w, h, w * 4, PixelFormat32bppARGB, const_cast<BYTE*>(page2));
+    if (first.GetLastStatus() != Gdiplus::Ok || second.GetLastStatus() != Gdiplus::Ok) return false;
+
+    Gdiplus::EncoderParameters eps{};
+    eps.Count = 1;
+    eps.Parameter[0].Guid = Gdiplus::EncoderSaveFlag;
+    eps.Parameter[0].Type = Gdiplus::EncoderParameterValueTypeLong;
+    eps.Parameter[0].NumberOfValues = 1;
+    ULONG flag = static_cast<ULONG>(Gdiplus::EncoderValueMultiFrame);
+    eps.Parameter[0].Value = &flag;
+    if (first.Save(path.c_str(), &clsid, &eps) != Gdiplus::Ok) return false;
+    flag = static_cast<ULONG>(Gdiplus::EncoderValueFrameDimensionPage);
+    if (first.SaveAdd(&second, &eps) != Gdiplus::Ok) return false;
+    flag = static_cast<ULONG>(Gdiplus::EncoderValueFlush);
+    return first.SaveAdd(&eps) == Gdiplus::Ok;
+}
+
+} // namespace imgio
+} // namespace privateshot
 
 int RunImageFileIoSelfTest() {
     int fails = 0;
@@ -387,6 +476,69 @@ int RunImageFileIoSelfTest() {
     check(gif_read && !IsImageHeaderSizeAccepted(wide_gif.data(), wide_gif.size()) &&
               !DecodeImageBytesToBGRA(wide_gif.data(), wide_gif.size(), L".gif", out, ow, oh) && out.empty(),
           "a GIF whose canvas is over the limit is refused before it is decoded");
+    // A file with several pictures: each one is read on its own, and the first stays
+    // what the editor opens. The second page of the TIFF is the first one, turned.
+    const std::wstring f_two = scratch.add(L"privateshot_image_io_selftest_two_pages.tif");
+    const std::vector<uint8_t> quad_turned = ReferenceTurn(quad, qw, qh, 6);
+    const bool two_written = WriteTwoPageTiffForTest(quad.data(), quad_turned.data(), qw, qh, f_two);
+    const std::vector<uint8_t> two_pages = two_written ? ReadFileBytes(f_two) : std::vector<uint8_t>();
+    int frames = 0;
+    check(ReadFrameCount(two_pages.data(), two_pages.size(), frames) && frames == 2,
+          "a two-page TIFF counts as two pictures, read without decoding");
+    check(ReadFrameCount(png_bytes.data(), png_bytes.size(), frames) && frames == 1 &&
+              !ReadFrameCount(junk.data(), junk.size(), frames),
+          "an ordinary picture counts as one; a file no reader knows has no count");
+    check(DecodeImageBytesToBGRA(two_pages.data(), two_pages.size(), L".tif", out, ow, oh) && ow == qw && oh == qh && out == quad,
+          "the first picture of a two-page TIFF is the one the editor opens");
+    check(DecodeImageBytesToBGRA(two_pages.data(), two_pages.size(), L".tif", out, ow, oh, 1) &&
+              ow == qw && oh == qh && out == quad_turned,
+          "the second picture of a two-page TIFF decodes pixel exact");
+    check(!DecodeImageBytesToBGRA(two_pages.data(), two_pages.size(), L".tif", out, ow, oh, 2) &&
+              out.empty() && ow == 0 && oh == 0,
+          "a picture the file does not carry is refused, output empty");
+
+    // An animated GIF with two frames, written here as bytes: 8 x 8, two colours,
+    // the first frame white and the second black.
+    static const uint8_t kTwoFramesGif[] = {
+    0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0x08, 0x00, 0x08, 0x00, 0xF0, 0x00, 0x00, 0xFF, 0xFF, 0xFF,
+    0x00, 0x00, 0x00, 0x21, 0xF9, 0x04, 0x04, 0x0A, 0x00, 0x00, 0x00, 0x2C, 0x00, 0x00, 0x00, 0x00,
+    0x08, 0x00, 0x08, 0x00, 0x00, 0x02, 0x2D, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x80, 0x02, 0x00, 0x21, 0xF9, 0x04, 0x04, 0x0A, 0x00, 0x00, 0x00, 0x2C, 0x00, 0x00,
+    0x00, 0x00, 0x08, 0x00, 0x08, 0x00, 0x00, 0x02, 0x2D, 0x4C, 0x12, 0x11, 0x11, 0x11, 0x11, 0x42,
+    0x08, 0x21, 0x84, 0x10, 0x42, 0x08, 0x21, 0x84, 0x10, 0x04, 0x41, 0x10, 0x04, 0x41, 0x10, 0x04,
+    0x41, 0x10, 0x04, 0x41, 0x10, 0x04, 0x41, 0x10, 0x04, 0x41, 0x10, 0x04, 0x41, 0x10, 0x04, 0x41,
+    0x10, 0x08, 0x04, 0x02, 0x81, 0x02, 0x00, 0x3B,
+    };
+    // Colour of the middle pixel as luminance; -1 when the picture has the wrong size.
+    auto middle_grey = [&out, &ow, &oh]() -> int {
+        if (ow != 8 || oh != 8 || out.size() != 8u * 8u * 4u) return -1;
+        const uint8_t* p = out.data() + (4u * 8u + 4u) * 4u;
+        return (p[0] + p[1] + p[2]) / 3;
+    };
+    check(ReadFrameCount(kTwoFramesGif, sizeof(kTwoFramesGif), frames) && frames == 2,
+          "an animated GIF counts as two pictures");
+    check(DecodeImageBytesToBGRA(kTwoFramesGif, sizeof(kTwoFramesGif), L".gif", out, ow, oh) && middle_grey() > 220,
+          "the first frame of an animated GIF is white");
+    check(DecodeImageBytesToBGRA(kTwoFramesGif, sizeof(kTwoFramesGif), L".gif", out, ow, oh, 1) && middle_grey() < 40,
+          "the second frame of an animated GIF decodes, and is black");
+
+    // The size in the header refuses a later picture over the limit as well, before
+    // a decoder decodes it. The second page of the next two files claims 20000 x
+    // 20000 pixels, then 2 x 2; its size is readable either way.
+    const std::vector<uint8_t> huge_page_two = TwoPageTiffBytes(static_cast<uint16_t>(kMaxImageDim + 1), static_cast<uint16_t>(kMaxImageDim + 1));
+    const std::vector<uint8_t> small_page_two = TwoPageTiffBytes(2, 2);
+    check(ReadFrameSize(huge_page_two.data(), huge_page_two.size(), ow, oh, 1) && ow == kMaxImageDim + 1 && oh == kMaxImageDim + 1 &&
+              ReadFrameCount(huge_page_two.data(), huge_page_two.size(), frames) && frames == 2 &&
+              !IsImageHeaderSizeAccepted(huge_page_two.data(), huge_page_two.size(), 1) &&
+              IsImageHeaderSizeAccepted(huge_page_two.data(), huge_page_two.size(), 0) &&
+              !DecodeImageBytesToBGRA(huge_page_two.data(), huge_page_two.size(), L".tif", out, ow, oh, 1) && out.empty(),
+          "a later picture that claims a size over the limit is refused before it is decoded");
+    check(DecodeImageBytesToBGRA(small_page_two.data(), small_page_two.size(), L".tif", out, ow, oh, 1) &&
+              ow == 2 && oh == 2 && out.size() == 2u * 2u * 4u,
+          "a later picture within the limits decodes");
+
     err.clear();
     check(!DecodeImageFileToBGRA(L"does_not_exist.png", out, ow, oh, &err) && !err.empty(),
           "missing file rejected with a reason");

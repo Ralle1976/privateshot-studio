@@ -118,7 +118,8 @@ def test_the_live_way_reads_a_file_once_while_it_stays_as_it_is() -> None:
     # for no gain - it told the same as the next message does.
     assert "QuickContentFingerprint(full_path, still_ok)" not in remember
     assert remember.index("live_read_[fkey] = content_fp;") < remember.index("return flagged_now;")
-    assert "if (!ok_stream || skipped_tiny_image || (cancel_flag && cancel_flag->load())) {\n            return false;\n        }" in scan
+    # A file of nothing but tiny pages broke off as well; a tiny page in a file with readable pages did not.
+    assert "if (!ok_stream || (skipped_tiny_image && page_hits.empty()) || (cancel_flag && cancel_flag->load())) {\n            return false;\n        }" in scan
 
 
 def test_only_the_live_worker_touches_the_memory() -> None:

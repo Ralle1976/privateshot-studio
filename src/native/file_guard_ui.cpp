@@ -12,6 +12,7 @@
 #include "file_guard_ui.h"
 #include "export_policy.h"
 #include "ui_text.h"
+#include "ui_strings.h"
 
 #include <algorithm>
 #include <cmath>
@@ -484,6 +485,11 @@ bool FileGuardView::ConfirmRedactAction(
     const bool is_mail = (f.kind == GuardFileKind::MSG || f.kind == GuardFileKind::EML);
     const bool truncated = (f.pages_not_checked > 0 || !f.export_complete);
     const std::wstring trunc_note = TruncationNote(f);
+    // A file with several pictures leaves as a PDF with a page for each, never in place of the original
+    const bool multi_frame = (f.kind == GuardFileKind::IMAGE && f.total_pages > 1);
+    const std::wstring pictures_note = multi_frame
+        ? privateshot::ui::Str(privateshot::ui::UiKey::GuardMultiFrameNote, privateshot::ui::Num(f.total_pages))
+        : std::wstring();
     force_copy = false;
     redact_review_regions = false;
     delete_original_mail = false;
@@ -532,7 +538,7 @@ bool FileGuardView::ConfirmRedactAction(
     }
 
     const bool replace_mode = (controller_.GetReplaceMode() == GuardReplaceMode::REPLACE_ORIGINAL);
-    if (replace_mode && !truncated) {
+    if (replace_mode && !truncated && !multi_frame) {
         std::wstring q =
             L"M\u00F6chtest du die Originaldatei \u201E" + f.file_name +
             L"\u201C jetzt unwiderruflich geschw\u00E4rzt ersetzen?\n\n"
@@ -549,6 +555,7 @@ bool FileGuardView::ConfirmRedactAction(
         L"\u201C wird eine geschw\u00E4rzte Kopie (\u201E<Name>_geschwaerzt\u201C) im selben Ordner erstellt.\n\n"
         L"\u2022 Das Original bleibt unver\u00E4ndert und enth\u00E4lt weiterhin personenbezogene Daten.\n"
         L"\u2022 Eine vorhandene Datei wird nicht \u00FCberschrieben." + doubts_note +
+        (pictures_note.empty() ? std::wstring() : (L"\n\n" + pictures_note)) +
         (trunc_note.empty() ? std::wstring() : (L"\n\n" + trunc_note)) + L"\n\nKopie jetzt erstellen?";
     return MessageBoxW(hwnd, q.c_str(), L"PrivateShot Datei-W\u00E4chter \u2014 Geschw\u00E4rzte Kopie erstellen",
                        MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON1) == IDYES;

@@ -55,17 +55,17 @@ bool IsImageFileSizeAccepted(uint64_t bytes) {
     return bytes > 0 && bytes <= kMaxImageFileBytes;
 }
 
-bool IsImageHeaderSizeAccepted(const uint8_t* data, size_t len) {
+bool IsImageHeaderSizeAccepted(const uint8_t* data, size_t len, int frame) {
     // The size in the file's header, read without decoding a pixel: the frame
-    // Windows' own reader opens and, for a GIF, the canvas the picture is drawn
-    // on - the frame is only a piece of that canvas.
+    // Windows' own reader opens for picture number `frame` and, for a GIF, the
+    // canvas the picture is drawn on - the frame is only a piece of that canvas.
     //
     // A file no reader can open is refused as well. GDI+ takes every format it
     // knows without asking, and it lays out the whole picture as soon as it is
     // asked for one: a file that carries no readable size may carry a picture
     // as big as the memory of the machine.
     int w = 0, h = 0;
-    if (!ReadFrameSize(data, len, w, h)) return false;
+    if (!ReadFrameSize(data, len, w, h, frame)) return false;
     if (!IsImageSizeAccepted(w, h)) return false;
     int canvas_w = 0, canvas_h = 0;
     if (ReadGifCanvasSize(data, len, canvas_w, canvas_h) && !IsImageSizeAccepted(canvas_w, canvas_h)) return false;
@@ -97,23 +97,25 @@ bool DecodeImageBytesToBGRA(
     const std::wstring& ext_hint,
     std::vector<uint8_t>& out_bgra,
     int& out_w,
-    int& out_h
+    int& out_h,
+    int frame
 ) {
     out_bgra.clear();
     out_w = 0;
     out_h = 0;
-    if (!data || len == 0 || len > 0x7FFFFFFFu) return false;
+    if (frame < 0 || !data || len == 0 || len > 0x7FFFFFFFu) return false;
 
     // The size in the file's header refuses the picture before a decoder
     // decodes it. A file whose header no reader can read is refused here as
     // well: it would reach GDI+ unchecked, and GDI+ allocates the whole picture
     // as soon as it is asked for one.
-    if (!IsImageHeaderSizeAccepted(data, len)) return false;
+    if (!IsImageHeaderSizeAccepted(data, len, frame)) return false;
 
     // GDI+ knows every format of the app but WebP; Windows' own reader takes
-    // the rest and is the second way in.
-    if (ext_hint != L".webp" && DecodeImageViaGdiplus(data, len, out_bgra, out_w, out_h)) return true;
-    return DecodeImageViaWic(data, len, out_bgra, out_w, out_h);
+    // the rest and is the second way in. It is the only way to a picture after
+    // the first: GDI+ is asked for a file, never for one picture in it.
+    if (frame == 0 && ext_hint != L".webp" && DecodeImageViaGdiplus(data, len, out_bgra, out_w, out_h)) return true;
+    return DecodeImageViaWic(data, len, out_bgra, out_w, out_h, frame);
 }
 
 bool DecodeImageFileToBGRA(

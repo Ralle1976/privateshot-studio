@@ -44,12 +44,11 @@ BASELINE = {
     "console_attach.h": 0,
     "diag_pipe.cpp": 55,
     "diag_pipe.h": 1,
-    "dialogs_ui.cpp": 114,
-    # 375 since block N9: five folder and file names and two synthetic person lines of the guard's self-test - fixtures, no text.
-    "file_guard_engine.cpp": 375,
+    "dialogs_ui.cpp": 114,    # 385 since #65: the names of the fixtures of the multi-frame self-test block and its three synthetic lines, minus the label of an attachment page that now stands once - fixtures and no text; the index error of a picture replaced the one-page error
+    "file_guard_engine.cpp": 385,
     # 4 since block N9: the mark on the guard's own output, the separators, the digits, the space with the bracket - a name, no text.
-    "file_guard_output_name.h": 4,
-    "file_guard_ui.cpp": 277,
+    "file_guard_output_name.h": 4,    # 278 since #65: the empty line in front of the note on a file with several pictures - layout, no text
+    "file_guard_ui.cpp": 278,
     "fragment_anchor.cpp": 13,
     "image_file_io.cpp": 24,
     "image_orientation.cpp": 3,

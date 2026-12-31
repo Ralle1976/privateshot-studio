@@ -72,6 +72,16 @@ def test_native_selftest_reports_all_guarantees(image_file_io_output: str) -> No
         "a metafile dressed as a PNG, which GDI+ alone decodes, is refused before a decoder decodes it",
         "a file that claims a picture over the limit is refused before it is decoded",
         "a GIF whose canvas is over the limit is refused before it is decoded",
+        "a two-page TIFF counts as two pictures, read without decoding",
+        "an ordinary picture counts as one; a file no reader knows has no count",
+        "the first picture of a two-page TIFF is the one the editor opens",
+        "the second picture of a two-page TIFF decodes pixel exact",
+        "a picture the file does not carry is refused, output empty",
+        "an animated GIF counts as two pictures",
+        "the first frame of an animated GIF is white",
+        "the second frame of an animated GIF decodes, and is black",
+        "a later picture that claims a size over the limit is refused before it is decoded",
+        "a later picture within the limits decodes",
         "missing file rejected with a reason",
         "unsupported file extension rejected before reading",
         "empty file rejected with a reason",
@@ -201,14 +211,14 @@ def test_the_decoder_refuses_oversized_images() -> None:
     # header refuses a picture over the limits first, and a file Windows' own
     # reader does not know is refused as well: it would reach GDI+ unchecked.
     decode_bytes = _body(decoder, "bool DecodeImageBytesToBGRA(")
-    gate = "if (!IsImageHeaderSizeAccepted(data, len)) return false;"
+    gate = "if (!IsImageHeaderSizeAccepted(data, len, frame)) return false;"
     assert gate in decode_bytes, "a picture is decoded before the size in its header is known"
     assert decode_bytes.index(gate) < decode_bytes.index("DecodeImageViaGdiplus")
     assert decode_bytes.index(gate) < decode_bytes.index("DecodeImageViaWic")
     verdict = _body(decoder, "bool IsImageHeaderSizeAccepted(")
-    assert "if (!ReadFrameSize(data, len, w, h)) return false;" in verdict
+    assert "if (!ReadFrameSize(data, len, w, h, frame)) return false;" in verdict
     assert "if (!IsImageSizeAccepted(w, h)) return false;" in verdict
-    assert "bool IsImageHeaderSizeAccepted(const uint8_t* data, size_t len);" in _source("image_file_io.h")
+    assert "bool IsImageHeaderSizeAccepted(const uint8_t* data, size_t len, int frame = 0);" in _source("image_file_io.h")
 
 
 def test_a_file_no_reader_can_open_is_refused() -> None:
@@ -218,11 +228,11 @@ def test_a_file_no_reader_can_open_is_refused() -> None:
     checked, so it never reaches a decoder.
     """
     verdict = _body(_source("image_file_io.cpp"), "bool IsImageHeaderSizeAccepted(")
-    assert "if (!ReadFrameSize(data, len, w, h)) return false;" in verdict, (
+    assert "if (!ReadFrameSize(data, len, w, h, frame)) return false;" in verdict, (
         "a file no reader can open is not refused"
     )
     decode = _body(_source("image_file_io.cpp"), "bool DecodeImageBytesToBGRA(")
-    gate = "if (!IsImageHeaderSizeAccepted(data, len)) return false;"
+    gate = "if (!IsImageHeaderSizeAccepted(data, len, frame)) return false;"
     assert gate in decode
     assert decode.index(gate) < decode.index("DecodeImageViaGdiplus"), "GDI+ decodes a file no reader knows"
     assert decode.index(gate) < decode.index("DecodeImageViaWic"), "the WIC way in runs after a refusal"
@@ -248,19 +258,19 @@ def test_the_decoders_live_in_their_own_unit() -> None:
     """The way into a file and the decoders are two things: the file decides, the decoder decodes."""
     decoder = _source("image_file_io.cpp")
     assert "DecodeImageViaGdiplus(data, len, out_bgra, out_w, out_h)" in decoder
-    assert "DecodeImageViaWic(data, len, out_bgra, out_w, out_h)" in decoder
+    assert "DecodeImageViaWic(data, len, out_bgra, out_w, out_h, frame)" in decoder
     assert "Gdiplus::Bitmap::FromStream" not in decoder, "the GDI+ decode is back in the file's way in"
     assert "Gdiplus::Bitmap::FromStream" in _source("image_decode.cpp")
     # The public header of the module stays as it was: the header check keeps
     # its name and its place.
-    assert "bool IsImageHeaderSizeAccepted(const uint8_t* data, size_t len);" in _source("image_file_io.h")
-    assert "bool IsImageHeaderSizeAccepted(const uint8_t* data, size_t len);" not in _source("image_decode.h")
+    assert "bool IsImageHeaderSizeAccepted(const uint8_t* data, size_t len, int frame = 0);" in _source("image_file_io.h")
+    assert "bool IsImageHeaderSizeAccepted(const uint8_t* data, size_t len, int frame = 0);" not in _source("image_decode.h")
 
 
 def test_no_caller_reaches_a_decoder_around_the_header_check() -> None:
     """The decoders stand behind one way in. A caller that asks one of them directly skips the size in the header."""
     way_in = _body(_source("image_file_io.cpp"), "bool DecodeImageBytesToBGRA(")
-    gate = "if (!IsImageHeaderSizeAccepted(data, len)) return false;"
+    gate = "if (!IsImageHeaderSizeAccepted(data, len, frame)) return false;"
     for decoder in ("DecodeImageViaGdiplus(", "DecodeImageViaWic("):
         assert way_in.count(decoder) == 1
         assert way_in.index(gate) < way_in.index(decoder)

@@ -40,7 +40,9 @@
 #include "file_guard.h"
 #include "file_guard_output_name.h"
 #include "export_policy.h"
+#include "image_decode.h"
 #include "image_file_io.h"
+#include "ui_strings.h"
 #include "redaction_ops.h"
 
 #include <algorithm>
@@ -752,6 +754,7 @@ bool GetEncoderClsid(const wchar_t* mime, CLSID* out_clsid) {
 
 // Image decoding lives in image_file_io.* (shared with the editor's file open).
 using privateshot::imgio::DecodeImageBytesToBGRA;
+using privateshot::imgio::ReadFrameCount;
 
 void PaintBlackRedactionsInPlace(
     std::vector<uint8_t>& bgra,
@@ -2260,10 +2263,8 @@ bool StreamDocumentPages(
     if (out_incomplete) *out_incomplete = false;
 
     if (kind == GuardFileKind::IMAGE) {
-        if (only_page_index > 0) {
-            out_error = L"Bilddatei besitzt nur 1 Seite.";
-            return false;
-        }
+        // A file can carry more than one picture - a multi-page TIFF, an animated
+        // GIF or WebP. Every picture is a page, the way every page of a PDF is.
         uint64_t fsz = 0;
         FILETIME ftc{}, fta{}, ftw{};
         std::vector<uint8_t> raw_bytes;
@@ -2271,19 +2272,56 @@ bool StreamDocumentPages(
             out_error = L"Bilddatei konnte nicht gelesen werden.";
             return false;
         }
-        std::vector<uint8_t> bgra;
-        int w = 0, h = 0;
-        std::wstring ext = FileExtensionLower(path);
-        bool dec_ok = DecodeImageBytesToBGRA(raw_bytes.data(), raw_bytes.size(), ext, bgra, w, h);
-        InferenceEngine::SecureZeroAndVerify(raw_bytes);
-        if (!dec_ok) {
-            InferenceEngine::SecureZeroAndVerify(bgra);
+        int raw_frames = 0;
+        if (!ReadFrameCount(raw_bytes.data(), raw_bytes.size(), raw_frames)) {
+            InferenceEngine::SecureZeroAndVerify(raw_bytes);
             out_error = L"Bildformat konnte nicht dekodiert werden.";
             return false;
         }
-        bool keep_going = on_page(0, 1, L"Bild", bgra, w, h);
-        InferenceEngine::SecureZeroAndVerify(bgra);
-        (void)keep_going;
+        const int total_frames = std::min(raw_frames, kMaxPdfPagesToScan);
+        if (raw_frames > total_frames) {
+            if (out_pages_not_checked) *out_pages_not_checked = raw_frames - total_frames;
+            if (out_incomplete) *out_incomplete = true;
+        }
+        int p_start = (only_page_index >= 0) ? only_page_index : 0;
+        int p_end = (only_page_index >= 0) ? (only_page_index + 1) : total_frames;
+        if (p_start >= total_frames) {
+            InferenceEngine::SecureZeroAndVerify(raw_bytes);
+            out_error = L"Ung\u00FCltiger Bildseitenindex.";
+            return false;
+        }
+
+        const std::wstring ext = FileExtensionLower(path);
+        for (int p = p_start; p < p_end; ++p) {
+            if (is_cancelled()) break;
+            std::vector<uint8_t> bgra;
+            int w = 0, h = 0;
+            const bool dec_ok = DecodeImageBytesToBGRA(raw_bytes.data(), raw_bytes.size(), ext, bgra, w, h, p);
+            if (!dec_ok) {
+                InferenceEngine::SecureZeroAndVerify(bgra);
+                if (p == 0) {
+                    // The first picture stands for the file: does it not decode, the file cannot be read
+                    InferenceEngine::SecureZeroAndVerify(raw_bytes);
+                    out_error = L"Bildformat konnte nicht dekodiert werden.";
+                    return false;
+                }
+                // A later picture that does not decode is a page nobody checked: its content is neither checked nor carried over
+                if (out_pages_not_checked) ++(*out_pages_not_checked);
+                if (out_incomplete) *out_incomplete = true;
+                continue;
+            }
+            std::wstring label = L"Bild";
+            if (total_frames > 1) {
+                label += L' ';
+                label += std::to_wstring(p + 1);
+                label += L'/';
+                label += std::to_wstring(total_frames);
+            }
+            bool cont = on_page(p, total_frames, label, bgra, w, h);
+            InferenceEngine::SecureZeroAndVerify(bgra);
+            if (!cont) break;
+        }
+        InferenceEngine::SecureZeroAndVerify(raw_bytes);
         return true;
     }
 
@@ -2373,7 +2411,15 @@ bool StreamDocumentPages(
         size_t body_idx = 0;
         size_t att_idx = 0;
         int pdf_subpage = 0;
+        int att_frame = 0; // the picture of an image attachment: a file with several pictures is a page per picture
         std::wstring label;
+    };
+
+    // The label of an attachment's page: the name alone when the attachment has
+    // one page, the page in brackets behind it when it has several
+    auto attachment_label = [](const std::wstring& file_name, int page, int pages) -> std::wstring {
+        if (pages == 1) return L"Anhang: " + file_name;
+        return L"Anhang: " + file_name + L" (S. " + std::to_wstring(page) + L")";
     };
     std::vector<VirtualMailPage> vpages;
     for (size_t bi = 0; bi < body_pages.size(); ++bi) {
@@ -2390,11 +2436,25 @@ bool StreamDocumentPages(
     for (; ai < doc.attachments.size() && vpages.size() < static_cast<size_t>(kMaxPdfPagesToScan); ++ai) {
         const auto& att = *doc.attachments[ai];
         if (IsImageAttachmentExt(att.ext_low)) {
-            VirtualMailPage vp;
-            vp.kind_tag = 1;
-            vp.att_idx = ai;
-            vp.label = L"Anhang: " + att.file_name;
-            vpages.push_back(std::move(vp));
+            // An image attachment is a page per picture it carries, the way a PDF
+            // attachment is one per page. A picture count no reader can give
+            // leaves one page: it fails to decode below and is counted as not checked.
+            int frames = 1;
+            (void)ReadFrameCount(att.data.data(), att.data.size(), frames);
+            const size_t before = vpages.size();
+            for (int fr = 0; fr < frames && vpages.size() < static_cast<size_t>(kMaxPdfPagesToScan); ++fr) {
+                VirtualMailPage vp;
+                vp.kind_tag = 1;
+                vp.att_idx = ai;
+                vp.att_frame = fr;
+                vp.label = attachment_label(att.file_name, fr + 1, frames);
+                vpages.push_back(std::move(vp));
+            }
+            const int carried = static_cast<int>(vpages.size() - before);
+            if (frames > carried) {
+                not_checked += frames - carried;
+                incomplete = true;
+            }
         } else if (att.ext_low == L".pdf") {
             int sub_cnt = 0;
             int raw_sub = 0;
@@ -2405,9 +2465,7 @@ bool StreamDocumentPages(
                     vp.kind_tag = 2;
                     vp.att_idx = ai;
                     vp.pdf_subpage = sp;
-                    vp.label = (sub_cnt == 1)
-                        ? (L"Anhang: " + att.file_name)
-                        : (L"Anhang: " + att.file_name + L" (S. " + std::to_wstring(sp + 1) + L")");
+                    vp.label = attachment_label(att.file_name, sp + 1, sub_cnt);
                     vpages.push_back(std::move(vp));
                 }
                 const int carried = static_cast<int>(vpages.size() - before);
@@ -2455,7 +2513,7 @@ bool StreamDocumentPages(
             ok_page = RenderMailBodyPageToBGRA(body_pages[vp.body_idx], bgra, w, h);
         } else if (vp.kind_tag == 1) {
             const auto& att = *doc.attachments[vp.att_idx];
-            ok_page = DecodeImageBytesToBGRA(att.data.data(), att.data.size(), att.ext_low, bgra, w, h);
+            ok_page = DecodeImageBytesToBGRA(att.data.data(), att.data.size(), att.ext_low, bgra, w, h, vp.att_frame);
         } else if (vp.kind_tag == 2) {
             const auto& att = *doc.attachments[vp.att_idx];
             int dummy_tot = 0;
@@ -3288,10 +3346,12 @@ struct FileGuardController::Impl {
             cancel_flag,
             [&](int p_idx, int tot_pages, const std::wstring& p_label, std::vector<uint8_t>& bgra, int w, int h) -> bool {
                 if (cancel_flag && cancel_flag->load()) return false;
+                // A tiny page is an icon or a thumbnail: nothing to read in it. It is left out,
+                // and a file of nothing but tiny pages is skipped after the stream.
                 if (kind == GuardFileKind::IMAGE && IsTinyIconOrThumbnailDimensions(w, h)) {
                     InferenceEngine::SecureZeroAndVerify(bgra);
                     skipped_tiny_image = true;
-                    return false;
+                    return true;
                 }
                 doc_total_pages = tot_pages;
 
@@ -3327,7 +3387,7 @@ struct FileGuardController::Impl {
             &incomplete
         );
 
-        if (!ok_stream || skipped_tiny_image || (cancel_flag && cancel_flag->load())) {
+        if (!ok_stream || (skipped_tiny_image && page_hits.empty()) || (cancel_flag && cancel_flag->load())) {
             return false;
         }
 
@@ -4057,6 +4117,9 @@ bool FileGuardController::RedactAndReplaceFinding(
 
     // A copy is the default; the original itself is only replaced when the user switched that on.
     const bool is_mail = (snap.kind == GuardFileKind::MSG || snap.kind == GuardFileKind::EML);
+    // A file with several pictures goes out as a PDF with a page for each, the way a mail does:
+    // never in place of the original.
+    const bool multi_frame = (snap.kind == GuardFileKind::IMAGE && snap.total_pages > 1);
     GuardReplaceMode replace_mode = GuardReplaceMode::COPY_BESIDE;
     {
         std::lock_guard<std::mutex> lk(impl_->state_mu_);
@@ -4067,7 +4130,12 @@ bool FileGuardController::RedactAndReplaceFinding(
     const bool truncated = snap.pages_not_checked > 0 || !snap.export_complete;
     const std::wstring truncated_hint =
         L"Nicht gepr\u00FCft: " + std::to_wstring(snap.pages_not_checked) + L" Seite(n) / Anh\u00E4nge.";
-    const bool wants_in_place = !force_copy && !is_mail && replace_mode == GuardReplaceMode::REPLACE_ORIGINAL;
+    const bool asks_in_place = !force_copy && !is_mail && replace_mode == GuardReplaceMode::REPLACE_ORIGINAL;
+    if (asks_in_place && multi_frame) {
+        out_error = ui::Str(ui::UiKey::GuardMultiFrameNotReplaced);
+        return false;
+    }
+    const bool wants_in_place = asks_in_place && !multi_frame;
     if (wants_in_place && truncated) {
         out_error = truncated_hint +
                     L" Das Original wird deshalb nicht ersetzt. Bitte stattdessen eine geschw\u00E4rzte Kopie erstellen.";
@@ -4115,7 +4183,7 @@ bool FileGuardController::RedactAndReplaceFinding(
         return finalize(regs);
     };
 
-    if (snap.kind == GuardFileKind::IMAGE) {
+    if (snap.kind == GuardFileKind::IMAGE && !multi_frame) {
         std::wstring out_ext = FileExtensionLower(snap.file_path);
         if (out_ext == L".webp") out_ext = L".png"; // there is no WebP encoder, so the copy is written as PNG
         std::wstring target_path = in_place ? snap.file_path : FindFreeRedactedCopyPath(parent_dir, stem, out_ext);
@@ -4178,7 +4246,7 @@ bool FileGuardController::RedactAndReplaceFinding(
         }
         out_result_path = target_path;
     } else {
-        // PDF, MSG, or EML -> Flattened Image-PDF 1.4 (0 copyable text layer underneath!)
+        // PDF, MSG, EML, or an image with several pictures -> Flattened Image-PDF 1.4 (0 copyable text layer underneath!)
         std::wstring target_pdf = in_place ? snap.file_path : FindFreeRedactedCopyPath(parent_dir, stem, L".pdf");
         std::wstring tmp_pdf = target_pdf + L".ps_guard_tmp";
 
@@ -4810,6 +4878,66 @@ bool CreateManyPagePdf(const std::wstring& path, int page_count) {
     return WriteFlattenedJpegPdf14ToFile(pages, path);
 }
 
+// Base64 for a mail fixture, in lines of 76 characters the way MIME writes it.
+std::string Base64Lines(const std::vector<uint8_t>& bytes) {
+    static const char* const kAlphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    std::string out;
+    for (size_t i = 0; i < bytes.size(); i += 3) {
+        const uint32_t a = bytes[i];
+        const uint32_t b = (i + 1 < bytes.size()) ? bytes[i + 1] : 0;
+        const uint32_t c = (i + 2 < bytes.size()) ? bytes[i + 2] : 0;
+        const uint32_t triple = (a << 16) | (b << 8) | c;
+        out += kAlphabet[(triple >> 18) & 63u];
+        out += kAlphabet[(triple >> 12) & 63u];
+        out += (i + 1 < bytes.size()) ? kAlphabet[(triple >> 6) & 63u] : '=';
+        out += (i + 2 < bytes.size()) ? kAlphabet[triple & 63u] : '=';
+        if (out.size() % 78 == 76) out += "\r\n";
+    }
+    return out;
+}
+
+// A mail whose only finding is on the second picture of its TIFF attachment: the text
+// of the mail carries nothing.
+bool CreateEmlWithTwoPageTiff(
+    const std::wstring& path,
+    const std::vector<uint8_t>& first_page,
+    const std::vector<uint8_t>& second_page
+) {
+    const std::wstring tif = path + L".tiff";
+    if (!privateshot::imgio::WriteTwoPageTiffForTest(first_page.data(), second_page.data(), 960, 480, tif)) return false;
+    std::vector<uint8_t> tif_bytes;
+    FILETIME ftc{}, fta{}, ftw{};
+    uint64_t sz = 0;
+    const bool read = ReadFileMetaAndBytes(tif, true, sz, ftc, fta, ftw, &tif_bytes);
+    DeleteFileW(ToExtendedPath(tif).c_str());
+    if (!read) return false;
+    const std::string eml =
+        "From: Buchhaltung\r\n"
+        "To: Archiv\r\n"
+        "Subject: Beleg mit zwei Seiten\r\n"
+        "MIME-Version: 1.0\r\n"
+        "Content-Type: multipart/mixed; boundary=\"ps-guard-boundary\"\r\n"
+        "\r\n"
+        "--ps-guard-boundary\r\n"
+        "Content-Type: text/plain; charset=\"utf-8\"\r\n"
+        "Content-Transfer-Encoding: quoted-printable\r\n"
+        "\r\n"
+        "Guten Tag,\r\n\r\nAnbei der Beleg.\r\n"
+        "--ps-guard-boundary\r\n"
+        "Content-Type: image/tiff; name=\"scan.tif\"\r\n"
+        "Content-Disposition: attachment; filename=\"scan.tif\"\r\n"
+        "Content-Transfer-Encoding: base64\r\n"
+        "\r\n" +
+        Base64Lines(tif_bytes) + "\r\n"
+        "--ps-guard-boundary--\r\n";
+    InferenceEngine::SecureZeroAndVerify(tif_bytes);
+    std::ofstream ofs(ToExtendedPath(path), std::ios::binary | std::ios::trunc);
+    if (!ofs) return false;
+    ofs.write(eml.data(), static_cast<std::streamsize>(eml.size()));
+    ofs.flush();
+    return ofs.good();
+}
+
 } // namespace
 
 int RunFileGuardSelfTest() {
@@ -5241,6 +5369,144 @@ int RunFileGuardSelfTest() {
                       << " copied=" << mail_copied << " err=" << WideToUtf8(err) << "\n";
             return cleanup_all(94);
         }
+    }
+
+    // 5c) A file with several pictures is a page per picture. A two-page TIFF whose second page alone carries
+    //     the finding is flagged on that page, in a folder and as a mail attachment; the first picture alone is
+    //     no finding. The copy is a PDF with a page per picture, never in place of the original, and the
+    //     copy carries no finding.
+    {
+        const std::wstring frames_dir = JoinWinPath(extra_dir, L"frames");
+        const std::wstring two_pages = JoinWinPath(frames_dir, L"zwei_seiten.tif");
+        const std::wstring two_pages_copy = JoinWinPath(frames_dir, L"zwei_seiten_geschwaerzt.pdf");
+        const std::wstring mail_tif = JoinWinPath(frames_dir, L"anfrage_mit_tif.eml");
+        const std::wstring mail_tif_copy = JoinWinPath(frames_dir, L"anfrage_mit_tif_geschwaerzt.pdf");
+        const std::wstring plain_copy = JoinWinPath(frames_dir, L"pruefung.pdf");
+        std::vector<uint8_t> first_page, second_page;
+        RenderSyntheticTextLinesBGRA(960, 480, { { 56.0f, 72.0f, L"Synthetischer Testbeleg (Keine Echtdaten)" } }, first_page);
+        RenderSyntheticTextLinesBGRA(
+            960,
+            480,
+            {
+                { 56.0f, 72.0f, L"Markus Weber" },
+                { 56.0f, 260.0f, L"IBAN: DE89370400440532013000" }
+            },
+            second_page
+        );
+        CreateDirectoryW(ToExtendedPath(frames_dir).c_str(), nullptr);
+        if (!privateshot::imgio::WriteTwoPageTiffForTest(first_page.data(), second_page.data(), 960, 480, two_pages) ||
+            !CreateEmlWithTwoPageTiff(mail_tif, first_page, second_page)) {
+            ctrl.Shutdown();
+            std::cerr << "[FAIL] Could not create the two-page TIFF fixtures.\n";
+            return cleanup_all(106);
+        }
+        ctrl.StartScanSingleFolder(frames_dir);
+        if (!WaitScanFinished(ctrl, 120000)) {
+            ctrl.Shutdown();
+            std::cerr << "[FAIL] Scan of the two-page TIFF fixtures timed out.\n";
+            return cleanup_all(107);
+        }
+
+        GuardFinding tif_f, mail_f;
+        for (const auto& f : ctrl.GetFindingsSnapshot()) {
+            if (CanonicalPathKey(f.file_path) == CanonicalPathKey(two_pages)) tif_f = f;
+            if (CanonicalPathKey(f.file_path) == CanonicalPathKey(mail_tif)) mail_f = f;
+        }
+        // Two pictures are two pages; the first alone is no finding, the second is one. Nothing is left unchecked.
+        const bool tif_ok = tif_f.uid != 0 && tif_f.total_pages == 2 && tif_f.pages.size() == 2 &&
+                            tif_f.pages[0].page_index == 0 && tif_f.pages[0].regions.empty() &&
+                            tif_f.pages[1].page_index == 1 && !tif_f.pages[1].regions.empty() &&
+                            tif_f.pages_not_checked == 0 && tif_f.export_complete;
+        // The mail: its text, the first picture (no finding) and the second picture (the finding).
+        const bool mail_ok = mail_f.uid != 0 && mail_f.total_pages == 3 && mail_f.pages.size() == 3 &&
+                             mail_f.pages[1].page_index == 1 && mail_f.pages[1].regions.empty() &&
+                             mail_f.pages[2].page_index == 2 && !mail_f.pages[2].regions.empty() &&
+                             mail_f.pages_not_checked == 0 && mail_f.export_complete;
+
+        // The editor loads the page the finding is on: the second picture.
+        std::vector<uint8_t> ed_bgra;
+        int ew = 0, eh = 0;
+        std::vector<PS_Token> ed_toks;
+        std::vector<PS_Region> ed_regs;
+        std::wstring res_path, err;
+        bool ed_tif_ok = ctrl.LoadFindingPageForEditor(tif_f.uid, 1, ed_bgra, ew, eh, ed_toks, ed_regs, err);
+        ed_tif_ok = ed_tif_ok && ew == 960 && eh == 480 && !ed_regs.empty();
+        InferenceEngine::SecureZeroAndVerify(ed_bgra);
+        bool ed_mail_ok = ctrl.LoadFindingPageForEditor(mail_f.uid, 2, ed_bgra, ew, eh, ed_toks, ed_regs, err);
+        ed_mail_ok = ed_mail_ok && ew == 960 && eh == 480 && !ed_regs.empty();
+        InferenceEngine::SecureZeroAndVerify(ed_bgra);
+
+        uint64_t tif_sz = 0, tif_sz_after = 0;
+        FILETIME tftc{}, tfta{}, tftw{};
+        bool tif_fp_ok = false, tif_fp_ok_after = false;
+        ReadFileMetaAndBytes(two_pages, false, tif_sz, tftc, tfta, tftw, nullptr);
+        const uint64_t tif_fp = QuickContentFingerprint(two_pages, tif_fp_ok);
+
+        // Replace mode is refused with its reason; a copy is a PDF with two pages, with the open doubts
+        // redacted the way the confirmation offers; the original stays as it was.
+        const std::wstring not_replaced = privateshot::ui::Str(privateshot::ui::UiKey::GuardMultiFrameNotReplaced);
+        ctrl.SetReplaceMode(GuardReplaceMode::REPLACE_ORIGINAL);
+        const bool tif_not_replaced = !ctrl.RedactAndReplaceFinding(tif_f.uid, -1, nullptr, false, res_path, err) &&
+                                      err.find(not_replaced) != std::wstring::npos;
+        ctrl.SetReplaceMode(GuardReplaceMode::COPY_BESIDE);
+        const bool tif_copied =
+            ctrl.RedactAndReplaceFinding(tif_f.uid, -1, nullptr, false, res_path, err, false, true) && res_path == two_pages_copy;
+        const bool mail_copied =
+            ctrl.RedactAndReplaceFinding(mail_f.uid, -1, nullptr, false, res_path, err) && res_path == mail_tif_copy &&
+            GetFileAttributesW(ToExtendedPath(mail_tif).c_str()) != INVALID_FILE_ATTRIBUTES;
+        const uint64_t tif_fp_after = QuickContentFingerprint(two_pages, tif_fp_ok_after);
+        ReadFileMetaAndBytes(two_pages, false, tif_sz_after, tftc, tfta, tftw, nullptr);
+
+        int tif_copy_pages = 0, mail_copy_pages = 0;
+        {
+            std::vector<uint8_t> bytes;
+            FILETIME ftc{}, fta{}, ftw{};
+            if (ReadFileMetaAndBytes(two_pages_copy, true, dummy_sz, ftc, fta, ftw, &bytes)) {
+                (void)QueryPdfPageCountFromBytes(bytes.data(), bytes.size(), tif_copy_pages);
+            }
+            InferenceEngine::SecureZeroAndVerify(bytes);
+            if (ReadFileMetaAndBytes(mail_tif_copy, true, dummy_sz, ftc, fta, ftw, &bytes)) {
+                (void)QueryPdfPageCountFromBytes(bytes.data(), bytes.size(), mail_copy_pages);
+            }
+            InferenceEngine::SecureZeroAndVerify(bytes);
+        }
+
+        if (!tif_ok || !mail_ok || !ed_tif_ok || !ed_mail_ok || !tif_not_replaced || !tif_copied || !mail_copied ||
+            !tif_fp_ok || !tif_fp_ok_after || tif_fp != tif_fp_after || tif_sz != tif_sz_after ||
+            tif_copy_pages != 2 || mail_copy_pages != 3) {
+            ctrl.Shutdown();
+            std::cerr << "[FAIL] Multi-frame images: tif_pages=" << tif_f.total_pages << " mail_pages=" << mail_f.total_pages
+                      << " editor_tif=" << ed_tif_ok << " editor_mail=" << ed_mail_ok << " not_replaced=" << tif_not_replaced
+                      << " copied=" << tif_copied << " mail_copied=" << mail_copied
+                      << " original_unchanged=" << (tif_fp_ok && tif_fp_ok_after && tif_fp == tif_fp_after && tif_sz == tif_sz_after)
+                      << " copy_pages=" << tif_copy_pages << " mail_copy_pages=" << mail_copy_pages
+                      << " err=" << WideToUtf8(err) << "\n";
+            return cleanup_all(108);
+        }
+
+        // The copy, read under a plain name, carries no finding: the second picture is redacted in it.
+        if (!CopyFileW(ToExtendedPath(two_pages_copy).c_str(), ToExtendedPath(plain_copy).c_str(), FALSE)) {
+            ctrl.Shutdown();
+            std::cerr << "[FAIL] The copy of the two-page TIFF could not be put under a plain name.\n";
+            return cleanup_all(109);
+        }
+        ctrl.StartScanSingleFolder(frames_dir);
+        if (!WaitScanFinished(ctrl, 120000)) {
+            ctrl.Shutdown();
+            std::cerr << "[FAIL] Re-scan of the two-page TIFF folder timed out.\n";
+            return cleanup_all(110);
+        }
+        bool copy_clean = true;
+        for (const auto& f : ctrl.GetFindingsSnapshot()) {
+            if (CanonicalPathKey(f.file_path) == CanonicalPathKey(plain_copy)) copy_clean = false;
+        }
+        if (!copy_clean) {
+            ctrl.Shutdown();
+            std::cerr << "[FAIL] Multi-frame images: the redacted copy, read under a plain name, carries a finding.\n";
+            return cleanup_all(111);
+        }
+        std::cout << "[PASS] multi-frame images: a page per picture, in a folder and as a mail attachment; "
+                     "the copy is a PDF with a page for each, never in place of the original, and carries no finding\n";
     }
 
     // 6) Live-Watcher real-time event detection + WM_GUARD_UPDATE (wParam == 1)

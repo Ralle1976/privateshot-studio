@@ -34,6 +34,10 @@ constexpr Row kRows[] = {
     {L"Lernschritt nur im Arbeitsspeicher", L"Learning step in memory only"},  // LearningNotWrittenTitle
     // The toast for a deep scan the user clicked for, whose image was gone when it finished.
     {L"LFM Tiefenscan verworfen: Das Bild wurde inzwischen ersetzt, neu aufgenommen oder gespeichert.", L"LFM deep scan discarded: the image was replaced, recaptured or saved in the meantime."},  // DeepScanDiscarded
+    // The File Guard on a file with several pictures: what the copy is (the number of pictures is {0}).
+    {L"Die Datei tr\u00E4gt {0} Bilder: Die Kopie ist ein PDF (\u201E<Stammname>_geschwaerzt.pdf\u201C) mit einem Bild pro Seite. Das Original bleibt, es wird nicht ersetzt.", L"The file carries {0} pictures: the copy is a PDF (\u201C<name>_geschwaerzt.pdf\u201D) with one picture per page. The original stays and is not replaced."},  // GuardMultiFrameNote
+    // The same from the engine when replace mode is asked for all the same.
+    {L"Nicht ersetzt: Eine Datei mit mehreren Bildern wird als geschw\u00E4rztes PDF kopiert, nie an Stelle des Originals. Bitte eine geschw\u00E4rzte Kopie erstellen.", L"Not replaced: a file with several pictures is copied as a redacted PDF, never in place of the original. Please create a redacted copy."},  // GuardMultiFrameNotReplaced
 };
 
 static_assert(sizeof(kRows) / sizeof(kRows[0]) == static_cast<size_t>(UiKey::Count), "every key has its row");

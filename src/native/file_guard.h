@@ -57,6 +57,8 @@ struct GuardFinding {
     int pages_not_checked = 0;
     // false when content exists that a redacted export cannot carry over (unsupported attachments, unreadable pages)
     bool export_complete = true;
+    // The pages of the file: the pages of a PDF; the text pages and attachments of a mail; the pictures
+    // of an image - one for a photo, one per picture of a multi-page TIFF or an animated GIF
     int total_pages = 1;
     int total_redact = 0;
     int total_review = 0;
@@ -130,6 +132,7 @@ public:
 
     // Writes the redacted result: a copy beside the original, or the original itself in replace mode. Refused when the
     // file changed since the scan, and whenever pages or attachments were left unchecked but the original should go.
+    // An image with several pictures leaves as a PDF copy with a page for each, never in place of the original.
     bool RedactAndReplaceFinding(
         uint64_t finding_uid,
         int edited_page_index,

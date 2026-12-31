@@ -76,5 +76,5 @@ Wer optional den multimodalen zweiten Tiefenscan für schwierigen Fließtext akt
 ## Ehrliche Grenzen & Mitwirken
 
 - Automatisch erkannt wird **gedruckter Text** — keine Gesichter, Handschriften oder Stempel (dafür manuelle Maske `M` nutzen).
-- Der Datei-Wächter (`F9`) prüft Bilder, PDFs (bis 50 Seiten, Export als abgeflachtes Bild-PDF ohne Textschicht), `.msg` und `.eml` — keine `.docx`/`.xlsx`/`.pptx` und keine Datei-Metadaten (EXIF).
+- Der Datei-Wächter (`F9`) prüft Bilder (mehrbildige Dateien wie mehrseitige TIFFs oder animierte GIFs: ein Bild pro Seite, die Kopie ist ein PDF), PDFs (bis 50 Seiten, Export als abgeflachtes Bild-PDF ohne Textschicht), `.msg` und `.eml` — keine `.docx`/`.xlsx`/`.pptx` und keine Datei-Metadaten (EXIF).
 - Fehler melden, Ideen teilen oder mitentwickeln: [**Issues**](https://github.com/Ralle1976/privateshot-studio/issues) · [**Discussions**](https://github.com/Ralle1976/privateshot-studio/discussions) · [**CONTRIBUTING.md**](CONTRIBUTING.md)
