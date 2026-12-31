@@ -227,6 +227,46 @@ int RunKnowledgePackTest() {
     return 0;
 }
 
+// A command line that names --merge-knowledge-pack or --yes carries nothing else: the pack
+// once, with its file, and --yes on either side of it. Every other switch either ends the
+// process inside the parse loop - the pack would be dropped without a word - or starts the
+// window, where a merge has no place. The line is read as a whole before the parse loop
+// runs, so the order of the arguments decides nothing. Returns 0 for a line without both or
+// with only them, 2 after saying on stderr what is wrong.
+int CheckMergePackCommandLine(int argc, wchar_t** argv) {
+    bool named = false;
+    for (int i = 1; i < argc; ++i) {
+        named = named || wcscmp(argv[i], L"--merge-knowledge-pack") == 0 || wcscmp(argv[i], L"--yes") == 0;
+    }
+    if (!named) return 0;
+    int packs = 0;
+    for (int i = 1; i < argc; ++i) {
+        if (wcscmp(argv[i], L"--yes") == 0) continue;
+        if (wcscmp(argv[i], L"--merge-knowledge-pack") == 0) {
+            if (packs > 0) {
+                std::cerr << "[FAIL] --merge-knowledge-pack specified more than once.\n";
+                return 2;
+            }
+            if (i + 1 >= argc || argv[i + 1][0] == L'-' || argv[i + 1][0] == L'\0') {
+                std::cerr << "[FAIL] --merge-knowledge-pack requires a file path.\n";
+                return 2;
+            }
+            ++packs;
+            ++i;
+            continue;
+        }
+        std::wcerr << L"[FAIL] --merge-knowledge-pack and --yes cannot be combined with: " << argv[i] << L"\n";
+        std::wcerr.flush();
+        std::cerr << "Run 'PrivateShot.exe --help' for usage.\n";
+        return 2;
+    }
+    if (packs == 0) {
+        std::cerr << "[FAIL] --yes requires --merge-knowledge-pack <file>.\n";
+        return 2;
+    }
+    return 0;
+}
+
 // --merge-knowledge-pack without PRIVATESHOT_HEURISTICS_PATH writes into the own learning
 // profile. The command names that target (no path) and goes on only after "Ja". A pipe or a
 // closed stdin answers nothing, which declines; --yes skips the question for scripts.
@@ -645,7 +685,8 @@ void PrintCliUsage(std::ostream& out) {
         << "  --validate-knowledge-pack <f>   Validate a Zero-PII Knowledge Pack JSON file\n"
         << "  --export-knowledge-pack <f>     Export a Zero-PII Knowledge Pack JSON file\n"
         << "  --merge-knowledge-pack <f>      Merge a Zero-PII Knowledge Pack JSON file (asks before\n"
-        << "                                  writing the own learning profile; --yes skips the question)\n"
+        << "                                  writing the own learning profile; no other option but --yes)\n"
+        << "  --yes                           With --merge-knowledge-pack, before or after it: skip the question\n"
         << "  --bench <in.png> <out.json>     Benchmark detection on a synthetic image\n"
         << "  --dev-diag <in.png> <out.json>  Run isolated developer diagnostics (see --dev-diag --help)\n\n"
         << "Self-tests & proof renderers:\n"
@@ -660,6 +701,8 @@ void PrintCliUsage(std::ostream& out) {
         << "  --test-snip-overlay [dir]      Run snip overlay self-tests (dir: write the keyboard-choice proof)\n"
         << "  --test-scroll-capture           Run scroll stitcher & capture self-tests\n"
         << "  --test-session-tray             Run session tray self-tests\n"
+        << "  --test-session-limits           Run session limits (elevation/single-instance) self-tests\n"
+        << "  --test-settings                 Run settings file atomic-write & bounds self-tests\n"
         << "  --test-editor-view [dir]        Run editor pan/zoom self-tests\n"
         << "  --test-file-guard               Run file guard self-tests\n"
         << "  --test-diag-pipe                Run diagnostic pipe self-tests\n"

@@ -187,7 +187,16 @@ int wmain(int argc, wchar_t** argv) {
     bool cli_enable_diag_pipe = false;
     bool cli_enable_ip_address = false;
     bool cli_open_guard_tab = false;
+    bool cli_yes = false;
     std::wstring cli_open_image;
+    std::wstring cli_merge_pack;
+    // --merge-knowledge-pack and --yes stand alone on a command line. The check reads the
+    // whole line before the loop, so no switch below ends the process or opens the window
+    // with a pack still waiting, whichever side of the pack it stands on.
+    if (const int merge_line_rc = CheckMergePackCommandLine(argc, argv); merge_line_rc != 0) {
+        std::cerr.flush();
+        return merge_line_rc;
+    }
     for (int i = 1; i < argc; ++i) {
         if (wcscmp(argv[i], L"--help") == 0 || wcscmp(argv[i], L"-h") == 0) {
             PrintCliUsage(std::cout);
@@ -307,37 +316,21 @@ int wmain(int argc, wchar_t** argv) {
                       << "}\n";
             return ok ? 0 : 1;
         }
+        if (wcscmp(argv[i], L"--yes") == 0) {
+            cli_yes = true;
+            continue;
+        }
         if (wcscmp(argv[i], L"--merge-knowledge-pack") == 0) {
-            if (i + 1 >= argc || argv[i + 1][0] == L'-') {
+            if (!cli_merge_pack.empty()) {
+                std::cerr << "[FAIL] --merge-knowledge-pack specified more than once.\n";
+                return 2;
+            }
+            if (i + 1 >= argc || argv[i + 1][0] == L'-' || argv[i + 1][0] == L'\0') {
                 std::cerr << "[FAIL] --merge-knowledge-pack requires a file path.\n";
                 return 2;
             }
-            bool yes_flag = false;
-            for (int j = 0; j < argc; ++j) yes_flag = yes_flag || (wcscmp(argv[j], L"--yes") == 0);
-            const bool own_profile = (GetEnvironmentVariableW(L"PRIVATESHOT_HEURISTICS_PATH", nullptr, 0) == 0);
-            if (own_profile && !yes_flag && !ConfirmMergeIntoOwnProfile()) {
-                std::cout << "{\"ok\": false, \"error\": \"cancelled_before_write\"}\n";
-                std::cout.flush();
-                std::cerr.flush();
-                return 1;
-            }
-            InferenceEngine eng;
-            if (!eng.InitializeFromEmbeddedResources(4, true)) {
-                std::cerr << "{\"ok\": false, \"error\": \"engine_init_failed\"}\n";
-                return 2;
-            }
-            PS_KnowledgePackReport rep{};
-            bool ok = eng.MergeKnowledgePackFile(argv[i + 1], rep, true);
-            std::cout << "{\n"
-                      << "  \"ok\": " << (ok ? "true" : "false") << ",\n"
-                      << "  \"pack_version\": " << rep.pack_version << ",\n"
-                      << "  \"s1_dim\": " << rep.s1_dim << ",\n"
-                      << "  \"regex_count\": " << rep.regex_count << ",\n"
-                      << "  \"merged_new_regex_count\": " << rep.merged_new_regex_count << ",\n"
-                      << "  \"s1_seed_confidence\": " << rep.s1_seed_confidence << ",\n"
-                      << "  \"error\": \"" << rep.error << "\"\n"
-                      << "}\n";
-            return ok ? 0 : 1;
+            cli_merge_pack = argv[++i];
+            continue;
         }
         if (wcscmp(argv[i], L"--bench") == 0) {
             if (i + 2 >= argc || argv[i + 1][0] == L'-' || argv[i + 2][0] == L'-') {
@@ -594,6 +587,43 @@ int wmain(int argc, wchar_t** argv) {
         std::cerr << "Run 'PrivateShot.exe --help' for usage.\n";
         std::cerr.flush();
         return 2;
+    }
+
+    if (cli_yes && cli_merge_pack.empty()) {
+        std::cerr << "[FAIL] --yes requires --merge-knowledge-pack <file>.\n";
+        std::cerr.flush();
+        return 2;
+    }
+    if (!cli_merge_pack.empty()) {
+        if (!cli_open_image.empty() || cli_open_guard_tab || cli_enable_diag_pipe || cli_enable_ip_address || g_bg_test.active) {
+            std::cerr << "[FAIL] --merge-knowledge-pack cannot be combined with GUI options.\n";
+            std::cerr.flush();
+            return 2;
+        }
+        const bool own_profile = (GetEnvironmentVariableW(L"PRIVATESHOT_HEURISTICS_PATH", nullptr, 0) == 0);
+        if (own_profile && !cli_yes && !ConfirmMergeIntoOwnProfile()) {
+            std::cout << "{\"ok\": false, \"error\": \"cancelled_before_write\"}\n";
+            std::cout.flush();
+            std::cerr.flush();
+            return 1;
+        }
+        InferenceEngine eng;
+        if (!eng.InitializeFromEmbeddedResources(4, true)) {
+            std::cerr << "{\"ok\": false, \"error\": \"engine_init_failed\"}\n";
+            return 2;
+        }
+        PS_KnowledgePackReport rep{};
+        bool ok = eng.MergeKnowledgePackFile(cli_merge_pack.c_str(), rep, true);
+        std::cout << "{\n"
+                  << "  \"ok\": " << (ok ? "true" : "false") << ",\n"
+                  << "  \"pack_version\": " << rep.pack_version << ",\n"
+                  << "  \"s1_dim\": " << rep.s1_dim << ",\n"
+                  << "  \"regex_count\": " << rep.regex_count << ",\n"
+                  << "  \"merged_new_regex_count\": " << rep.merged_new_regex_count << ",\n"
+                  << "  \"s1_seed_confidence\": " << rep.s1_seed_confidence << ",\n"
+                  << "  \"error\": \"" << rep.error << "\"\n"
+                  << "}\n";
+        return ok ? 0 : 1;
     }
 
     // The limits of the session come before anything of the program exists
