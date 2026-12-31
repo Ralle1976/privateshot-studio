@@ -444,7 +444,9 @@ int RunDevDiagCli(int argc, wchar_t** argv) {
                 auto t0 = std::chrono::steady_clock::now();
                 auto toks1 = eng.ExtractTokensFromBGRA(bgra1, w1, h1);
                 auto t_ocr = std::chrono::steady_clock::now();
-                auto regs1 = eng.ClassifyTokens(toks1);
+                // With the picture, as the editor judges a scan: the second reading of the
+                // segments runs here too, so the diagnosis shows what the product shows.
+                auto regs1 = eng.ClassifyTokens(toks1, &bgra1, w1, h1);
                 auto t_cls = std::chrono::steady_clock::now();
                 double ocr_ms = std::chrono::duration<double, std::milli>(t_ocr - t0).count();
                 double s1_ms = std::chrono::duration<double, std::milli>(t_cls - t_ocr).count();

@@ -98,7 +98,35 @@ void RunAboutDialog(HWND owner_hwnd) {
 
 void RunShortcutsAndAiDialog(HWND owner_hwnd) {
     if (!g_app) return;
+    const uint64_t judgement_before = g_app->engine.JudgementGeneration();
     privateshot::dialogs::RunShortcutsAndAiDialog(owner_hwnd, BuildDialogHost());
+    if (!g_app || g_app->engine.JudgementGeneration() == judgement_before) return;
+    // The dialog changed the engine's judgement: the learning memory was reset (F8), or a
+    // pack was merged. The regions of the open image were judged with what is gone or was
+    // not there yet - a learned name still red, a learned exception still left readable.
+    // They are judged again, with what the user decided kept. The picture goes with the
+    // tokens, so the passes that read a segment a second time run as they did at the scan.
+    if (!g_app->last_tokens.empty()) {
+        std::vector<PS_Region> old_regs = g_app->regions;
+        const bool has_raw = !g_app->raw_zeroed && !g_app->raw_bgra.empty() && g_app->img_w > 0 && g_app->img_h > 0;
+        std::vector<PS_Region> refreshed = g_app->engine.ClassifyTokens(
+            g_app->last_tokens,
+            has_raw ? &g_app->raw_bgra : nullptr,
+            has_raw ? g_app->img_w : 0,
+            has_raw ? g_app->img_h : 0
+        );
+        InferenceEngine::ApplyCategoryPolicy(refreshed, g_cat_mask);
+        PreserveUserEditsOnReclassify(old_regs, g_app->last_tokens, refreshed);
+        g_app->regions = refreshed;
+        g_app->initial_regions = g_app->regions;
+    }
+    // The File Guard hears of it through the mask: its preview was read under the judgement
+    // of before and is read again.
+    ApplyActivePolicy();
+    // Neither the picture of the export nor the thumbnail of the tray may show the regions
+    // of before - a verdict that fell from REDACT or REVIEW to SAFE least of all.
+    g_app->studio.MarkPreviewDirty();
+    if (owner_hwnd && IsWindow(owner_hwnd)) InvalidateRect(owner_hwnd, nullptr, FALSE);
 }
 
 void OpenThemeMenu(HWND hwnd) {
@@ -193,7 +221,13 @@ bool HandleProtectionMenuCommand(HWND hwnd, int cmd) {
     // Changing the IP bit alters what tokens are classified, so recompute current findings cleanly.
     if (((prev_mask ^ g_cat_mask) & PS_CAT_IP) != 0 && g_app && !g_app->last_tokens.empty()) {
         std::vector<PS_Region> old_regs = g_app->regions;
-        std::vector<PS_Region> refreshed = g_app->engine.ClassifyTokens(g_app->last_tokens);
+        const bool has_raw = !g_app->raw_zeroed && !g_app->raw_bgra.empty() && g_app->img_w > 0 && g_app->img_h > 0;
+        std::vector<PS_Region> refreshed = g_app->engine.ClassifyTokens(
+            g_app->last_tokens,
+            has_raw ? &g_app->raw_bgra : nullptr,
+            has_raw ? g_app->img_w : 0,
+            has_raw ? g_app->img_h : 0
+        );
         InferenceEngine::ApplyCategoryPolicy(refreshed, g_cat_mask);
         PreserveUserEditsOnReclassify(old_regs, g_app->last_tokens, refreshed);
         g_app->regions = refreshed;

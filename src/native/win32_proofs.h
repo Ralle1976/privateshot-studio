@@ -11,7 +11,7 @@ static void BgTestCaptureCurrentImage(HWND hwnd) {
     // Same sequence as an accepted capture: invalidate, fast scan, then the automatic trigger
     g_app->last_lfm_ms = 0.0; InvalidateLfmJob();
     g_app->last_tokens = g_app->engine.ExtractTokensFromBGRA(g_app->raw_bgra, g_app->img_w, g_app->img_h);
-    g_app->regions = g_app->engine.ClassifyTokens(g_app->last_tokens);
+    g_app->regions = g_app->engine.ClassifyTokens(g_app->last_tokens, &g_app->raw_bgra, g_app->img_w, g_app->img_h);
     g_app->initial_regions = g_app->regions; ApplyActivePolicy();
     MaybeAutoTriggerLfmFallback(hwnd);
 }

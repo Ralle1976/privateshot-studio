@@ -231,6 +231,8 @@ private:
     int preview_page_ = -1;
     privateshot::guard::GuardItemStatus preview_status_ = privateshot::guard::GuardItemStatus::OPEN;
     unsigned preview_mask_ = 0;
+    // The engine's judgement the regions of the preview were read under (JudgementGeneration).
+    uint64_t preview_judgement_ = 0;
     std::vector<uint8_t> preview_bgra_;
     int preview_w_ = 0;
     int preview_h_ = 0;

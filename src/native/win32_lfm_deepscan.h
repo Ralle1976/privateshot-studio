@@ -304,11 +304,19 @@ static void ApplyDeepScanReport(HWND hwnd, const PS_DeepScanReport& rep, bool is
 // when anything is left readable on purpose.
 void ApplyActivePolicy() {
     if (!g_app) return;
-    InferenceEngine::ApplyCategoryPolicy(g_app->regions, g_cat_mask);
+    // A layer that parks or restores a verdict changes what the export shows. The preview and
+    // the thumbnail of the tray were drawn from the regions of before, so the change is marked
+    // here: a caller that only applied the mask - a tray slot stashed under another mask and
+    // loaded now - has nothing else that says so.
+    if (InferenceEngine::ApplyCategoryPolicy(g_app->regions, g_cat_mask) > 0) {
+        g_app->studio.MarkPreviewDirty();
+    }
     InferenceEngine::ApplyCategoryPolicy(g_app->initial_regions, g_cat_mask);
-    g_guard_ui.SetCategoryMask(g_cat_mask);
     // The IP layer is gated in the detector itself: switched off, no IP literal is found at all.
+    // The detector hears of the layer before the File Guard does: a preview the File Guard
+    // reads again because of the mask is read under the layer of now.
     g_app->engine.SetIpProtectionEnabled((g_cat_mask & PS_CAT_IP) != 0);
+    g_guard_ui.SetCategoryMask(g_cat_mask);
     if (!g_app->hwnd) return;
     std::wstring title = kBaseWindowTitle;
     if ((g_cat_mask & PS_CAT_ALL) != PS_CAT_ALL) {

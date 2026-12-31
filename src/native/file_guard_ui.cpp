@@ -417,9 +417,22 @@ void FileGuardView::Shutdown() {
 }
 
 void FileGuardView::SetCategoryMask(unsigned category_mask) {
+    const unsigned prev_mask = category_mask_;
     category_mask_ = category_mask;
     if (!initialized_) return;
     controller_.SetCategoryMask(category_mask_);
+    // The regions of the preview were read under the judgement of then. The IP layer is gated
+    // in the detector - switched on, there is no parked verdict to restore, the literal was
+    // never found - and a learning step, a merged pack or a reset changes what the detector
+    // says. Parking and restoring cannot stand in for that reading: the preview is dropped
+    // and, with the tab open, read again. One of the six layers only parks and restores.
+    const bool ip_layer_changed = ((prev_mask ^ category_mask_) & PS_CAT_IP) != 0;
+    const bool judgement_moved = eng_ != nullptr && preview_judgement_ != eng_->JudgementGeneration();
+    if (ip_layer_changed || judgement_moved) {
+        WipePreviewRam();
+        if (active_tab_is_guard_) LoadPreviewForSelection();
+        return;
+    }
     if (!preview_regions_.empty()) {
         InferenceEngine::ApplyCategoryPolicy(preview_regions_, category_mask_);
         preview_mask_ = category_mask_;
@@ -784,12 +797,17 @@ void FileGuardView::LoadPreviewForSelection() {
         return;
     }
 
+    // Asked before the page is read: a judgement that moves while the page is read leaves the
+    // number behind, and the next call reads again.
+    const uint64_t judgement = eng_ ? eng_->JudgementGeneration() : 0;
+
     if (sel->status == privateshot::guard::GuardItemStatus::DELETED) {
         WipePreviewRam();
         preview_uid_ = sel->uid;
         preview_page_ = selected_page_;
         preview_status_ = sel->status;
         preview_mask_ = category_mask_;
+        preview_judgement_ = judgement;
         preview_error_ = L"Diese Datei wurde bereits gel\u00F6scht.";
         return;
     }
@@ -798,6 +816,7 @@ void FileGuardView::LoadPreviewForSelection() {
         preview_page_ == selected_page_ &&
         preview_status_ == sel->status &&
         preview_mask_ == category_mask_ &&
+        preview_judgement_ == judgement &&
         (!preview_bgra_.empty() || !preview_error_.empty())) {
         return;
     }
@@ -807,6 +826,7 @@ void FileGuardView::LoadPreviewForSelection() {
     preview_page_ = selected_page_;
     preview_status_ = sel->status;
     preview_mask_ = category_mask_;
+    preview_judgement_ = judgement;
 
     std::vector<uint8_t> raw_bgra;
     int full_w = 0, full_h = 0;

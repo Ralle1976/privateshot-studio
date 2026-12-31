@@ -564,7 +564,13 @@ bool CommitActiveScreenLearning(HWND hwnd, bool live_reclassify_current, bool* p
     }
     if (live_reclassify_current) {
         std::vector<PS_Region> old_regs = g_app->regions;
-        std::vector<PS_Region> refreshed = g_app->engine.ClassifyTokens(g_app->last_tokens);
+        const bool has_raw = !g_app->raw_zeroed && !g_app->raw_bgra.empty() && g_app->img_w > 0 && g_app->img_h > 0;
+        std::vector<PS_Region> refreshed = g_app->engine.ClassifyTokens(
+            g_app->last_tokens,
+            has_raw ? &g_app->raw_bgra : nullptr,
+            has_raw ? g_app->img_w : 0,
+            has_raw ? g_app->img_h : 0
+        );
         InferenceEngine::ApplyCategoryPolicy(refreshed, g_cat_mask);
         PreserveUserEditsOnReclassify(old_regs, g_app->last_tokens, refreshed);
         g_app->regions = refreshed;
