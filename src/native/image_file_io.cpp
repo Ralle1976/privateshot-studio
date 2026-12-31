@@ -97,7 +97,8 @@ bool DecodeImageBytesToBGRA(
     const std::wstring& ext_hint,
     std::vector<uint8_t>& out_bgra,
     int& out_w,
-    int& out_h
+    int& out_h,
+    int frame_index = 0
 ) {
     out_bgra.clear();
     out_w = 0;
@@ -113,7 +114,7 @@ bool DecodeImageBytesToBGRA(
     // GDI+ knows every format of the app but WebP; Windows' own reader takes
     // the rest and is the second way in.
     if (ext_hint != L".webp" && DecodeImageViaGdiplus(data, len, out_bgra, out_w, out_h)) return true;
-    return DecodeImageViaWic(data, len, out_bgra, out_w, out_h);
+    return DecodeImageViaWic(data, len, out_bgra, out_w, out_h, frame_index);
 }
 
 bool DecodeImageFileToBGRA(
@@ -155,7 +156,7 @@ bool DecodeImageFileToBGRA(
     probe.close();
 
     const std::wstring ext = LowerExtension(path);
-    const bool ok = DecodeImageBytesToBGRA(bytes.data(), bytes.size(), ext, out_bgra, out_w, out_h);
+    const bool ok = DecodeImageBytesToBGRA(bytes.data(), bytes.size(), ext, out_bgra, out_w, out_h, 0);
     InferenceEngine::SecureZeroAndVerify(bytes);
     if (!ok) {
         InferenceEngine::SecureZeroAndVerify(out_bgra);

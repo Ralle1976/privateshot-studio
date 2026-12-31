@@ -45,13 +45,16 @@ const wchar_t* OpenImageFileFilter();
 // header refuses a picture over the limits before a decoder decodes it.
 // `ext_hint` selects the front-end (`.webp` skips GDI+ and is read by
 // Windows' own reader). On failure the output buffer is empty and zeroed.
+// `frame_index` selects which frame to decode from multi-frame images
+// (e.g. multipage TIFF, animated GIF); defaults to 0 for single-frame images.
 bool DecodeImageBytesToBGRA(
     const uint8_t* data,
     size_t len,
     const std::wstring& ext_hint,
     std::vector<uint8_t>& out_bgra,
     int& out_w,
-    int& out_h
+    int& out_h,
+    int frame_index = 0
 );
 
 // Reads and decodes an image file. `out_err` (optional) receives a

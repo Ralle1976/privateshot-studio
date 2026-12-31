@@ -93,12 +93,19 @@ struct WicFrame {
         if (factory) factory->Release();
     }
 
-    bool Open(const uint8_t* data, size_t len) {
-        return SUCCEEDED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&factory))) && factory &&
-               SUCCEEDED(factory->CreateStream(&stream)) && stream &&
-               SUCCEEDED(stream->InitializeFromMemory(const_cast<BYTE*>(data), static_cast<DWORD>(len))) &&
-               SUCCEEDED(factory->CreateDecoderFromStream(stream, nullptr, WICDecodeMetadataCacheOnDemand, &decoder)) && decoder &&
-               SUCCEEDED(decoder->GetFrame(0, &frame)) && frame && SUCCEEDED(frame->GetSize(&w, &h));
+bool Open(const uint8_t* data, size_t len, int frame_index = 0) {
+        bool ok = SUCCEEDED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&factory))) && factory;
+        if (ok) ok = SUCCEEDED(factory->CreateStream(&stream));
+        if (ok) ok = SUCCEEDED(stream->InitializeFromMemory(const_cast<BYTE*>(data), static_cast<DWORD>(len)));
+        if (ok) ok = SUCCEEDED(factory->CreateDecoderFromStream(stream, nullptr, WICDecodeMetadataCacheOnDemand, &decoder));
+        if (ok) {
+            // Get the total frame count from the decoder (for multi-frame images like multipage TIFF / animated GIF)
+            UINT frame_count = 0;
+            ok = SUCCEEDED(decoder->GetFrameCount(&frame_count));
+            if (ok && frame_index >= static_cast<int>(frame_count)) frame_index = static_cast<int>(frame_count) - 1;
+            if (ok && frame_index >= 0) ok = SUCCEEDED(decoder->GetFrame(static_cast<UINT>(frame_index), &frame));
+        }
+        if (ok) ok = frame && SUCCEEDED(frame->GetSize(&w, &h));
     }
 
     bool SizeAccepted() const { return IsImageSizeAccepted(static_cast<int>(w), static_cast<int>(h)); }
@@ -183,14 +190,15 @@ bool DecodeImageViaWic(
     size_t len,
     std::vector<uint8_t>& out_bgra,
     int& out_w,
-    int& out_h
+    int& out_h,
+    int frame_index = 0
 ) {
     if (!data || len == 0 || len > 0x7FFFFFFFu) return false;
     WicFrame read;
     IWICFormatConverter* pConv = nullptr;
     bool ok = false;
 
-    if (read.Open(data, len) && read.SizeAccepted()) {
+    if (read.Open(data, len, frame_index) && read.SizeAccepted()) {
         if (SUCCEEDED(read.factory->CreateFormatConverter(&pConv)) && pConv &&
             SUCCEEDED(pConv->Initialize(
                 read.frame,
