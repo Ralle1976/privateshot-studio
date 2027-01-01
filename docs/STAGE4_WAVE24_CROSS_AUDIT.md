@@ -32,13 +32,13 @@ Jede Zahl unten ist **auf diesem Knoten gemessen**, keine aus dem Wellenprotokol
 
 | Prüffeld | Werkzeug | Ergebnis |
 | --- | --- | --- |
-| Vollständige Testsuite | `python -m pytest -q` (mit gebauten Binaries) | **1611 passed / 185 skipped / 0 failed** (8 m 24 s) |
+| Vollständige Testsuite | `python -m pytest -q` (mit gebauten Binaries) | **1616 passed / 185 skipped / 0 failed** (6 m 09 s) |
 | Testsuite ohne Binaries | `python -m pytest -q` (vor dem Bau) | 1565 passed / 231 skipped / 0 failed |
 | Nativer Bau | `python scripts/fetch_models.py` + `python build_native.py` | **PASS** — Exit 0; `PrivateShot.exe` 141 941 544 B |
-| Native Selbsttests | 19 `--test-*` Schalter, einzeln | **16 × PASS**, 2 mit Pflichtargument, 1 × ehrlicher SKIP (M2) |
+| Native Selbsttests | 19 `--test-*` Schalter, einzeln | **18 × PASS** (zwei davon mit ihrem Pflichtargument), 1 × ehrlicher SKIP (M2), 0 Fehler |
 | Offline-PE | Importtabelle des gebauten EXE | **15 importierte DLLs, 0 Netzwerk-DLLs** |
 | Schaufenster-Frische | `python scripts/check_showcase_freshness.py` | **vorher 1 DRIFT von 4, nachher 4/4 OK** |
-| Release-Tore | `scripts/release_checks.py`, `scripts/release_readiness.py` | **vorher NO-GO (Schaufenster), nachher GO** |
+| Release-Tore | `scripts/release_checks.py`, `scripts/release_readiness.py` | **vorher NO-GO (Schaufenster), nachher `All release preconditions green` / `GO — every checked precondition holds`** |
 | Null-Leak-Hygiene | `python scripts/check_public_hygiene.py` | **PASS** — 0 Funde über Arbeitsbaum und Historie |
 | Commit-Adressen | `python scripts/commit_email_audit.py` | **PASS** — Exit 0 |
 | Lint / Typen | `ruff check .`, `mypy` | **0 Befunde**, 41 Quelldateien |
