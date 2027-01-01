@@ -34,6 +34,10 @@ constexpr Row kRows[] = {
     {L"Lernschritt nur im Arbeitsspeicher", L"Learning step in memory only"},  // LearningNotWrittenTitle
     // The toast for a deep scan the user clicked for, whose image was gone when it finished.
     {L"LFM Tiefenscan verworfen: Das Bild wurde inzwischen ersetzt, neu aufgenommen oder gespeichert.", L"LFM deep scan discarded: the image was replaced, recaptured or saved in the meantime."},  // DeepScanDiscarded
+    // A file with several pictures: the guard reads the first one only, so it writes nothing over it.
+    {L"Diese Datei hat {0} Bilder. Der Wächter schwärzt nur das erste und schreibt deshalb keine Kopie — eine Kopie hätte nur dieses eine Bild.", L"This file has {0} pictures. The guard redacts only the first one and therefore writes no copy — a copy would hold this one picture only."},  // GuardMultiPictureCount
+    {L"Die Zahl der Bilder dieser Datei ist nicht bestimmbar. Der Wächter schwärzt nur das erste und schreibt deshalb keine Kopie.", L"The number of pictures in this file cannot be determined. The guard redacts only the first one and therefore writes no copy."},  // GuardMultiPictureUnknown
+    {L"Datei-Wächter: mehrere Bilder", L"File guard: several pictures"},  // GuardMultiPictureTitle
 };
 
 static_assert(sizeof(kRows) / sizeof(kRows[0]) == static_cast<size_t>(UiKey::Count), "every key has its row");

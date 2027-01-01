@@ -15,6 +15,7 @@
 #include "app_version.h"
 #include "console_attach.h"
 #include "privateshot_inference.h"
+#include "image_decode_count.h"
 #include "image_file_io.h"
 #include "window_capture.h"
 #include "snip_overlay.h"
@@ -574,6 +575,7 @@ int wmain(int argc, wchar_t** argv) {
             Gdiplus::GdiplusStartupInput gdip_in;
             bool gdip_ok = (Gdiplus::GdiplusStartup(&gdip_tok, &gdip_in, nullptr) == Gdiplus::Ok);
             int guard_rc = privateshot::guard::RunFileGuardSelfTest();
+            if (guard_rc == 0) guard_rc = privateshot::guard::RunFileGuardPictureCountSelfTest();
             if (gdip_ok && gdip_tok) {
                 Gdiplus::GdiplusShutdown(gdip_tok);
             }

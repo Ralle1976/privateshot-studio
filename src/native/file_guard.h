@@ -155,5 +155,9 @@ private:
 
 int RunFileGuardSelfTest();
 
+// Block P: a file with several pictures is never replaced and never copied. The picture count itself, its walks and
+// its readings of Windows, is tested here too.
+int RunFileGuardPictureCountSelfTest();
+
 } // namespace guard
 } // namespace privateshot

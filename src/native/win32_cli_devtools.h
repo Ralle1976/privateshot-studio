@@ -718,7 +718,7 @@ void PrintCliUsage(std::ostream& out) {
         << "  --test-session-limits           Run session limits (elevation/single-instance) self-tests\n"
         << "  --test-settings                 Run settings file atomic-write & bounds self-tests\n"
         << "  --test-editor-view [dir]        Run editor pan/zoom self-tests\n"
-        << "  --test-file-guard               Run file guard self-tests\n"
+        << "  --test-file-guard               Run file guard self-tests (with the picture count of block P)\n"
         << "  --test-diag-pipe                Run diagnostic pipe self-tests\n"
         << "  --test-knowledge-pack           Run Zero-PII knowledge pack self-tests\n"
         << "  --test-learning <dir>           Run offline learning regression self-test\n"

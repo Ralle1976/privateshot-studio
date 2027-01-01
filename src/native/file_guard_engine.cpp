@@ -40,6 +40,7 @@
 #include "file_guard.h"
 #include "file_guard_output_name.h"
 #include "export_policy.h"
+#include "image_decode_count.h"
 #include "image_file_io.h"
 #include "redaction_ops.h"
 
@@ -2252,12 +2253,14 @@ bool StreamDocumentPages(
     const PageVisitCallback& on_page,
     std::wstring& out_error,
     int* out_pages_not_checked = nullptr, // pages / attachments beyond the scan limits: never checked, so never destroyed
-    bool* out_incomplete = nullptr // content exists that a redacted export cannot carry over
+    bool* out_incomplete = nullptr, // content exists that a redacted export cannot carry over
+    pictures::Count* out_pictures = nullptr // how many pictures an image file holds; only the first one is ever visited
 ) {
     auto is_cancelled = [&]() { return cancel && cancel->load(); };
     if (is_cancelled()) return false;
     if (out_pages_not_checked) *out_pages_not_checked = 0;
     if (out_incomplete) *out_incomplete = false;
+    if (out_pictures) *out_pictures = pictures::Count{};
 
     if (kind == GuardFileKind::IMAGE) {
         if (only_page_index > 0) {
@@ -2271,6 +2274,8 @@ bool StreamDocumentPages(
             out_error = L"Bilddatei konnte nicht gelesen werden.";
             return false;
         }
+        // Counted from the same bytes the first picture is decoded from: one read, no buffer of its own.
+        if (out_pictures) *out_pictures = pictures::CountPictures(raw_bytes.data(), raw_bytes.size());
         std::vector<uint8_t> bgra;
         int w = 0, h = 0;
         std::wstring ext = FileExtensionLower(path);
@@ -2455,6 +2460,10 @@ bool StreamDocumentPages(
             ok_page = RenderMailBodyPageToBGRA(body_pages[vp.body_idx], bgra, w, h);
         } else if (vp.kind_tag == 1) {
             const auto& att = *doc.attachments[vp.att_idx];
+            // A picture file with several pictures: only the first is decoded here, the others are never checked.
+            const pictures::Count count = pictures::CountPictures(att.data.data(), att.data.size());
+            if (count.total > 1) not_checked += count.total - 1;
+            if (count.is_image && !count.IsSingle()) incomplete = true;
             ok_page = DecodeImageBytesToBGRA(att.data.data(), att.data.size(), att.ext_low, bgra, w, h);
         } else if (vp.kind_tag == 2) {
             const auto& att = *doc.attachments[vp.att_idx];
@@ -4126,6 +4135,7 @@ bool FileGuardController::RedactAndReplaceFinding(
 
         bool saved_ok = false;
         DWORD save_err = 0;
+        pictures::Count pictures; // read with the picture, under the write guard
 
         bool stream_ok = StreamDocumentPages(
             snap.file_path,
@@ -4133,6 +4143,9 @@ bool FileGuardController::RedactAndReplaceFinding(
             0,
             nullptr,
             [&](int /*p_idx*/, int /*tot*/, const std::wstring& /*lbl*/, std::vector<uint8_t>& bgra, int w, int h) -> bool {
+                // A file with several pictures, or one whose number nobody knows, is never written: the copy would
+                // hold the first picture only and drop the rest without a word, and the original would lose them.
+                if (!pictures.IsSingle()) return false;
                 auto regs = resolve_page_regions(0, bgra, w, h);
                 const std::vector<v3::AnnotationItem> empty_anns;
                 const v3::CropRect empty_crop{};
@@ -4153,8 +4166,15 @@ bool FileGuardController::RedactAndReplaceFinding(
                 InferenceEngine::SecureZeroAndVerify(bgra);
                 return false;
             },
-            out_error
+            out_error,
+            nullptr,
+            nullptr,
+            &pictures
         );
+        if (!pictures.IsSingle()) {
+            out_error = pictures::RefusalText(pictures);
+            return false;
+        }
 
         if (!stream_ok || !saved_ok) {
             DeleteFileW(ToExtendedPath(tmp_path).c_str());

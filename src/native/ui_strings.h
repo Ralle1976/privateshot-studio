@@ -34,6 +34,10 @@ enum class UiKey : unsigned {
     LearningNotWrittenNote,
     LearningNotWrittenTitle,
     DeepScanDiscarded,
+    // The guard refuses a file with several pictures, or one whose number nobody knows: it reads the first only.
+    GuardMultiPictureCount,
+    GuardMultiPictureUnknown,
+    GuardMultiPictureTitle,
     Count,
 };
 

@@ -244,6 +244,20 @@ void TriggerAction(HWND hwnd, int id) {
         ofn.Flags = OFN_OVERWRITEPROMPT | OFN_NOCHANGEDIR;
         ofn.lpstrDefExt = L"png";
         if (GetSaveFileNameW(&ofn)) {
+            // A file with several pictures is never written over: the save would hold the picture of the editor and
+            // drop the other pictures of the file without a word. A file that cannot be counted (over the limit
+            // of the counter, locked, changing while it is read) is never written over either.
+            privateshot::pictures::Count target_pictures;
+            if (GetFileAttributesW(file_buf) != INVALID_FILE_ATTRIBUTES &&
+                (!privateshot::pictures::CountPicturesInFile(file_buf, target_pictures) ||
+                 (target_pictures.is_image && !target_pictures.IsSingle()))) {
+                MessageBoxW(
+                    hwnd,
+                    privateshot::pictures::RefusalText(target_pictures).c_str(),
+                    ui::Str(ui::UiKey::GuardMultiPictureTitle).c_str(),
+                    MB_OK | MB_ICONWARNING);
+                return;
+            }
             int new_rx = 0;
             bool db_upd = false;
             bool had_pending_save = HasPendingUserLearningEdits();
