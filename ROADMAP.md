@@ -18,7 +18,7 @@
 | Public tags | **Not safe to redistribute.** `v3.0.0` predates the export doubt gate, the ink growth fix and the IP layer; both tags predate the blur-radius fix | `docs/RELEASE-CHECKLIST.md`, the `v3.1.0` release notes |
 | Version in the tree | `3.1.0` everywhere a test looks: `tests/test_version_consistency.py` compares `APP_VERSION`, the version header, both resource scripts, the installer, the diagnose pipe and the version labels of the UI code; `tests/test_hardening_infra.py` compares `README.md`, `README.de.md` and `CHANGELOG.md` | both tests |
 | Public CI on `main` at `d8b32bb` | green, both jobs (2026-12-31) | workflow runs on `main` |
-| Last documented full suite | Linux node: 1558 passed, 238 skipped, at `d8b32bb` (2027-01-01). Windows node: 1702 passed, 13 skipped, at `71af1a6` | `docs/wave-24-privateshot-studio.md` §1, `CHANGELOG.md` |
+| Last documented full suite | Linux node: 1558 passed, 238 skipped, at `d8b32bb` (2027-01-01). Windows node: 1702 passed, 13 skipped, at `71af1a6`. Windows acceptance node: 1611 passed, 185 skipped, 0 failed, at the wave-3 acceptance (2027-01-01) | `docs/wave-24-privateshot-studio.md` §1, `docs/STAGE4_WAVE24_CROSS_AUDIT.md` §1, `CHANGELOG.md` |
 | Native self-tests | 19 `--test-*` switches against the shipped binary | `src/native/` |
 | Open issues | #65 (files with several pictures in the file guard), #53 (public wiki sync), #24 (rest of the CLI observations), #4 (winget) | GitHub issues |
 | Benchmark position | ahead of ShareX and Greenshot on redaction (export gate, second reading, RAM zeroing, the file guard with verdicts); since wave 23a also on `F1`, keyboard choice in the overlay and runtime boundaries; behind on re-capturing the last region, compare-peek protection, keyboard in the editor and interface languages | `docs/wave-24-privateshot-studio.md`, §2 |
@@ -118,6 +118,10 @@
   `tests/test_hardening_infra.py` for `README.md`, `README.de.md` and `CHANGELOG.md`),
   `[Unreleased]` becomes `[3.2.0]`, the showcase PNGs regenerated **on
   the release machine**, `scripts/release_readiness.py` returns GO.
+  The showcase was regenerated on the acceptance node on 2027-01-01: the drift was the toolbar
+  rewrite of `3de2b03`, not a font difference — every pixel outside that one band was byte-equal
+  and two renders there are byte-identical. The release machine still runs the gate and publishes
+  the bytes it gets (`docs/STAGE4_WAVE24_CROSS_AUDIT.md`, §3, M1).
 - Tag the merged commit; publish the setup EXE and the portable ZIP with `SHA256SUMS.txt`; the
   release notes name both older tags as unsafe and — when A9 is not in — the limit of the file
   guard with files of several pictures and with files that cannot be opened.

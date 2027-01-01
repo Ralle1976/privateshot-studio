@@ -310,6 +310,18 @@ int RunNativeLfmTest() {
         std::cerr << "[FAIL] RunNativeLfmDeepScan failed: " << rep.error << "\n";
         return 3;
     }
+    // This self-test judges the optional d1-2B-ONNX model. Without its files the scan runs the
+    // embedded contrastive fallback, which is a different layer and a different measure - that is
+    // a skip, not a quality failure. Files that are there but do not load stay a loud failure.
+    if (!InferenceEngine::HasLocalD1ModelFiles()) {
+        std::cout << "[SKIP] Native LFM3 DeepScan: the optional d1-2B-ONNX model is not installed - "
+                     "this build measured the embedded fallback layer, which this self-test does not judge.\n";
+        return 0;
+    }
+    if (!rep.used_d1_2b_onnx) {
+        std::cerr << "[FAIL] The d1-2B-ONNX model files are present, but the deep scan did not load them.\n";
+        return 5;
+    }
     bool got_fk = false, got_nm = false, bad_hotel = false;
     for (const auto& r : rep.results) {
         if (r.text == "Friedrich Kutschus" && r.prob >= 0.48f) got_fk = true;
