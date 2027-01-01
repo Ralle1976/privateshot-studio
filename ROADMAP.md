@@ -66,8 +66,9 @@
   L), keyboard choice in the overlay (block I), runtime boundaries (block N up to N4); the
   session-tray self-test as its own CI step; `tests/test_wiki_sync.py`.
 - Wave 24: spec stage, no code — the third wall `docs/SPEC_WALL_GUARD.md` (block P: four
-  verdict classes, twenty-two acceptance rows, the slices A9v to A9d), the role matrix, the
-  threats T17 to T24 and the hooks B-15 to B-18 in `DESIGN.md`.
+  verdict classes, twenty-four acceptance rows, the slices A9v to A9d), the role matrix, the
+  threats T17 to T29 and the hooks B-15 to B-20 in `DESIGN.md`; sharpened by a third run of
+  the hostile review (`docs/wave-24-review-privateshot-studio.md`, part 3).
 - QA batches #12 to #64: file-guard long paths, the toolbar at small window widths, CLI bundle
   switches, zero-byte build products, the header and GIF canvas guard, overlay teardown. The
   fixes are on `main`; #42, #1, #5 and #54 to #64 are closed with a measurement or a fix.
@@ -96,7 +97,17 @@
   fourth view "Nicht geprüft" collects them; the editor says what it opened and refuses to save
   over such a file; files without a verdict of their own (a noise rule, an extension outside
   the promised formats) are counted as "Ohne Urteil" in the summary, and "clean" means every
-  picture page was checked. Acceptance P1 to P22. A multi-page fax stays one entry — its first
+  picture page was checked. Acceptance P1 to P24.
+  A third hostile review run sharpened them (`docs/wave-24-review-privateshot-studio.md`,
+  part 3): "Löschen" from the menu names the number of pictures (P23); a file ignored while it
+  could not be opened is opened again at every folder scan until it opens (P24); GIF and TIFF
+  carry a third count from the block structure, testable on Linux; the summary shows six numbers
+  that add up ("Ignoriert" is new); the bulk-ignore confirmation in the fourth view does not call
+  unchecked files harmless — and the one in the three other views names the unchecked parts as
+  soon as any are among the ignored entries (T29); the closed list of ways that overwrite or
+  delete an existing file has four entries, the recycle-bin question after a created copy
+  included; every numbered rule of the wall names the acceptance rows that check it.
+  A multi-page fax stays one entry — its first
   picture is editable; checking and exporting every picture is hook B-15. The slices: **A9v** pre-work, no behaviour (the
   engine and the window of the guard are split before a line is added), **A9a** counting,
   verdict and writing, **A9b** list and summary, **A9c** the fourth view, **A9d** the user
@@ -152,6 +163,8 @@ settings file changes its reader and its writer together (H10, M5).
 | File guard: no Office documents, `.pst`, archives, file metadata | out of the promised formats (`README.md`, Known Limitations) |
 | File guard: one picture per file — a multi-page TIFF, an animated GIF, a PNG with an image sequence or an animated WebP is judged by its first picture; files whose checked parts are clean are not listed, even when parts were never read; a file that cannot be opened appears nowhere | not built; block P (slices A9v to A9c), `docs/SPEC_WALL_GUARD.md`, issue #65 |
 | File guard: hidden content is neither read nor counted — data after the image end, metadata and thumbnails; PDF comments, forms, hidden layers, embedded files | a named limit of block P (`DESIGN.md`, T24); the measuring step is hook B-17 |
+| File guard: files a sync client keeps as placeholders ("files on demand") are not told from local files; opening one lets the sync client download it — the guard itself loads nothing | a named limit of block P (`DESIGN.md`, T28); hook B-19 |
+| File guard: ignored files are in no view; a file ignored while it could not be opened returns at the next folder scan once it opens | the summary counts them as "Ignoriert" (block P, P24); a view "Ignoriert" is hook B-20 |
 | File guard: noise rules skip files without a message — images under 2 KB, narrower than 120 px or flatter than 50 px or square up to 128 px, and files of an extension outside the promised formats | named, not changed; block P counts them as "Ohne Urteil" (`docs/SPEC_WALL_GUARD.md`, known limits); a file with several pictures is not skipped for its measures |
 | The actions of the file guard list (copy, replace, ignore, edit, delete) take the mouse only; the list itself takes the keyboard | hook B-18 (`DESIGN.md`, §5); the keyboard order of blocks I and K decides when |
 | Published accuracy figures are synthetic | `BENCHMARK_REPORT.md`; `benchmarks/run_benchmarks.py` does not run from the tree and `dataset_50` is not in the repository |

@@ -189,6 +189,11 @@ Arbeitsplatzes stellt das Verhalten nur über die Einstellungsdatei eines Nutzer
 | T22 | Lernpaket ohne Prüfsumme und Ursprung: Eine Änderung innerhalb der Grenzen wird übernommen | Validator; die Grenze ist gemessen (N8, N10) | benannte Grenze; Eigentümer |
 | T23 | Der Zähler liest unbelesene Bytes: eine abgebrochene Blockfolge, eine Länge über das Dateiende, ein Zählfeld von vier Milliarden | begrenzter Lauf über die Blockfolge, jede Länge gegen die Dateigröße; das Ergebnis ist eine Zahl oder „unbekannt“ — kein Absturz, kein Hängen; ein unversehrtes Bild wird nie zu niedrig gezählt | Block P; Scheibe A9a; Abnahme P21 |
 | T24 | Verdeckte Inhalte: Daten hinter dem Bildende, Metadaten und Vorschaubilder; in einer PDF Kommentare, Formulare, ausgeblendete Ebenen, eingebettete Dateien | nicht gelesen, nicht gezählt, als Grenze benannt; die Kopien des Wächters entstehen aus Pixeln oder als neue PDF und tragen nichts davon | benannte Grenze; Mess-Schritt B-17 |
+| T25 | „Löschen“ aus dem Menü des Wächters an einer Datei mit mehreren Bildern: der Nutzer löscht die ganze Datei, und keine Zeile sagt, dass Bilder darunter nie geprüft wurden | erlaubt — es ist sein Entschluss; die Rückfrage nennt die Zahl (N Bilder, U davon nie geprüft), Voreinstellung „Nein“; an einem nicht lesbaren Eintrag bleibt „Ignorieren“ die einzige Aktion; die Nachfrage „Original jetzt in den Papierkorb“ nach einer erstellten Kopie — der zweite Aufrufer des löschenden Schritts — steht als vierter Weg auf der geschlossenen Liste und erscheint an solchen Dateien nie | Block P; Scheibe A9a; Abnahme P23 |
+| T26 | Eine nicht lesbare Datei wird ignoriert — dort die einzige Aktion — und ist später lesbar (Sperre frei, Decoder nachinstalliert), ohne andere Größe oder Schreibzeit: sie bleibt ignoriert und wird nie geprüft | bei jedem Ordner-Scan öffnet der Wächter eine im Zustand „nicht lesbar“ ignorierte Datei einmal erneut; lässt sie sich öffnen, endet das Ignorieren | Block P; Scheibe A9b; Abnahme P24 |
+| T27 | Die Zusammenfassung lässt sich nicht nachrechnen: ignorierte Dateien stehen in keiner Zahl, die eigene Ausgabe und die Unterordner sind nicht zugeordnet, ein abgebrochener Scan sieht wie ein vollständiger aus — „Ohne Urteil: 0“ über einem Ordner mit ungeprüften Dateien | sechs Zahlen mit Rechenvorschrift: Geprüft + Nicht lesbar + Ohne Urteil + Ignoriert = angetroffene Dateien; „Ignoriert“ neu, der Pipe-Schlüssel `files_ignored` dazu; Zusatz „— Scan abgebrochen“ | Block P; Scheibe A9b; Abnahme P7 |
+| T28 | Der Ordner-Scan öffnet eine Datei, die ein Synchronisierungsclient nur als Platzhalter hält, und löst ihr Nachladen aus — Datenverkehr, den niemand gemeint hat; offline ist die Datei nicht lesbar | benannte Grenze: der Wächter lädt selbst nichts (keine Netzwerkbibliothek, X1); Platzhalter erkennt er nicht | Haken B-19; bekannte Grenzen der Wächter-Wand |
+| T29 | „Ignorieren“ in „DSGVO-Kontext“, „Harte Daten“ und „Alle“ fasst auch Dateien mit Fund im ersten Bild und nie geprüften weiteren Bildern: die heutige Rückfrage nennt alles „unbedenklich“, und die Warnung vor den ungeprüften Bildern verschwindet mit ihr ohne ein Wort | die Rückfrage trägt einen Satz, sobald ungeprüfte Teile darunter sind — die Zahl dieser Einträge und „sie bleiben ungeprüft“; ohne solchen Eintrag bleibt ihr Wortlaut; Voreinstellung „Nein“ | Block P; Scheibe A9c; Abnahme P18 |
 
 ---
 
@@ -266,11 +271,21 @@ Arbeitsplatzes stellt das Verhalten nur über die Einstellungsdatei eines Nutzer
 13. **Lupe im Overlay (B-13):** Zeichnung des Overlays (`snip_overlay_paint.cpp`).
 14. **Touch-Verschieben (B-14):** Befehl View-Verschieben (B-1).
 15. **Bildzählung (B-15):** Der Leser, der eine Datei öffnet, sagt, wie viele Bilder sie hat
-    (`src/native/image_decode_count.*`). Block P zählt. Ein Loop über die Bilder ruft je Bild dieselbe
+    (`src/native/image_decode_count.*`). Block P zählt: GIF und TIFF aus drei Zahlen — der eigene
+    Lauf über die Blockfolge und die Zahl je Leser (GDI+, WIC) —, PNG und WebP aus der Blockfolge.
+    Ein Loop über die Bilder ruft je Bild dieselbe
     Kette — Lesen, Boxen, Schwärzen — und dockt an denselben Leser an; der Mehrbild-Export (Encoder für GIF und TIFF, Speicherbudget je Bild) kommt nach einem Spike dazu.
 16. **Hinweis im Editor (B-16): mit A9a gebaut** — dieselbe Zähl-Funktion im einen Einweg `LoadImageFileIntoEditor`, eine Zeile „Datei mit N Bildern — geöffnet ist das erste.“, und der Speichern-Dialog verweigert eine vorhandene Datei mit mehreren Bildern als Ziel.
 17. **Verdeckte Inhalte messen (B-17):** ein Mess-Schritt ohne Verhalten — Daten hinter dem Bildende, ein TIFF mit Vorschaubild, eine PDF mit Kommentar, Formular, ausgeblendeter Ebene oder eingebetteter Datei: was der Zähler sieht, was die Kopie trägt, was der Renderer anzeigt. Erst das Ergebnis entscheidet über einen Hinweis (T24).
 18. **Tastatur für die Aktionen der Wächter-Liste (B-18):** die Liste geht per Tastatur, die Aktionen an einem Eintrag nur mit der Maus; ein Tastenbefehl je Aktion ruft denselben Befehl wie die Maus — in der Rangfolge der Blöcke I und K.
+19. **Cloud-Platzhalter erkennen (B-19):** der Wächter unterscheidet eine Datei, die ein
+    Synchronisierungsclient nur als Platzhalter hält, von einer lokalen — und öffnet sie nicht,
+    statt den Client nachladen zu lassen (T28). Ein Mess-Schritt an einem Rechner mit „Dateien bei
+    Bedarf“ steht davor: das Attribut für Platzhalter bleibt auch nach dem Laden gesetzt, am
+    Attribut allein ist der Zustand nicht ablesbar.
+20. **Ignorierte Dateien wiederfinden (B-20):** die Zahl „Ignoriert“ der Zusammenfassung zählt
+    sie (Block P); eine Ansicht „Ignoriert“ mit „Zurückholen“ wäre ein eigener Schnitt an der
+    Liste und an der Merkung.
 
 Nicht vorbereitet werden (bewusst, YAGNI): Richtlinienschalter als neue Datei (die
 Einstellungsdatei nimmt weitere `schlüssel=wert`-Zeilen auf, wie `diag_pipe=` und

@@ -1,9 +1,10 @@
 # Welle 24 — Kontextblinder Gegentest (Review-Protokoll)
 
-Zwei Läufe von Lesern mit frischem Kontext, ohne Vorgeschichte und nur mit Lese-Rechten, am
-2027-01-01. Gegenstand: die Spezifikation von Block P — `docs/SPEC_WALL_GUARD.md`, die
-Abnahmezeilen P in `docs/ACCEPTANCE_TESTS.md`, §5 bis §7 von `docs/wave-24-privateshot-studio.md`
-und die Rollenmatrix mit den Bedrohungsreihen T17 bis T24 in `DESIGN.md`. Diese Datei gehört zum
+Drei Läufe von Lesern mit frischem Kontext, ohne Vorgeschichte und nur mit Lese-Rechten, am
+2027-01-01 — der dritte samt fünf Gegenlesungen der geschärften Fassung (Teil 3). Gegenstand: die
+Spezifikation von Block P — `docs/SPEC_WALL_GUARD.md`, die Abnahmezeilen P in
+`docs/ACCEPTANCE_TESTS.md`, §5 bis §7 von `docs/wave-24-privateshot-studio.md` und die
+Rollenmatrix mit den Bedrohungsreihen T17 bis T29 in `DESIGN.md`. Diese Datei gehört zum
 Wellenprotokoll und liegt getrennt. Kein Leser änderte eine Datei; jede Änderung ging über die
 eigene Hand und ist unten mit Fundstelle genannt. Jeder Befund wurde am Quelltext von `d8b32bb`
 nachgelesen, bevor er übernommen oder abgelehnt wurde.
@@ -103,3 +104,122 @@ sind nicht wiederzufinden) stehen in §10 und §11 des Protokolls.
 **Freigegeben mit Auflagen — die Auflagen sind eingezogen.** Die Fassung nach dem zweiten Lauf hat
 kein Leser mit frischem Kontext gelesen; ein dritter Lauf steht aus und gehört an einen Knoten,
 an dem die Messungen von P1 bis P3 und P15 laufen können.
+
+## Teil 3 — Dritter Lauf (Schärfung und Gegenlesung)
+
+Der dritte Lauf las die Fassung nach dem zweiten Lauf — vier Klassen, vierte Ansicht, die
+Abnahmezeilen P1 bis P22 — und verwarf sie. Danach: die Schärfung, fünf Gegenlesungen der
+geschärften Fassung und eine Messung an denselben drei Dateien, vorher und nachher.
+
+### 3.1 Läufe
+
+| Leser | Auftrag | Ausgang |
+| --- | --- | --- |
+| Chef-Architekt, frischer Kontext, ohne Quelltext | die Fassung aus der Sicht eines feindseligen Enterprise-Kunden, der die Software nur einführt, wenn sie verspricht, was sie hält | **zurückweisen** |
+| QA, frischer Kontext, ohne Quelltext | dieselbe Fassung: Widersprüche, nicht Prüfbares, Alltagsfälle | **zurückweisen**; die zehn Befunde der beiden Leser stehen gemeinsam in 3.2 |
+| mit Quelltext, eng gestellte Pfade (Löschen, Ignorieren, Abdruck, Schreibschutz, Aufzählung, Decoder) | jede Behauptung der beiden Leser am Code bestätigen oder verwerfen | zehn bestätigt (3.2, D1 bis D10), sieben verworfen oder anders gelöst (3.3) |
+| Messung, kalibriert | fünf Ja/Nein-Fragen und eine Skala an denselben drei Dateien: vorher der Stand `d8b32bb`, nachher die Endfassung | 3.5 |
+| Gegenlesung der geschärften Fassung, fünf Durchgänge, je ein frischer Leser ohne Quelltext und Vorgeschichte | höchstens einen Weg außerhalb der geschlossenen Liste, eine Zahl ohne Rechenvorschrift oder eine Rückfrage ohne Wortlaut nennen; dazu Regel für Regel prüfen, ob ihre Abnahmezeile genannt ist; dann das Urteil | vier Durchgänge „zurückweisen“ mit je einem Kandidaten (D11 bis D14), der fünfte Durchgang „frei für die Umsetzung“ |
+
+### 3.2 Übernommen (Befund, Stelle am Code, Änderung)
+
+| # | Befund | Am Code bestätigt an | Geändert |
+| --- | --- | --- | --- |
+| D1 | „Löschen“ aus dem Menü ist ein dritter zerstörender Weg, den keine Liste nennt — und keine Zeile sagt, dass Bilder darunter nie geprüft wurden | `file_guard_engine.cpp:4291` (`DeleteFinding` fragt weder ungeprüfte Seiten noch Abdruck); das Menü `file_guard_ui.cpp:1114` | Wand: Regel 2 und die Zeile „Löschen“; P23; T25; Entscheidung t |
+| D2 | Eine im Zustand „nicht lesbar“ ignorierte Datei bleibt es für immer — die Merkung kennt nur Größe und Schreibzeit | `IgnoreFinding` (`file_guard_engine.cpp:4424`), `ComputeIgnoreMetadataHash` | Wand: „Ignorieren“ an einem solchen Eintrag; P24; T26; Entscheidung u |
+| D3 | Die Zusammenfassung lässt sich nicht nachrechnen: „Ignoriert“ steht in keiner Zahl, die eigene Ausgabe und die Unterordner sind nicht zugeordnet, ein abgebrochener Scan sieht wie ein vollständiger aus | zwei Zahlen in der Oberfläche (`file_guard_ui.cpp`); `files_checked_` steht vor dem Dekodieren; `StopScan` setzt nur das Abbruchzeichen | Wand: Zusammenfassung mit sechs Zahlen und Rechenvorschrift; P7; T27; Entscheidung v; Pipe-Schlüssel `files_ignored` |
+| D4 | Der Schritt, der schreibt, könnte die Zahl in einem zweiten Lesevorgang holen — ein weiterer Zeitpunkt, zu dem die Datei wechseln kann | `QuickContentFingerprint` (`file_guard_engine.cpp:591`), `FileWriteGuard` (`:626`) | Wand: Zeile „Wird einer der Wege dennoch gerufen“, Regel 5; P9, P13; Entscheidung w |
+| D5 | Die Unabhängigkeit zweier Leser verbürgt niemand — und der Decoder fragt heute nur einen | `image_file_io.cpp:94` (`DecodeImageBytesToBGRA`: GDI+, WIC erst bei Scheitern) | Wand: „Woher die Zahl kommt“ — eigener Lauf über die Blockfolge, größte von drei Zahlen; P1, P2, P21; Entscheidung x |
+| D6 | Welches Bild einer animierten WebP geprüft ist, steht nirgends — die Zeichenfläche oder der erste Bildblock | `image_file_io.cpp:58` (`IsImageHeaderSizeAccepted` prüft die Zeichenfläche nur bei GIF) | Wand: bekannte Grenze; P3 misst es am Windows-Knoten |
+| D7 | „Konnte nicht dekodiert werden“ ist der falsche Grund für eine gesperrte oder leere Datei | die Aufzählung `file_guard_engine.cpp:3429` nimmt eine leere Datei nicht an; das Öffnen mit Alles-frei-Gabe scheitert an einer gesperrten | Wand: Zeile „nicht lesbar“ mit sieben Gründen; P16 |
+| D8 | Die Rückfrage des gesammelten Ignorierens sagt „als unbedenklich“ — über Dateien, von denen nichts geprüft wurde | `ActionIgnoreAllOpen` (`file_guard_ui.cpp:1199`), Wortlaut `:1214` | Wand: vierte Ansicht mit eigenem Wortlaut; P18; Entscheidung y |
+| D9 | Regel 6 verlangt gemessene Zahlen — ein `[SKIP]` könnte sie ersetzen | — (Regel der Abnahme) | Wand: Regel 6; Einleitung von Tabelle P; der Wächter liest `written=` je Zeile |
+| D10 | Ein Platzhalter einer Cloud-Synchronisierung wird geöffnet und lädt nach — Datenverkehr, den niemand gemeint hat | die Aufzählung `file_guard_engine.cpp:3420` überspringt Verzeichnisse mit Verknüpfungsattribut, Dateien ohne jede Attributprüfung | Wand: bekannte Grenze; T28; Haken B-19 |
+| D11 | Die Nachfrage „Original jetzt in den Papierkorb“ nach einer erstellten Kopie löscht ein Original — und steht auf keiner Liste | `file_guard_ui.cpp:1094` bis `:1105` (zweiter Aufrufer von `DeleteFinding`); `TruncationNote` (`:264`): nach einer unvollständigen Kopie steht statt ihrer die Meldung mit allein „OK“ | Wand: Regel 2 mit vier Wegen, die Zeile „Löschen“; P23; T25; Entscheidung aa |
+| D12 | Die Rückfrage der drei anderen Ansichten nennt auch Dateien mit nie geprüften Bildern „unbedenklich“ — die Warnung verschwindet mit ihr | Wortlaut `file_guard_ui.cpp:1214` | Wand: vierte Ansicht, ein Satz über die ungeprüften Teile; P18; T29; Entscheidung z |
+| D13 | Keine Regel der Wand verweist auf ihre Abnahmezeile — ob jede eine hat, wäre nur von Hand nachzusehen | — (Lesart, am ersten Durchgang bestätigt) | Wand: alle elf nummerierten Regeln nennen ihre Zeilen; der Wächter liest die Wand; Entscheidung ab |
+| D14 | Die Liste nennt ihre Nicht-Mitglieder nicht (Schnellspeicherung, Kopierziel), und die Nachfrage nach der Kopie steht ohne Wortlaut in der Wand | `win32_studio_actions.h:402` (eindeutiger Name, Schreiben unter vorläufigem Namen, `MoveFileW`); `FindFreeRedactedCopyPath` (`file_guard_engine.cpp:641`: „an existing file is never overwritten“) | Wand: Regel 2 und die Zeile „Löschen“; der Wächter mit Erlaubnisliste; Entscheidung ac |
+
+### 3.3 Abgelehnt oder anders gelöst
+
+| Vorschlag | Grund |
+| --- | --- |
+| Eine Ansicht „Ignoriert“, damit ignorierte Dateien wiederzufinden sind | als Lücke bestätigt, zu groß für diesen Block: Haken B-20. Was Block P bringt: die Zahl „Ignoriert“ (P7) und die Rückkehr der nicht lesbaren Datei (P24) |
+| Das Ignorieren an einen Inhaltshash binden — es endete, sobald die Datei sich öffnen lässt | ein Lesen je Datei im Überwachungspfad, wie schon im ersten Lauf abgelehnt (1.3). Statt dessen öffnet der Ordner-Scan die im Zustand „nicht lesbar“ ignorierte Datei einmal je Lauf (D2) |
+| „Löschen“ an einer Datei mit mehreren Bildern ganz verweigern | ein Eintrag, an dem nur „Ignorieren“ bliebe, obwohl der Nutzer die Datei loswerden will; erlaubt, mit der Zahl in der Rückfrage (D1) |
+| Die Zahlen der Zusammenfassung müssen sich beim Ignorieren sofort ändern | bewusst nicht (Entscheidung s): die drei Zahlen der Einträge folgen der Liste sofort, die des Scans dem nächsten Scan — sonst stünden zwei Wahrheiten an einem Bildschirm |
+| „Block P ist noch nicht gebaut“ als Befund | keine Lücke der Spezifikation: diese Stufe legt fest, der Bau ist die nächste |
+| „Vier Dateien fehlen“ in der Belegdatei der Zusammenfassung | Rechenfehler der Frage an den Leser, nicht der Abnahme: elf Dateien, die eigene Ausgabe und die Datei im Unterordner ergeben zwölf, wie P7 vorrechnet |
+| Das Kopierziel überschreibt eine vorhandene Datei (Kandidat des vierten Durchgangs) | am Code **nicht bestätigt**: `FindFreeRedactedCopyPath` nimmt ` (2)`, ` (3)` … Die Regel stand nur im Quelltext — sie steht jetzt in der Wand (D14) |
+
+### 3.4 Vier Linsen
+
+- **Experte:** Der eigene Lauf über die Blockfolge ist keine doppelte Arbeit — er ist der Teil,
+  der ohne Windows baut und geprüft wird. Die geschlossene Liste braucht ihre Nicht-Mitglieder
+  dazu: ohne Erlaubnisliste würde ein Wächter am ersten Tag an jedem gelöschten vorläufigen
+  Namen rot.
+- **Blind spots:** der abgebrochene Scan (D3); die Einstellungsdatei, in die die Merkung des
+  Ignorierens kommt — nur der Hash, die bestehende Rücklesung auf Klartext bleibt grün (P24);
+  `[SKIP]` als Scheinbeleg (D9).
+- **Nah, mittel, fern:** Nah — eine Datei für den Zähler, zwei Rückfragen, eine Kennzeichnung.
+  Mittel — ein additiver Pipe-Schlüssel, eine sechste Zahl, vier Wege auf der Liste. Fern —
+  Cloud-Platzhalter sind eine Aussage über einen Synchronisierungsclient und werden erst an einem
+  Rechner mit einem solchen gemessen.
+- **Advocatus Diaboli:** (9) Ein TIFF-Vorschaubild außerhalb der Kette, das kein Leser zählt,
+  heißt „sauber“ (Grenze 10 des Protokolls). (10) „Ignoriert“ ändert sich erst mit dem nächsten
+  Scan. (11) Die Rückfrage des Löschens wird weggeklickt. (12) Die Frage nach einem Weg außerhalb
+  der Liste zahlt einen Kandidaten aus, solange einer unbenannt ist: Schnellspeicherung und
+  Kopierziel standen im Quelltext, nicht in der Wand. Die fünf Durchgänge sind dieselbe enge Frage
+  an fünf frische Leser — nicht fünf verschiedene feindselige Aufträge.
+
+### 3.5 Messung
+
+Kalibrierte Ja/Nein-Fragen (0 bis 1), dieselben Fragen an denselben drei Dateien: die Wand, die
+Abnahme, das Protokoll der Welle.
+
+| Frage | vorher (`d8b32bb`) | nachher (Endfassung) |
+| --- | --- | --- |
+| Jeder zerstörende Weg auf der geschlossenen Liste; die Rückfrage des Löschens nennt die ungeprüften Bilder | 0,0064 | 0,9991 |
+| Jede Zahl der Zusammenfassung mit Rechenvorschrift, der abgebrochene Scan mit Zusatz | 0,0006 | 0,9992 |
+| Die nicht lesbare, ignorierte Datei kommt zurück, sobald sie sich öffnen lässt | 0,0016 | 0,9993 |
+| GIF und TIFF aus dem eigenen Lauf über die Blockfolge, größte von drei Zahlen, ohne Windows prüfbar | 0,0015 | 0,9995 |
+| Umsetzbar ohne Nachschärfen: jede Regel mit Zeile, jeder Weg auf der Liste, jede Zahl mit Vorschrift, jede Rückfrage mit Wortlaut | 0,0008 | 0,9978 |
+
+Eine erste Messung derselben Fragen mit gleichem Sinn, vor den Gegenlesungen: 0,042 / 0,064 /
+0,059 / 0,058 / 0,109 davor, 0,9996 bis 0,9998 danach.
+
+Die Skala „Reifegrad von 1 bis 10“ trennt nicht: zwei neu gefasste Skalen an denselben Dateien
+ergeben 0,987 gegen 0,990 und 0,980 gegen 0,994 — die Fassung ohne geschlossene Löschen-Liste und
+ohne Rechenvorschrift würde fast ebenso reif stehen wie die Endfassung, entgegen den
+Ja/Nein-Antworten zu denselben Dateien. Ein früherer Skalenwert (0,20 an der ersten Fassung,
+0,12 gegen 0,999) ließ sich mit neuem Wortlaut nicht wiederholen. **Die Skala ist kein Beleg.**
+
+Grenzen der Messung:
+
+1. Die fünf Fragen schrieb der Verfasser der Schärfung; sie spiegeln D1 bis D4 und die Behauptung
+   der geschlossenen Liste. Sie zeigen, dass diese fünf Lücken im Text geschlossen sind — nicht,
+   dass die Fassung keine anderen hat.
+2. Der Richter ist ein schneller Leser ohne ausführliches Denken. Werte nahe 1 sind eine Decke.
+3. Kein Subagent eines zweiten Anbieters lief — auf diesem Knoten nicht registriert. Der andere
+   Anbieter steuerte die Leser und die Messung bei.
+4. Weit gefasste offene Aufträge erschöpften zweimal das Denkbudget des Dienstes; nur eng
+   gestellte liefen. Die Gegenlesungen der Endfassung sind eine enge Frage, kein offener
+   feindseliger Auftrag.
+5. Der Dienst lehnte eine Auswahlfrage und eine Skala mit einem Kriterium ab; geblieben sind
+   Ja/Nein und die zweipunktige Skala.
+
+### 3.6 Schlussurteil
+
+**Eingegebene Fassung: zurückgewiesen.** Sie nannte zwei zerstörende Wege — es gibt vier; sie
+ließ eine ignorierte, nicht lesbare Datei nie zurückkehren; ihre Zusammenfassung war nicht
+nachrechenbar; ihre Regeln verwiesen auf keine Abnahmezeile.
+
+**Endfassung: frei für Stage 3 — mit Messbedingungen vor der Auslieferung von A9a bis A9c:**
+
+1. P1 bis P3, P15 und der WebP-Teil von P3 laufen am Windows-Knoten ohne `[SKIP]`; die Zahlen der
+   Leser stehen im Protokoll der Umsetzung.
+2. Was kein Leser sah, bleibt benannt und offen: Cloud-Platzhalter (T28), ein TIFF-Vorschaubild
+   außerhalb der Kette (Grenze 10), ein zweites Bild im Körper einer JPEG (P15).
+3. Ein offener feindseliger Auftrag an der Endfassung steht aus und gehört an den Knoten, der
+   auch die Messungen fährt — die fünf Durchgänge hier waren eng gefragt.
+4. Die Skala ist kein Beleg; die fünf Fragen sind es für die fünf Lücken, nicht für mehr.

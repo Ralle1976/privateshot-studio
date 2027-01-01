@@ -22,10 +22,11 @@ Produktfortschritt. Diese Welle leistet drei Dinge:
    mehreren Bildern, Dateien an der Prüfgrenze ohne Fund und Dateien, die sich nicht öffnen
    lassen, im Wächter: Block P (`docs/SPEC_WALL_GUARD.md`).
 3. **Die Blaupause um das ergänzen, was der Auftrag „Enterprise“ nennt** — Rollenmatrix,
-   Schnittstellen und Versionierung, die Bedrohungsreihen T17 bis T24 (`DESIGN.md`, §3).
+   Schnittstellen und Versionierung, die Bedrohungsreihen T17 bis T29 (`DESIGN.md`, §3).
 
-Fortschritt wird an ausführbarer Spezifikation gemessen: Block P hat zweiundzwanzig
-Abnahmezeilen, jede mit dem Selbsttest oder dem Quelltext-Wächter, der sie liefern wird.
+Fortschritt wird an ausführbarer Spezifikation gemessen: Block P hat vierundzwanzig
+Abnahmezeilen (nach dem dritten Lauf des Gegentests, §9), jede mit dem Selbsttest oder dem
+Quelltext-Wächter, der sie liefern wird.
 
 **Auftragsangaben gegen den Baum (2027-01-01)**
 
@@ -114,12 +115,12 @@ Lauf. Die Differenzierung besteht; der Benchmark bleibt ShareX und Greenshot.
 | UX | Lärm im überwachten Ordner? | Einmal je Datei und Stand, wie jeder Fund; „Ignorieren“ gilt für die ganze Datei; die Zusammenfassung trennt „Treffer“, „nicht vollständig geprüft“, „nicht lesbar“ und „ohne Urteil“ — eine übergangene Datei steht nicht in der Liste, aber in der Zahl | P7, P12, P17 |
 | Architekt | Was heißt „geändert“? | Je Vorgang sein fester Begriff: das Ignorieren endet an anderer Größe oder anderem Schreibzeitpunkt; die Live-Beobachtung meldet bei gleichem Inhalt nicht erneut; der Schritt, der schreibt, verlangt alle drei gleich — so tut es der Code heute | Regel 4 der Wand; P9, P12 |
 | UX | Was liest, wer eine Datei nicht öffnen kann? | Ein Eintrag „Nicht lesbar“ mit dem Grund in derselben Liste — kein Fehlerdialog, keine Stille | Wand, „Was Nutzer sehen“; P16 |
-| UX | Wie findet der Nutzer die Einträge ohne Fund? | Eine vierte Ansicht „Nicht geprüft“ zeigt nur sie; „Ignorieren“ fasst dort genau sie zusammen. In den drei anderen Ansichten fasst „Ignorieren“ nur Einträge mit Fund | P18 |
+| UX | Wie findet der Nutzer die Einträge ohne Fund? | Eine vierte Ansicht „Nicht geprüft“ zeigt nur sie; „Ignorieren“ fasst dort genau sie zusammen — nach einer Rückfrage, die nicht „als unbedenklich“ sagt, denn geprüft wurde nichts (P18). In den drei anderen Ansichten fasst „Ignorieren“ nur Einträge mit Fund — ihre Rückfrage bleibt die heutige und trägt einen Satz über die ungeprüften Teile, sobald einer darunter ist (P18, Entscheidung z) | P18 |
 | UX | Der Nutzer will nur das erste Bild behalten? | Er öffnet es im Editor und speichert es unter eigenem Namen; eine Zeile im Editor sagt ihm das, ehe der Rat zum Ersetzen steht | P19, P20 |
 | UX | Tastatur, Touch, Barrierefreiheit? | Keine neue Taste, keine neue Geste (Rangfolge der Blöcke I und K unberührt). Das ⚠-Zeichen ist Schmuck; der Satz trägt die Aussage. **Gelesen:** die Liste geht per Tastatur (Pfeiltasten, Bild ↑/↓, Pos1/Ende; Links/Rechts wechseln die Seite); die Aktionen an einem Eintrag sind nur mit der Maus erreichbar (S11) | Haken B-18 |
-| QA | Wie wird grün, ohne Windows-Knoten? | Quelltext-Wächter am Linux-Knoten, **geschlossen**: jede Stelle, die ein fremdes Bild für ein Urteil dekodiert, steht auf einer Liste, und jeder Schreibweg, der eine vorhandene Datei überschreiben kann, ebenso; eine Stelle außerhalb der Liste ist rot, eine leere Liste auch. Die Messungen laufen im Windows-Job | §6.1 |
+| QA | Wie wird grün, ohne Windows-Knoten? | Quelltext-Wächter am Linux-Knoten, **geschlossen**: jede Stelle, die ein fremdes Bild für ein Urteil dekodiert, steht auf einer Liste, und jeder Weg, der eine vorhandene Datei überschreiben oder löschen kann, ebenso; eine Stelle außerhalb der Liste ist rot, eine leere Liste auch. Der eigene Lauf über die Blockfolge von GIF und TIFF hat seinen eigenen Test am Linux-Knoten (P1, P2, P21). Die Messungen an den Lesern von Windows laufen im Windows-Job | §6.1 |
 | QA | Negativkontrollen? | Eine Datei mit einem Bild; vier Buchstaben des Blocks zufällig in den Bilddaten; ein Fund nur im zweiten Bild; eine winzige gewöhnliche Datei; eine falsche Endung | P2, P4, P5, P17, P22 |
-| QA | Was, wenn die Zahl falsch gelesen wird? | Die größere Zahl zweier Leser gilt; unbekannt heißt teilgeprüft. Restrisiko: ein Container, den beide Leser zu niedrig zählen — die Abnahme am Windows-Knoten nimmt eine Datei je Format aus einem anderen Werkzeug | §11 |
+| QA | Was, wenn die Zahl falsch gelesen wird? | Bei GIF und TIFF gilt die größte von drei Zahlen — der eigene Lauf über die Blockfolge und die Zahl je Leser (GDI+, WIC); gibt der eigene Lauf keine Zahl: nicht bestimmbar, nie „sauber“. Restrisiko: ein TIFF, dessen Vorschaubild außerhalb der Kette liegt und das kein Leser zählt — die Abnahme am Windows-Knoten nimmt eine Datei je Format aus einem anderen Werkzeug | §11 |
 | QA | Was, wenn der Zähler selbst eine gebrochene Datei liest? | Begrenzter Lauf über die Blockfolge, jede Länge gegen die Dateigröße; das Ergebnis ist eine Zahl oder „unbekannt“ — kein Absturz, kein Hängen, nie eine zu kleine Zahl bei einem unversehrten Bild | P21; T23 |
 | Betrieb | Versperrt A9 das Release `v3.2.0`? | Nein. Erscheint es ohne A9, nennt der Release-Text die Grenze (§6.4 i) | §8 |
 
@@ -129,18 +130,19 @@ Die Workflows W1 bis W12 der Welle 23 (§4 dort) gelten unverändert. Neu:
 
 | # | Workflow | Eintritte | Randfälle und Fallstricke | V1 / Haken |
 | --- | --- | --- | --- | --- |
-| W13 | Datei mit mehreren Bildern im Wächter | Ordner-Scan, Live-Beobachtung, Einzelprüfung, Bild-Anhang einer Mail | GIF mit 51 Bildern (nur gezählt, nicht dekodiert: der Aufwand bleibt je Datei); GIF nur mit Endlos-Schleife und einem Bild; TIFF mit Vorschaubild in den Metadaten; zwei Leser, zwei Zahlen; Bildsteuerungsblock erst nach dem ersten Bilddatenblock (das Vorbild ist ein eigenes Bild); Blocklauf an einer falschen Länge (Zahl unbekannt); winziges erstes Bild; falsche Endung (die Zahl folgt der Signatur, nicht der Endung); WebP ohne Decoder; Datei zwischen Scan und Ersetzen getauscht; Datei hinter dem Bildende mit Müll; ein Fax mit fünf Seiten (der Alltagsfall: ein Eintrag, bearbeitbar ist das erste Bild) | **V1: Block P.** Haken: B-15, B-17 |
+| W13 | Datei mit mehreren Bildern im Wächter | Ordner-Scan, Live-Beobachtung, Einzelprüfung, Bild-Anhang einer Mail | GIF mit 51 Bildern (nur gezählt, nicht dekodiert: der Aufwand bleibt je Datei); GIF nur mit Endlos-Schleife und einem Bild; TIFF mit Vorschaubild in den Metadaten; drei Zahlen (eigener Lauf, GDI+, WIC); Bildsteuerungsblock erst nach dem ersten Bilddatenblock (das Vorbild ist ein eigenes Bild); Blocklauf an einer falschen Länge (Zahl unbekannt); winziges erstes Bild; falsche Endung (die Zahl folgt der Signatur, nicht der Endung); WebP ohne Decoder; Datei zwischen Scan und Ersetzen getauscht; Datei hinter dem Bildende mit Müll; ein Fax mit fünf Seiten (der Alltagsfall: ein Eintrag, bearbeitbar ist das erste Bild) | **V1: Block P.** Haken: B-15, B-17 |
 | W14 | Dateien an der Prüfgrenze ohne Fund | Liste, Zusammenfassung, Ersetzen, Kopie, Löschen | PDF mit 51 Seiten; Mail mit Anhang, der weder Bild noch PDF ist; Mail mit eingebettetem Bild; Filter; „Ignorieren“; Live-Beobachtung merkt sich den Stand | **V1: Block P** (A9b, A9c) |
 | W15 | Release `v3.2.0` | Bau, Beweisbilder, Tag, Pakete, Paket-Verzeichnisse, Wiki | Jeder Schritt ist Eigentümer-Hand; die Beweisbilder entstehen nur auf der Release-Maschine | A2 (§8) |
 | W16 | Datei mit mehreren Bildern im Editor | „Bearbeiten“ im Wächter, Öffnen, Ablegen, Speichern-Dialog | die Zeile muss kommen, ehe der Rat zum Ersetzen steht; Speichern auf die Ursprungsdatei verweigert, unter neuem Namen frei; Schnellspeichern schreibt nie über eine vorhandene Datei (eindeutiger Name, Umbenennen ohne Ersetzen) | **V1: Block P** (A9a); B-16 ist damit gebaut |
-| W17 | Datei, die sich nicht öffnen lässt | Ordner-Scan, Live-Beobachtung, alle Ansichten, Zusammenfassung | Grund je Fall (beschädigt, geschützt, größer als 80 MB, kein Decoder, Prüfung des ersten Bildes abgebrochen); die Zahl „Geprüft“ nimmt sie nicht auf — heute tut es der Zähler noch; wird sie später lesbar, tritt das neue Urteil an die Stelle; nur „Ignorieren“ | **V1: Block P** (A9b) |
+| W17 | Datei, die sich nicht öffnen lässt | Ordner-Scan, Live-Beobachtung, alle Ansichten, Zusammenfassung | Grund je Fall (beschädigt, gesperrt, leer, geschützt, größer als 80 MB, kein Decoder, Prüfung des ersten Bildes abgebrochen); die Zahl „Geprüft“ nimmt sie nicht auf — heute tut es der Zähler noch; wird sie später lesbar, tritt das neue Urteil an die Stelle — auch ohne Neuschreiben, wenn sie ignoriert war (P24); nur „Ignorieren“, „Löschen“ ist nicht erreichbar | **V1: Block P** (A9b) |
 | W18 | Datei ohne jedes Urteil | Ordner-Scan, Zusammenfassung | eine Lärmregel (unter 2 KB, die Maße) oder eine Endung außerhalb der versprochenen Formate (HEIC, AVIF); 300 Fotos einer fremden Endung neben drei PNG: „Geprüft: 3 • Ohne Urteil: 300“; ein Eintrag je Datei wäre der Lärm, den die Lärmregeln vermeiden wollen; die Zahl ändert sich erst mit dem nächsten Scan | **V1: die Zahl „Ohne Urteil“** (A9a zählt, A9b zeigt); kein Eintrag, bewusst |
 
 Getrennt danach: **(A) V1-Kernumfang dieser Welle** ist Block P in den Scheiben A9a, A9b und
 A9c, mit der Vorarbeit A9v und dem Dokumentationszug A9d — konkret und vollständig prüfbar
-(zweiundzwanzig Abnahmezeilen). **(B) Vorbereitete Erweiterungshaken** sind B-15 (alle Bilder
-prüfen und exportieren), B-17 (verdeckte Inhalte messen) und B-18 (Tastatur für die Aktionen der
-Wächter-Liste). Die Paritätsblöcke H, J, K und M bleiben der Kern ihrer in Welle 23
+(vierundzwanzig Abnahmezeilen). **(B) Vorbereitete Erweiterungshaken** sind B-15 (alle Bilder
+prüfen und exportieren), B-17 (verdeckte Inhalte messen), B-18 (Tastatur für die Aktionen der
+Wächter-Liste), B-19 (Cloud-Platzhalter erkennen) und B-20 (ignorierte Dateien wiederfinden).
+Die Paritätsblöcke H, J, K und M bleiben der Kern ihrer in Welle 23
 festgeschriebenen Scheiben und warten auf den Spike S; diese Welle schreibt sie nicht erneut fest.
 
 ## 5. Bedrohungsmodell (Auszug — verbindlich in `DESIGN.md`, §3)
@@ -155,6 +157,11 @@ festgeschriebenen Scheiben und warten auf den Spike S; diese Welle schreibt sie 
 | T22 | Lernpaket ohne Prüfsumme und Ursprung: eine Änderung innerhalb der Grenzen gilt | Validator (N8, N10); Grenze gemessen | benannte Grenze; Eigentümer |
 | T23 | Der Zähler liest unbelesene Bytes: eine abgebrochene Blockfolge, eine Länge über das Dateiende, ein Zählfeld von vier Milliarden | begrenzter Lauf über die Blockfolge; jede Länge gegen die Dateigröße; das Ergebnis ist eine Zahl oder „unbekannt“ — kein Absturz, kein Hängen; ein unversehrtes Bild wird nie zu niedrig gezählt | festgeschrieben; A9a (P21) |
 | T24 | Verdeckte Inhalte: Daten hinter dem Bildende, Metadaten und Vorschaubilder; in einer PDF Kommentare, Formulare, ausgeblendete Ebenen, eingebettete Dateien | nicht gelesen, nicht gezählt, als Grenze benannt; die Kopien des Wächters entstehen aus Pixeln oder als neue PDF und tragen nichts davon | benannte Grenze; Mess-Schritt B-17 |
+| T25 | „Löschen“ aus dem Menü des Wächters an einer Datei mit mehreren Bildern: keine Zeile sagt, dass Bilder darunter nie geprüft wurden | erlaubt — der Entschluss des Nutzers; die Rückfrage nennt die Zahl, Voreinstellung „Nein“; an einem nicht lesbaren Eintrag bleibt „Ignorieren“ die einzige Aktion | festgeschrieben; A9a (P23) |
+| T26 | Eine nicht lesbare Datei wird ignoriert und ist später lesbar, ohne andere Größe oder Schreibzeit: sie bleibt ignoriert und wird nie geprüft | bei jedem Ordner-Scan öffnet der Wächter sie einmal erneut; lässt sie sich öffnen, endet das Ignorieren | festgeschrieben; A9b (P24) |
+| T27 | Die Zusammenfassung lässt sich nicht nachrechnen — ignorierte Dateien in keiner Zahl, ein abgebrochener Scan sieht wie ein vollständiger aus | sechs Zahlen mit Rechenvorschrift, „Ignoriert“ neu, Pipe-Schlüssel `files_ignored`, Zusatz „— Scan abgebrochen“ | festgeschrieben; A9b (P7) |
+| T28 | Der Ordner-Scan öffnet eine Datei, die ein Synchronisierungsclient nur als Platzhalter hält, und löst ihr Nachladen aus | benannte Grenze — der Wächter lädt selbst nichts; Platzhalter erkennt er nicht | benannte Grenze; Haken B-19 |
+| T29 | „Ignorieren“ in „DSGVO-Kontext“, „Harte Daten“ und „Alle“ fasst auch Dateien mit Fund im ersten Bild und nie geprüften weiteren: die heutige Rückfrage nennt alles „unbedenklich“, und die Warnung vor den ungeprüften Bildern verschwindet mit ihr ohne ein Wort | die Rückfrage trägt einen Satz, sobald ungeprüfte Teile darunter sind — die Zahl dieser Einträge und „sie bleiben ungeprüft“; ohne solchen Eintrag bleibt ihr Wortlaut; Voreinstellung „Nein“ | festgeschrieben; A9c (P18) |
 
 **Schnittstellen und Versionierung — additiv, mit bewussten Änderungen an drei Stellen** (verbindlich; die
 Rollenmatrix steht in `DESIGN.md`, §3):
@@ -163,12 +170,12 @@ Rollenmatrix steht in `DESIGN.md`, §3):
 | --- | --- | --- |
 | Kommandozeile | 19 `--test-*`-Schalter, der Paket-Schalter, der Diagnose-Schalter; Exit-Codes 3 (erhöhter Start) und 4 (zweite Instanz) | Ein neuer Schalter bekommt einen neuen Namen; keiner ändert seine Bedeutung. Ein bestehender darf Ausgaben dazubekommen (N9, P) |
 | Einstellungsdatei | `schlüssel=wert`-Zeilen: `diag_pipe=`, `quick_pattern=`; `lang=` kommt mit dem Sprachschalter | Ein neuer Schlüssel kommt in Leser und Schreiber zugleich (Regel 6 der Sitzungs-Wand). Ein unbekannter Schlüssel darf das Lesen nicht beenden — Anforderung, am Leser nicht gemessen |
-| Diagnose-Pipe | Benutzer-SID, ferne abgewiesen, maschinengebundener Schlüssel; Antworten ohne Text, Bild und Pfad | Die Schlüssel einer Antwort stehen auf einer Liste (N7); ein neuer Schlüssel kommt auf die Liste, bevor er geantwortet wird. **Block P:** `files_unverified`, `files_unreadable` und `files_unjudged` kommen additiv dazu; `files_flagged` behält seine Bedeutung; `files_checked` wird bewusst genauer — heute zählt er jede vom Ordner-Scan angenommene Datei, auch eine, die sich nicht öffnen ließ (`++files_checked_` steht vor dem Dekodieren), künftig nur Dateien, von denen etwas geprüft wurde; die gewählte Ansicht wird mit einem eigenen Namen und einer eigenen Nummer gemeldet, die drei bisherigen behalten ihre |
+| Diagnose-Pipe | Benutzer-SID, ferne abgewiesen, maschinengebundener Schlüssel; Antworten ohne Text, Bild und Pfad | Die Schlüssel einer Antwort stehen auf einer Liste (N7); ein neuer Schlüssel kommt auf die Liste, bevor er geantwortet wird. **Block P:** `files_unverified`, `files_unreadable`, `files_unjudged` und `files_ignored` kommen additiv dazu; `files_flagged` behält seine Bedeutung; `files_checked` wird bewusst genauer — heute zählt er jede vom Ordner-Scan angenommene Datei, auch eine, die sich nicht öffnen ließ (`++files_checked_` steht vor dem Dekodieren), künftig nur Dateien, von denen etwas geprüft wurde; die gewählte Ansicht wird mit einem eigenen Namen und einer eigenen Nummer gemeldet, die drei bisherigen behalten ihre |
 | Lernpaket | Formatname, Gewichte in Grenzen, Regeln ohne rohe Ziffern, keine Wege (N8, N10) | Eine neue Fassung trägt einen eigenen Formatnamen; eine ältere Binärdatei verweigert sie, statt sie falsch zu lesen |
 | Zeichenketten-Katalog | `ui::Str(UiKey, …)`, Deutsch, Englisch je Bereich | Ein neuer Schlüssel ist additiv; ein Text darf sich ändern, sein Schlüssel nicht |
 | Ausgabe des Wächters | `<Name>_geschwaerzt`, Endung nach der Quelle; die Mail-Kopie ist ein PDF | Die Namensregel bleibt weiter als ihr Schreiber (N9). **Block P:** die Hinweiszeile einer Mail-Kopie sagt je Bild-Anhang „1 von N Bildern in der Kopie“ |
 | Schalter „Original ersetzen“ | ersetzt, wenn eingeschaltet und die Datei sich seit der Prüfung nicht geändert hat | **Block P macht ihn enger:** nie an einer Datei mit mehreren Bildern, mit ungeprüften Teilen oder nicht lesbar — die Zahl liest der Schritt, der schreibt |
-| Liste und Zusammenfassung des Wächters | Einträge mit Fund; drei Ansichten; zwei Zahlen: „Geprüft“ — ein Zähler des Ordner-Scans — und „Treffer“ — je Ansicht aus der offenen Liste | **Block P ändert sie bewusst:** Einträge mit ungeprüften Teilen oder mit Fehlerzustand kommen dazu, eine vierte Ansicht „Nicht geprüft“, fünf Zahlen (drei je Ansicht aus der Liste, „Geprüft“ und „Ohne Urteil“ aus dem Ordner-Scan). Kein Skript liest die Zusammenfassung heute; die Pipe ist die Maschinenschnittstelle |
+| Liste und Zusammenfassung des Wächters | Einträge mit Fund; drei Ansichten; zwei Zahlen: „Geprüft“ — ein Zähler des Ordner-Scans — und „Treffer“ — je Ansicht aus der offenen Liste | **Block P ändert sie bewusst:** Einträge mit ungeprüften Teilen oder mit Fehlerzustand kommen dazu, eine vierte Ansicht „Nicht geprüft“, sechs Zahlen (drei je Ansicht aus der Liste, „Geprüft“, „Ohne Urteil“ und „Ignoriert“ aus dem Ordner-Scan), mit Rechenvorschrift (P7). Kein Skript liest die Zusammenfassung heute; die Pipe ist die Maschinenschnittstelle |
 
 Kein Schalter der Kommandozeile, kein Einstellungsschlüssel und kein Exit-Code ändert sich durch
 Block P.
@@ -224,8 +231,11 @@ Einstellungsschlüssel.
 solange das Bild offen ist — das Prinzip, das `src/native/image_decode.h` schon für die Größe
 trägt. Die Zähl-Funktion wohnt in einer eigenen kleinen Datei neben ihm
 (`src/native/image_decode_count.*`) und wird an den zwei Stellen aufgerufen, die ein fremdes
-Bild dekodieren (der Bildzweig und der Bild-Anhang). GIF und TIFF zählt der Decoder (beide
-Leser, die größere Zahl gilt), PNG und WebP die Blockfolge der Datei: PNG das Größere aus der
+Bild dekodieren (der Bildzweig und der Bild-Anhang). GIF und TIFF werden dreifach gezählt —
+der eigene Lauf über die Blockfolge (GIF: die Bildbeschreibungen am Blockanfang, das
+Schlusszeichen verlangt; TIFF: die Kette der Verzeichnisse) und jeder Leser für sich (GDI+, WIC,
+keiner als Ersatz für den anderen); die größte Zahl gilt, gibt der eigene Lauf keine Zahl:
+„nicht bestimmbar“. PNG und WebP zählt die Blockfolge der Datei: PNG das Größere aus der
 Zahl im Bildfolge-Block und der Zahl der Bildsteuerungsblöcke, plus eins, wenn der erste
 Bildsteuerungsblock erst nach dem ersten Bilddatenblock kommt; Bildsteuerungsblöcke ohne
 Bildfolge-Block zählen mit, die erklärte Zahl 0 oder eine über der Zahl der
@@ -233,11 +243,17 @@ Bildsteuerungsblöcke gilt als unbekannt; WebP die Zahl der Bildblöcke,
 wenn ein Bewegungsblock da ist. Die Signatur der Datei sagt dem Zähler, was er liest. Der Lauf
 ist begrenzt: Block um Block, jede Länge gegen die Restgröße der Datei, kein Suchen im
 Bilddaten. Die Weigerung steht im Schritt, der schreibt, neben der bestehenden — und liest die
-Zahl der Datei, die er gerade liest; der Schritt wird aus der Liste und aus dem Editor gerufen
+Zahl der Datei, die er gerade liest, aus dem einen Lesen unter dem Schreibschutz, dem auch der
+Abdruck entstammt; der Schritt wird aus der Liste und aus dem Editor gerufen
 (`CommitEditorSessionAndReplace` ruft `RedactAndReplaceFinding`), ein dritter Weg entsteht nicht.
 Die Weigerung am Speicherziel des Editors steht im Speichern-Dialog, vor dem Schreiben. Eine
 Datei über 80 MB wird an der Aufzählung erkannt und nicht gelesen: ihr Eintrag „Nicht lesbar“
-entsteht aus der Größe. Die Zahl „Ohne Urteil“ ist ein Zähler der Aufzählung neben
+entsteht aus der Größe. Eine leere Datei versprochener Nicht-Bild-Art wird „nicht lesbar“ mit
+dem Grund „Datei ist leer“; ein leeres Bild bleibt unter der Lärmregel. Der Zähler liest
+denselben Puffer, aus dem das erste Bild dekodiert wird. Das Löschen aus dem Menü
+(`DeleteFinding`) bleibt erlaubt — seine Rückfrage nennt die Zahl der Bilder (P23); eine im
+Zustand „nicht lesbar“ ignorierte Datei öffnet jeder Ordner-Scan einmal erneut, die Merkung ist
+eine Kennzeichnung am Hash ohne Klartext (P24). Die Zahl „Ohne Urteil“ ist ein Zähler der Aufzählung neben
 `files_checked_`. Jede neue Zeichenkette kommt in den Katalog; die
 Ratchet-Zahlen von `file_guard_engine.cpp` (375) und `file_guard_ui.cpp` (277) steigen nicht.
 
@@ -246,14 +262,16 @@ Ratchet-Zahlen von `file_guard_engine.cpp` (375) und `file_guard_ui.cpp` (277) s
 | Liste | Heute | Regel |
 | --- | --- | --- |
 | Stellen, die ein fremdes Bild für ein Urteil dekodieren | zwei: der Bildzweig, der Bild-Anhang | an jeder steht der Aufruf des Zählers; eine Fundstelle außerhalb der Liste ist rot, eine leere Liste auch |
-| Schreibwege, die eine vorhandene Datei überschreiben können | zwei: der Speichern-Dialog des Editors; das Ersetzen des Wächters — aus der Liste und aus dem Editor gerufen, beides läuft durch `RedactAndReplaceFinding` | an jedem steht die Weigerung am Ziel |
+| Wege, die eine vorhandene Datei überschreiben oder löschen können | vier: der Speichern-Dialog des Editors; das Ersetzen des Wächters — aus der Liste und aus dem Editor gerufen, beides läuft durch `RedactAndReplaceFinding`, das bei einer Mail das Original nach der PDF löscht; das Löschen aus dem Menü des Wächters (`DeleteFinding`, ohne Prüfung — Papierkorb oder Überschreiben); die Nachfrage „Original jetzt in den Papierkorb“ nach einer erstellten Kopie — der zweite Aufrufer von `DeleteFinding`, heute nur nach einer vollständigen Kopie (`TruncationNote` leer) | an den ersten beiden steht die Weigerung — im Speichern-Dialog am Ziel, im Ersetzen im Schritt —, am dritten die Rückfrage mit der Zahl, am vierten der Ausstieg vor der Nachfrage an jeder Datei mit ungeprüften Teilen; `DeleteFinding` hat außer dem Selbsttest genau zwei Aufrufer, ein dritter ist rot; im Schritt, der schreibt, steht genau ein lesender Aufruf vor der Weigerung |
 | Stellen, die die Art einer Datei bestimmen | drei, alle nach Endung oder MIME-Typ: `ClassifyFileKind` (Ordner-Scan, Einzelschritt, Live-Beobachtung), die Prüfung auf eine Bild-Endung, die Zuordnung MIME-Typ zu Endung am Mail-Anhang | der Zähler folgt der Signatur der geöffneten Bytes, nicht dieser Stellen; die Endung bleibt für die Ausgabe |
 
 **Drei Begriffe von „geändert“, alle drei vorhanden** (am Code): das Ignorieren schlüsselt über
 Pfad, Größe und Schreibzeit (`ComputeIgnoreMetadataHash`); die Live-Beobachtung merkt sich den
 Inhaltsabdruck der letzten Meldung (`QuickContentFingerprint`) und meldet gleichen Inhalt nicht
 erneut; der Schritt, der schreibt, vergleicht alle drei gegen die Prüfung. Block P vereinheitlicht
-sie nicht — die Wand sagt jeden genau (Regel 4).
+sie nicht — die Wand sagt jeden genau (Regel 4). Eine im Zustand „nicht lesbar“ ignorierte Datei
+öffnet der Ordner-Scan bei jedem Lauf einmal erneut; die Merkung selbst bleibt Größe und
+Schreibzeit (P24).
 
 **Selbsttest.** Erweiterung von `--test-file-guard`; die Prüfung steht je Abnahmezeile. Die
 Dateien baut der Selbsttest (GIF mit drei Bildern, TIFF mit zwei Seiten, PNG mit Bildfolge-Block,
@@ -264,15 +282,15 @@ Teilungs-Tests nehmen sie auf. Die Zeilen: `[PASS] P pictures: …`,
 `[PASS] P unverified listed: …`, `[PASS] P replace refused: …`, `[PASS] P no copy: …`,
 `[PASS] P mail: …`, `[PASS] P limits listed: …`, `[PASS] P unreadable listed: …`,
 `[PASS] P views: …`, `[PASS] P editor hint: …`, `[PASS] P save refused: …`,
-`[PASS] P counter robust: …`.
+`[PASS] P counter robust: …`, `[PASS] P delete asks: …`, `[PASS] P ignored unreadable: …`.
 
 ### 6.2 Scheiben
 
 | Scheibe | Was | Eigene Pfade | Beleg | Vorbedingung |
 | --- | --- | --- | --- | --- |
 | A9v | Vorarbeit, kein Verhalten: der Selbsttest-Teil der Wächter-Engine zieht in eigene Dateien; Engine, Oberfläche des Wächters und `win32_knowledge_pack_reject.h` werden an den Nähten darunter geteilt; die Tabellen der Teilungs-Tests und die Listen des Katalog-Tests nehmen jeden Teil auf | `src/native/file_guard*`, `src/native/win32_knowledge_pack_reject.h` und sein zweiter Teil, `build_native.py`, `tests/test_native_unit_split.py`, `tests/test_ui_string_catalog.py` | Suite unverändert grün; jede Datei, die A9a bis A9c anfasst, liegt unter 500 Zeilen; jeder neue Teil steht auf den Listen des Katalog-Tests | — |
-| A9a | Zählung, Urteil, Schreiben — und der Zähler „Ohne Urteil“ in der Engine: P1 bis P5, P9, P10, P13, P15, P17, P19 bis P22 | `src/native/image_decode_count.*`, die Teile der Engine (Lesen, Schreiben) und der Wächter-Oberfläche (Karte, Knöpfe), `ui_strings.*`, `win32_image_file_open.h`, `win32_action_dispatch.h`, `win32_session_tray.h`, `file_guard_multipicture_selftest.*`, `tests/test_guard_multipicture.py` | `--test-file-guard`, Quelltext-Wächter | A9v |
-| A9b | Ungeprüfte und nicht lesbare Dateien in der Liste und in der Zusammenfassung — die Zusammenfassung zeigt alle fünf Zahlen: P6 bis P8, P11, P12, P16 | die Teile der Engine (Liste, Ansichten, Mail) und der Wächter-Oberfläche (Liste, Zusammenfassung), `ui_strings.*`, `diag_pipe.cpp`, derselbe Test | wie darüber | A9a |
+| A9a | Zählung, Urteil, Schreiben — und der Zähler „Ohne Urteil“ in der Engine: P1 bis P5, P9, P10, P13, P15, P17, P19 bis P23 | `src/native/image_decode_count.*`, die Teile der Engine (Lesen, Schreiben) und der Wächter-Oberfläche (Karte, Knöpfe), `ui_strings.*`, `win32_image_file_open.h`, `win32_action_dispatch.h`, `win32_session_tray.h`, `file_guard_multipicture_selftest.*`, `tests/test_guard_multipicture.py` | `--test-file-guard`, Quelltext-Wächter | A9v |
+| A9b | Ungeprüfte und nicht lesbare Dateien in der Liste und in der Zusammenfassung — die Zusammenfassung zeigt alle sechs Zahlen: P6 bis P8, P11, P12, P16, P24 | die Teile der Engine (Liste, Ansichten, Mail) und der Wächter-Oberfläche (Liste, Zusammenfassung), `ui_strings.*`, `diag_pipe.cpp`, derselbe Test | wie darüber | A9a |
 | A9c | Die vierte Ansicht „Nicht geprüft“ und das gesammelte Ignorieren: P18 | die Teile der Wächter-Oberfläche (Ansicht-Wahl, Aktionen), `ui_strings.*`, `diag_pipe.cpp`, derselbe Test | wie darüber | A9b |
 | A9d | Dokumentationszug: Hilfe, Wiki-Sicherheitsseite, beide READMEs, `CHANGELOG.md` | `PrivateShot_Hilfe.html`, `docs/wiki/`, `README.md`, `README.de.md`, `CHANGELOG.md` | X3, `tests/test_wiki_sync.py` | A9a bis A9c auf `main` |
 | A1-Rest | Zwei Zeitmessungen ins Protokoll; Satz zu `WM_GETMINMAXINFO` im CHANGELOG; Quelltext-Wächter dafür | Protokoll, `CHANGELOG.md`, `tests/` | X3; zwei Zeilen des Rahmenplans | — |
@@ -296,7 +314,8 @@ Teilungs-Tests nehmen sie auf. Die Zeilen: `[PASS] P pictures: …`,
 Zeilen: ein Signal, kein Block. A9a legt dort wenige Zeilen an; werden es mehr als eine Handvoll,
 teilt die Scheibe an der Naht (Banner-Zeile des Wächters; Speichern-Dialog).
 
-**Reihenfolge in A9a:** erst `image_decode_count.*` mit dem Selbsttest (P1 bis P4, P21, P22),
+**Reihenfolge in A9a:** erst `image_decode_count.*` — der eigene Lauf für GIF und TIFF zuerst,
+am Linux-Knoten grün — mit dem Selbsttest (P1 bis P4, P21, P22),
 dann das Lesen (P5, P17), dann das Schreiben (P9, P10, P13), dann der Editor (P19, P20), zum
 Schluss die Messung (P15). P17 liest den Zähler und den Eintrag aus der Engine, nicht aus der
 Liste — die Liste zeigt den Eintrag ohne Fund erst mit A9b (P6). Jeder Schritt hält die Suite
@@ -305,7 +324,7 @@ grün; nichts wird vor P9 an einer Datei ausgeliefert.
 ### 6.3 Release-Schnitte
 
 - **`v3.2.0`** — `main` plus A1-Rest, ohne neues Verhalten. A9 kommt hinein, wenn es vor dem Go
-  gebaut und abgenommen ist; abgenommen heißt: A9a, A9b und A9c sind gebaut, P1 bis P22 sind
+  gebaut und abgenommen ist; abgenommen heißt: A9a, A9b und A9c sind gebaut, P1 bis P24 sind
   grün, A9d hat die Doku nachgezogen.
 - **`v3.2.1`** — A9, falls es nach dem Go von `v3.2.0` fertig wird; der Release-Text von
   `v3.2.0` nennt dann die Mehrbild-Grenze.
@@ -335,6 +354,16 @@ grün; nichts wird vor P9 an einer Datei ausgeliefert.
 | q | Was heißt „sauber“? | **jede Bildseite geprüft, nichts gefunden** — Metadaten, Daten hinter dem Bildende und ein zweites Bild im Dateikörper einer JPEG sind benannte Grenzen, nie geprüft | „sauber“ nur mit Zusatz am Eintrag (Lärm an jedem sauberen Eintrag) |
 | r | „Ignorieren“ an einem Eintrag mit ungeprüften Teilen | **gilt für die ganze Datei** — aus jeder Ansicht und jeder Zahl der Einträge, bis die Datei sich ändert | nur den Fund ignorieren, die ungeprüften Teile bleiben gelistet |
 | s | Die Zahl „Geprüft“ an einer nicht lesbaren Datei | **zählt sie nicht** — `files_checked` wird genauer; heute steht der Zähler vor dem Dekodieren | Zähler unverändert lassen („Geprüft: 8“ neben „Nicht lesbar: 1“ — ein Widerspruch am Bildschirm) |
+| t | „Löschen“ aus dem Menü an einer Datei mit mehreren Bildern | **erlaubt, mit der Zahl in der Rückfrage** (P23) — der Entschluss des Nutzers, die ganze Datei zu vernichten | auch das Löschen verweigern: ein Eintrag, an dem nur „Ignorieren“ bleibt, obwohl der Nutzer die Datei loswerden will |
+| u | Eine nicht lesbare Datei wird ignoriert und ist später lesbar | **das Ignorieren endet, sobald sie sich öffnen lässt** — der Ordner-Scan öffnet sie bei jedem Lauf einmal (P24) | Ignorieren gilt bis zur Änderung von Größe oder Schreibzeit — die Datei bliebe ungeprüft, obwohl sie lesbar ist |
+| v | Die Zahlen der Zusammenfassung | **sechs, mit Rechenvorschrift** (P7): „Ignoriert“ kommt dazu; Geprüft + Nicht lesbar + Ohne Urteil + Ignoriert = angetroffene Dateien ohne die eigene Ausgabe | fünf Zahlen; ignorierte Dateien stehen in keiner Zahl |
+| w | Die Zahl im Schritt, der schreibt — und beim Scan | **aus dem einen Lesen** (P9, P13): Zahl und Abdruck unter dem Schreibschutz; der Zähler liest den Puffer, aus dem das erste Bild dekodiert wird | ein zweites Lesen für die Zahl — ein weiterer Zeitpunkt, zu dem die Datei wechseln kann |
+| x | GIF und TIFF | **dreifach gezählt** — der eigene Lauf über die Blockfolge und jeder Leser für sich; die größte gilt; der eigene Lauf ohne Zahl: „nicht bestimmbar“ (P1, P2, P21) | nur die Leser fragen — auf dem Linux-Knoten nicht entscheidbar, und die Unabhängigkeit der beiden Stapel ist nirgends zugesichert |
+| y | „Ignorieren“ in der vierten Ansicht | **Rückfrage ohne „als unbedenklich“**; sie nennt die Zahl derer mit Fund im ersten Bild und der nicht lesbaren, Voreinstellung „Nein“ (P18) | die heutige Rückfrage — sie nennt alles „unbedenklich“, was gerade ungeprüft ist |
+| z | „Ignorieren“ in den drei anderen Ansichten, sobald ein gebündelter Eintrag ungeprüfte Teile hat | **die heutige Rückfrage plus ein Satz über diese Einträge** („Davon %d mit Bildern oder Teilen, die nie geprüft wurden — …“), nur dann; Voreinstellung „Nein“ (P18) | die heutige Rückfrage unverändert — sie nennte auch Dateien mit nie geprüften Bildern „unbedenklich“ und ließe die Warnung ohne Wort verschwinden |
+| aa | Die Nachfrage „Original jetzt in den Papierkorb“ nach einer erstellten Kopie — ein zweiter Aufrufer des löschenden Schritts | **auf der geschlossenen Liste, als vierter Weg**; an einer Datei mit ungeprüften Teilen erscheint sie nie — es gibt keine Kopie, oder die Meldung „Kopie erstellt (unvollständig)“ steht statt ihrer (P23) | die Liste mit drei Wegen — ein Aufrufer des löschenden Schritts stünde auf keiner Liste |
+| ab | Die nummerierten Regeln der Wand und ihre Abnahmezeilen | **jede Regel nennt ihre Zeilen in Klammern; ein Test liest die Wand** | die Zeilen stehen nur in Tabelle P — ob jede Regel eine hat, wäre nur von Hand nachzusehen |
+| ac | Wege, die nie über eine Datei des Nutzers schreiben — und das Ziel einer Kopie | **als Nicht-Mitglieder neben der Liste genannt**, samt dem Wortlaut der Nachfrage nach einer Kopie: Schnellspeicherung, Löschen einer vorläufigen Datei, eigene Dateien des Programms, Kopie unter ` (2)`, ` (3)` … | die Liste ohne ihre Nicht-Mitglieder — zwei frische Leser prüften sie am Schnellspeichern und am Kopierziel und fanden kein Wort |
 
 ## 7. Teil B — Erweiterungshaken
 
@@ -358,6 +387,14 @@ grün; nichts wird vor P9 an einer Datei ausgeliefert.
   Aktionen an einem Eintrag (Kopie, Ersetzen, Ignorieren, Bearbeiten, Löschen) sind nur mit der
   Maus erreichbar (S11). Ein Tastenbefehl je Aktion dockt an denselben Befehl an, den die Maus
   ruft — kein zweiter Pfad. Gehört in die Rangfolge der Blöcke I und K.
+- **B-19 — Cloud-Platzhalter erkennen.** Der Ordner-Scan öffnet jede Datei versprochener Art —
+  auch eine, die ein Synchronisierungsclient nur als Platzhalter hält; das Öffnen lässt der
+  Client sie nachladen (T28). Der Wächter lädt selbst nichts. Ein Mess-Schritt an einem Rechner
+  mit „Dateien bei Bedarf“ steht davor: das Attribut für Platzhalter bleibt auch nach dem Laden
+  gesetzt, am Attribut allein ist der Zustand nicht ablesbar.
+- **B-20 — Ignorierte Dateien wiederfinden.** Die Zahl „Ignoriert“ der Zusammenfassung zählt sie;
+  eine Ansicht „Ignoriert“ mit „Zurückholen“ wäre ein eigener Schnitt an der Liste und an der
+  Merkung (§11, Grenze 11).
 - **Nicht vorbereitet (bewusst):** ein Wächter für Office-Dokumente und Archive (außerhalb der
   versprochenen Formate); ein Video- oder GIF-Schnitt (Non-Goal); Rollen- oder
   Mandanten-Modelle (keine Fläche — `DESIGN.md`, §3).
@@ -409,6 +446,30 @@ JPEG (zweites Bild im Dateikörper) und TIFF (Vorschaubild) benannt; die drei Be
 Ordner-Scan; 80 MB wird die Klasse „nicht lesbar“ statt einer Lärmregel; der fünfte Grund
 „Prüfung des ersten Bildes abgebrochen“; `files_checked` wird genauer; der Alltagsfall Fax.
 
+**Dritter Lauf — ein anderer Anbieter (2027-01-01):** zwei Leser mit
+frischem Kontext und ohne Quelltext (einer als Chef-Architekt eines feindseligen
+Enterprise-Kunden, einer als QA), ein Leser mit Quelltext über die Wege, die dekodieren und
+schreiben, und eine kalibrierte Messung an denselben drei Dateien, vorher und nachher. Urteil über
+die eingegebene Fassung: **zurückgewiesen** — beide blinden Läufe. Zehn Befunde bestätigten sich am
+Code und sind eingezogen: das Löschen aus dem Menü als dritter zerstörender Weg (P23); die im
+Zustand „nicht lesbar“ ignorierte Datei, die nie zurückkommt (P24); die Zusammenfassung ohne
+Rechenvorschrift (sechs Zahlen, „Ignoriert“ neu); das zweite Lesen für Zahl und Abdruck; die
+Unabhängigkeit zweier Leser, die niemand verbürgt (der eigene Lauf für GIF und TIFF, am
+Linux-Knoten prüfbar); das erste Bild einer animierten WebP; die Gründe „gesperrt“ und „leer“;
+die Rückfrage des gesammelten Ignorierens; Regel 6 an den Zeilen des Selbsttests;
+Cloud-Platzhalter als Grenze (T28, B-19). **Gegenlesung der geschärften Fassung:** fünf frische
+Leser ohne Vorgeschichte, je mit einer engen Frage. Vier verwarfen sie — je mit einem
+Kandidaten: die Nachfrage nach einer erstellten Kopie als vierter Weg der geschlossenen Liste
+(Entscheidung aa); die Rückfrage der drei anderen Ansichten, die ungeprüfte Teile „unbedenklich“
+nennt (T29, Entscheidung z); Regeln ohne Verweis auf ihre Abnahmezeilen (Entscheidung ab);
+dann die Nicht-Mitglieder der Liste und der Wortlaut jener Nachfrage, die nur im Quelltext
+standen (Entscheidung ac), und eine Unstimmigkeit zwischen Wand und Abnahme, die die Schärfung
+selbst eingeführt hatte. Der fünfte Durchgang nannte keinen Weg, keine Zahl, keine Rückfrage:
+„frei für die Umsetzung“. **Messung** (fünf Ja/Nein-Fragen, 0 bis 1): vorher 0,0006 bis 0,0064,
+nachher 0,9978 bis 0,9995. Die Skala „Reifegrad von 1 bis 10“ trennt nicht (0,98 gegen 0,99)
+und gilt nicht als Beleg. Befunde, Fundstellen, abgelehnte Vorschläge, vier Linsen und die
+Grenzen der Messung: `docs/wave-24-review-privateshot-studio.md`, Teil 3.
+
 ## 10. Reflexion — vier Linsen
 
 | Linse | Frage | Befund | Folge |
@@ -418,6 +479,7 @@ Ordner-Scan; 80 MB wird die Klasse „nicht lesbar“ statt einer Lärmregel; de
 | Nah, mittel, fern | Code, Architektur, System? | **Nah:** die zwei Aufrufstellen und die zwei Schreibwege. **Mittel:** kein neues Feld, keine neue Schnittstelle; zwei bewusste Änderungen an Liste und Zusammenfassung. **Fern:** das Release `v3.2.0` hängt nicht an A9 (i); die Doku folgt mit A9d; die Grenzen stehen in der Wand, nicht nur im Protokoll | — |
 | Advocatus Diaboli | Warum scheitert der Plan? | **(1)** Der Zähler zählt eine GIF zu niedrig, die beide Leser falsch lesen — das Urteil hieße „sauber“ über gelesenen Bildern. Dagegen: die größere Zahl zweier unabhängiger Leser, und der Hand-Test mit fremden Werkzeugen je Format. **(2)** A9v wird zur Monster-Scheibe und A9a beginnt nie. Dagegen: A9v teilt nur die drei Teile, die A9 anfasst. **(3)** Die vierte Ansicht verwirrt, weil „Alle“ dasselbe zeigt. Dagegen: „Alle“ bleibt die vollständige Liste; „Nicht geprüft“ ist der Filter für die Sammel-Aktion. **(4)** Nutzer gewöhnen sich an „Ignorieren“ in der neuen Ansicht und übersehen einen Fund in einer anderen. Dagegen: in den drei anderen Ansichten fasst „Ignorieren“ nur Einträge mit Fund — die Entscheidung bleibt je Eintrag sichtbar | (1) Restrisiko in §11; (2) bis (4) in der Wand |
 | Advocatus Diaboli, zweiter Lauf | Was übersah die erste Kritik? | **(5)** 300 Fotos einer fremden Endung neben drei PNG: „Geprüft: 3 • Treffer: 0“ — die Zahl „Ohne Urteil“ sagt es künftig. **(6)** „Geprüft: 8 • Nicht lesbar: 1“ am selben Bildschirm — der Widerspruch trieb Entscheidung s. **(7)** Wer in „Nicht geprüft“ einmal gesammelt ignoriert hat, findet die Dateien nicht wieder (Grenze 11). **(8)** Ein Fax mit fünf Seiten bleibt ein Eintrag: Block P zeigt die Lücke und schließt sie nicht — B-15 ist der nächste Kern | (5) P7, P17, P18; (6) §5, Entscheidung s; (7) Wand, bekannte Grenzen; (8) `ROADMAP.md`, Punkt 2 |
+| Vier Linsen, dritter Lauf | Was sah die Schärfung selbst über? | **Experte:** der eigene Lauf über die Blockfolge ist keine doppelte Arbeit — er ist der Teil, der ohne Windows baut. **Blind spots:** der abgebrochene Scan; Klartext in der Einstellungsdatei; `[SKIP]` als Scheinbeleg. **Nah, mittel, fern:** eine Datei, zwei Rückfragen, eine Kennzeichnung; ein additiver Pipe-Schlüssel, eine sechste Zahl, drei Wege in der geschlossenen Liste; Cloud-Platzhalter sind eine Aussage über einen Synchronisierungsclient, gemessen erst an einem Rechner mit einem solchen. **Advocatus Diaboli:** (9) ein TIFF-Vorschaubild außerhalb der Kette, das kein Leser zählt; (10) „Ignoriert“ ändert sich erst mit dem nächsten Scan; (11) die Rückfrage des Löschens wird weggeklickt; (12) die Frage nach einem Weg außerhalb der Liste zahlt einen Kandidaten aus, solange einer unbenannt ist — Schnellspeicherung und Kopierziel standen im Quelltext, nicht in der Wand | alle vier in `docs/wave-24-review-privateshot-studio.md`, Teil 3.4 |
 
 ## 11. Grenzen dieser Welle
 
@@ -433,8 +495,14 @@ Ordner-Scan; 80 MB wird die Klasse „nicht lesbar“ statt einer Lärmregel; de
 5. **Die Häufigkeit** mehrbildiger Dateien im Zielkontext ist eine Annahme (§3).
 6. **Der Gegentest lief unvollständig** (§9): im ersten Lauf ein Bericht ohne Anfang und ein
    Leser ohne Bericht. Der zweite Lauf (ein Leser) las die überarbeitete Fassung vollständig;
-   seine acht Befunde sind eingezogen. Die Fassung danach hat kein Leser mit frischem Kontext
-   gelesen, und ein zweiter Anbieter stand auf diesem Knoten nicht zur Verfügung.
+   seine acht Befunde sind eingezogen. Der dritte Lauf (zwei Leser eines anderen
+   Anbieters ohne Quelltext, ein Lauf mit Quelltext) las die Fassung danach und wies sie
+   zurück; die zehn bestätigten Befunde sind eingezogen. Die geschärfte Fassung lasen danach
+   fünf frische Leser mit einer engen Frage (Weg, Zahl, Rückfrage, Urteil) — nicht mit dem
+   offenen Auftrag der ersten Läufe; ein sechster mit offenem Auftrag scheiterte zweimal am
+   Denkbudget des Dienstes. Die kalibrierte Messung stammt vom Verfasser der Schärfung: ihre
+   fünf Fragen spiegeln seine eigenen Schärfungen, ihre Antworten liegen am Deck, und die Skala
+   trennt nicht (Teil 3.5 der Review).
 7. **Nicht gemessen:** ob der Decoder von Windows das Vorschaubild eines Foto-TIFF mitzählt (P2,
    Hand-Test); was ein JPEG mit zweitem Bild meldet (P15); ob der Renderer von Windows
    Kommentare in einer PDF anzeigt (B-17); wie eine Mail mit eingebettetem Bild (Content-ID)
@@ -443,14 +511,27 @@ Ordner-Scan; 80 MB wird die Klasse „nicht lesbar“ statt einer Lärmregel; de
    Regel (Teilen vor dem Anlegen) nicht.
 9. **CHANGELOG, Hilfe, READMEs und Wiki** sagt diese Stufe nicht — es sind keine
    Spezifikationsdateien; was nach A9 dort fällig wird, steht in X3 und gehört A9d.
-10. **Ein Restrisiko bleibt:** ein Container, den beide Leser zu niedrig zählen, führt zu „sauber“
-    über ungelesenen Bildern. Die Abnahme am Windows-Knoten (Hand-Test mit fremden Werkzeugen)
-    ist der Rahmen, in dem es gemessen wird — ausgeschlossen ist es nicht.
-11. **Ignorierte Dateien sind nicht wiederzufinden** — in keiner Ansicht, in keiner Zahl, bis
-    sie sich ändern. Das gilt heute schon für Funde; bei einer Datei mit ungeprüften Bildern
+10. **Ein Restrisiko bleibt, kleiner als nach dem zweiten Lauf:** ein TIFF, dessen Vorschaubild
+    außerhalb der Kette der Verzeichnisse liegt und das kein Leser zählt, heißt „sauber“. Bei
+    GIF, PNG und WebP zählt der eigene Lauf die Blockfolge selbst — ein Leser, der weniger
+    sieht, ändert die Zahl nicht mehr (die größte gilt). Getrennte Stapel sind dabei keine
+    Zusicherung: dass GDI+ und WIC keinen Lesecode teilen, verbürgt niemand. Die Abnahme am
+    Windows-Knoten (Hand-Test mit fremden Werkzeugen, Mess-Schritt B-17) ist der Rahmen, in dem
+    es gemessen wird — ausgeschlossen ist es nicht.
+11. **Ignorierte Dateien sind nicht wiederzufinden** — in keiner Ansicht, bis sie sich ändern;
+    seit dem dritten Lauf zählt sie die Zahl „Ignoriert“ der Zusammenfassung (P7), und eine im
+    Zustand „nicht lesbar“ ignorierte Datei kehrt zurück, sobald sie sich öffnen lässt (P24).
+    Das Fehlen einer Liste gilt heute schon für Funde; bei einer Datei mit ungeprüften Bildern
     wiegt es schwerer, weil nichts mehr an sie erinnert. Benannt in der Wand, nicht geändert:
-    eine Ansicht „Ignoriert“ wäre ein eigener Schnitt.
+    eine Ansicht „Ignoriert“ ist Haken B-20.
 12. **Die Zahl „Geprüft“ weicht vom heutigen Zähler** (`files_checked`): heute zählt er jede
     angenommene Datei, auch eine, die sich nicht öffnen ließ. Die Änderung ist bewusst (§5,
     Entscheidung s); ein Skript, das `files_checked` gegen die Zahl der Dateien im Ordner hält,
     bekommt ab A9b eine kleinere Zahl, wenn nicht lesbare Dateien dabei sind.
+13. **Der Subagent einer zweiten Familie startete nicht:** sein Anbieter ist auf diesem Knoten
+    nicht registriert. Der Familienwechsel kam über drei Läufe eines anderen Anbieters — zwei
+    ohne Quelltext, einer mit eng gestellten Pfaden — und über die kalibrierte Messung.
+14. **Cloud-Platzhalter sind nicht gemessen** (T28): dass das Öffnen einer Datei in „Dateien bei
+    Bedarf“ den Client zum Nachladen bringt, ist gelesen, nicht am Wächter gesehen. Die
+    Aufzählung überspringt Unterverzeichnisse mit `FILE_ATTRIBUTE_REPARSE_POINT`, prüft Dateien
+    aber auf kein Attribut — ein Platzhalter in einem gescannten Ordner wird geöffnet.
