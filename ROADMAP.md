@@ -18,7 +18,7 @@
 | Public tags | **Not safe to redistribute.** `v3.0.0` predates the export doubt gate, the ink growth fix and the IP layer; both tags predate the blur-radius fix | `docs/RELEASE-CHECKLIST.md`, the `v3.1.0` release notes |
 | Version in the tree | `3.1.0` everywhere a test looks: `tests/test_version_consistency.py` compares `APP_VERSION`, the version header, both resource scripts, the installer, the diagnose pipe and the version labels of the UI code; `tests/test_hardening_infra.py` compares `README.md`, `README.de.md` and `CHANGELOG.md` | both tests |
 | Public CI on `main` at `d8b32bb` | green, both jobs (2026-12-31) | workflow runs on `main` |
-| Last documented full suite | Linux node: 1558 passed, 238 skipped, at `d8b32bb` (2027-01-01). Windows node: 1702 passed, 13 skipped, at `71af1a6`. Windows acceptance node: 1616 passed, 185 skipped, 0 failed, at the wave-3 acceptance (2027-01-01) | `docs/wave-24-privateshot-studio.md` §1, `docs/STAGE4_WAVE24_CROSS_AUDIT.md` §1, `CHANGELOG.md` |
+| Last documented full suite | Linux node: 1558 passed, 238 skipped, at `d8b32bb` (2027-01-01). Windows node: 1702 passed, 13 skipped, at `71af1a6`. Windows acceptance node: 1616 passed, 185 skipped, 0 failed, at the first wave-3 acceptance (2027-01-01); 1623 passed, 186 skipped, 0 failed, at the same acceptance with the core of block P (2027-01-01) | `docs/wave-24-privateshot-studio.md` §1, `docs/STAGE4_WAVE24_CROSS_AUDIT.md` §1, `CHANGELOG.md` |
 | Native self-tests | 19 `--test-*` switches against the shipped binary | `src/native/` |
 | Open issues | #65 (files with several pictures in the file guard), #53 (public wiki sync), #24 (rest of the CLI observations), #4 (winget) | GitHub issues |
 | Benchmark position | ahead of ShareX and Greenshot on redaction (export gate, second reading, RAM zeroing, the file guard with verdicts); since wave 23a also on `F1`, keyboard choice in the overlay and runtime boundaries; behind on re-capturing the last region, compare-peek protection, keyboard in the editor and interface languages | `docs/wave-24-privateshot-studio.md`, §2 |
@@ -65,10 +65,13 @@
 - Wave 23 and 23a: the spec stage, then the string catalog (B-6), `F1` opens the manual (block
   L), keyboard choice in the overlay (block I), runtime boundaries (block N up to N4); the
   session-tray self-test as its own CI step; `tests/test_wiki_sync.py`.
-- Wave 24: spec stage, no code — the third wall `docs/SPEC_WALL_GUARD.md` (block P: four
-  verdict classes, twenty-four acceptance rows, the slices A9v to A9d), the role matrix, the
-  threats T17 to T29 and the hooks B-15 to B-20 in `DESIGN.md`; sharpened by a third run of
-  the hostile review (`docs/wave-24-review-privateshot-studio.md`, part 3).
+- Wave 24: spec stage — the third wall `docs/SPEC_WALL_GUARD.md` (block P: four verdict classes,
+  twenty-four acceptance rows, the slices A9v to A9d), the role matrix, the threats T17 to T29
+  and the hooks B-15 to B-20 in `DESIGN.md`; sharpened by a third run of the hostile review
+  (`docs/wave-24-review-privateshot-studio.md`, part 3). The first slice of its implementation
+  followed on 2027-01-01: the core of A9a — the picture count, the refusal in the step that
+  writes, the gate of the save dialog (`docs/STAGE4_WAVE24_CROSS_AUDIT.md`); A9v and A9b to A9d
+  are open.
 - QA batches #12 to #64: file-guard long paths, the toolbar at small window widths, CLI bundle
   switches, zero-byte build products, the header and GIF canvas guard, overlay teardown. The
   fixes are on `main`; #42, #1, #5 and #54 to #64 are closed with a measurement or a fix.
@@ -87,10 +90,15 @@
 - Public wiki synced from `docs/wiki/` (#53): possible since wave 22 is on `main`; owner step.
 
 ### 2. Close the file guard for files with several pictures — slices A9v to A9d, block P
-- Today the guard reads the first picture of a GIF, TIFF, PNG or WebP, judges the whole file by
-  it and writes a copy with that one picture; files whose checked parts are clean are not
-  listed, even when parts were never read; a file that cannot be opened appears nowhere
-  (`docs/SPEC_WALL_GUARD.md`, issue #65, threats T17, T18 and T23).
+- **Status (2027-01-01):** the core of A9a is built and accepted — the picture count
+  (`src/native/image_decode_count.*`), the refusal in the step that writes, the gate of the save
+  dialog; 56 self-test checks, measured on 16 files from another tool
+  (`docs/STAGE4_WAVE24_CROSS_AUDIT.md`). Open: A9v, A9b, A9c, A9d and the JPEG measurement P15.
+- Until that day the guard read the first picture of a GIF, TIFF, PNG or WebP, judged the whole
+  file by it and wrote a copy with that one picture; files whose checked parts are clean are not
+  listed, even when parts were never read; a file that cannot be opened appears nowhere — the list,
+  the summary and the views are still the old ones (`docs/SPEC_WALL_GUARD.md`, issue #65, threats
+  T17, T18 and T23).
 - Block P: four verdict classes (finding, clean, not fully checked, **not readable**); the number
   of pictures is part of the verdict; never "clean", never replaced, no copy; files that are
   not fully checked or not readable stand in the list, in every view and in the summary; a
@@ -165,7 +173,7 @@ settings file changes its reader and its writer together (H10, M5).
 | Two scenes of the studio export gate stay `UNVOLLSTAENDIG` (S16, S28) | the measuring instrument cannot locate them, not a leak; 0 FAIL |
 | Running prose, ~11 px print, heavy JPEG, slashed zeros; faces, handwriting, signatures, stamps | recognition limits; the manual mask is the way |
 | File guard: no Office documents, `.pst`, archives, file metadata | out of the promised formats (`README.md`, Known Limitations) |
-| File guard: one picture per file — a multi-page TIFF, an animated GIF, a PNG with an image sequence or an animated WebP is judged by its first picture; files whose checked parts are clean are not listed, even when parts were never read; a file that cannot be opened appears nowhere | not built; block P (slices A9v to A9c), `docs/SPEC_WALL_GUARD.md`, issue #65 |
+| File guard: a file with several pictures is counted and never replaced or copied — the core of slice A9a is built (GIF, TIFF, PNG with an image sequence, WebP with motion; the save dialog of the editor refuses such a target) — but the list still judges the file by its first picture; files whose checked parts are clean are not listed, even when parts were never read; a file that cannot be opened appears nowhere; a JPEG with a second picture in its body counts as one (P15) | the rest of block P (A9v, A9b to A9d), `docs/SPEC_WALL_GUARD.md`, issue #65; measured in `docs/STAGE4_WAVE24_CROSS_AUDIT.md` |
 | File guard: hidden content is neither read nor counted — data after the image end, metadata and thumbnails; PDF comments, forms, hidden layers, embedded files | a named limit of block P (`DESIGN.md`, T24); the measuring step is hook B-17 |
 | File guard: files a sync client keeps as placeholders ("files on demand") are not told from local files; opening one lets the sync client download it — the guard itself loads nothing | a named limit of block P (`DESIGN.md`, T28); hook B-19 |
 | File guard: ignored files are in no view; a file ignored while it could not be opened returns at the next folder scan once it opens | the summary counts them as "Ignoriert" (block P, P24); a view "Ignoriert" is hook B-20 |

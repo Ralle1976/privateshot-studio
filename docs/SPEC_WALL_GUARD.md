@@ -22,10 +22,17 @@ jedes Wort.
 
 Stand: Wave 24 (Spec-Stufe, 2027-01-01), am selben Tag nach dem dritten Lauf des Gegentests
 geschärft — neuen Lesern ohne Quelltext, die die Fassung nicht mitverfasst haben
-(`docs/wave-24-review-privateshot-studio.md`, Teil 3). Block P ist festgeschrieben und **noch
-nicht gebaut** (Scheiben A9v bis A9d, `docs/wave-24-privateshot-studio.md`, §6.2; Issue #65). Der Vorbestand
-darunter grenzt ab, was der Wächter heute tut — am Quelltext gelesen, nicht neu abgenommen;
-seine Belege stehen in den genannten Abnahmezeilen, im Selbsttest und in der Hilfe.
+(`docs/wave-24-review-privateshot-studio.md`, Teil 3). **Gebaut und abgenommen ist der Kern der
+Scheibe A9a** (Umsetzung am 2027-01-01, `docs/wave-24-privateshot-studio.md`, §6.2; Issue #65):
+die Zahl der Bilder (`src/native/image_decode_count.*`, Abschnitt „Woher die Zahl kommt"), die
+Weigerung im Schritt, der schreibt (P9, P10 im Schritt selbst, P13, P21, P22), und die Weigerung
+des Speichern-Dialogs (P20 — auch bei nicht bestimmbarer Zahl und bei einem Ziel, das sich nicht
+zählen lässt). **Nicht gebaut** sind Liste, Zusammenfassung und vierte Ansicht (P5 bis P8, P12,
+P16 bis P18, P24), die Hinweiszeilen (P19; P11 nur die Zählung), und P15 bleibt die benannte
+Grenze; die Vorarbeit A9v ist nicht getan. Je Zeile: `docs/ACCEPTANCE_TESTS.md`, Abschnitt P;
+gemessen: `docs/STAGE4_WAVE24_CROSS_AUDIT.md`. Der Vorbestand unten grenzt ab, was der Wächter vor
+Block P tat — am Quelltext gelesen, nicht neu abgenommen; seine Belege stehen in den genannten
+Abnahmezeilen, im Selbsttest und in der Hilfe.
 
 ---
 
@@ -43,12 +50,12 @@ seine Belege stehen in den genannten Abnahmezeilen, im Selbsttest und in der Hil
 | **Dateien mit einer Endung außerhalb der versprochenen Formate nimmt der Scan nicht an** — ohne Eintrag, ohne Zählung | am Quelltext gelesen; **Block P zählt sie** |
 | **Eine Datei, die sich nicht öffnen lässt, steht nirgends** — nicht in der Liste, nicht in der Zählung. Der Zustand „Fehler" ist in Aufzählung, Ansichten und Beschriftung vorhanden und wird nie gesetzt | Ist-Zustand; **Block P ändert diese Zeile** |
 | **In der Liste stehen nur Dateien mit einem Fund in einem geprüften Teil.** Dateien, deren geprüfte Teile sauber sind, stehen in keiner Liste und in keiner der drei Ansichten — auch nicht, wenn ein Teil ungeprüft blieb | Ist-Zustand; **Block P ändert diese Zeile** |
-| **Ein Bild gilt immer als ein Bild.** Der Wächter liest von einer GIF- oder TIFF-Datei das erste Bild, urteilt über die ganze Datei und schreibt eine Kopie mit genau diesem einen Bild | Ist-Zustand; **Block P ändert diese Zeile** |
+| **Ein Bild gilt immer als ein Bild.** Der Wächter liest von einer GIF- oder TIFF-Datei das erste Bild, urteilt über die ganze Datei und schreibt eine Kopie mit genau diesem einen Bild | Ist-Zustand; **Block P ändert diese Zeile — im Schritt, der schreibt, gebaut:** die Zahl kommt aus dem Zähler, und der Wächter ersetzt eine Datei mit mehreren Bildern oder ohne Zahl nicht und schreibt keine Kopie; Urteil und Liste (A9b) folgen |
 | Die Zusammenfassung des Ordner-Scans nennt zwei Zahlen: „Geprüft“ — ein Zähler des Ordner-Scans, der jede angenommene Datei nimmt, auch eine, die sich nicht öffnen ließ — und „Treffer“ je gewählter Ansicht: die offenen Einträge mit Fund | am Quelltext gelesen; **Block P ändert „Geprüft“**: eine nicht lesbare Datei zählt dort nicht mehr |
 
 ---
 
-## P. Dateien mit mehreren Bildern — und alles, was nicht geprüft war *(festgeschrieben — noch nicht gebaut, A9)*
+## P. Dateien mit mehreren Bildern — und alles, was nicht geprüft war *(Kern der Scheibe A9a gebaut; Liste, Zusammenfassung, Ansicht und Hinweiszeilen offen — A9)*
 
 *N* nennt im Folgenden die Zahl der Bilder einer Datei insgesamt, *U* die Zahl der ungeprüften.
 Ist die Zahl nicht zu bestimmen, bleibt sie leer.
@@ -70,7 +77,7 @@ Ist die Zahl nicht zu bestimmen, bleibt sie leer.
 | TIFF | aus drei Zahlen, die größte gilt: der eigene Lauf über die Kette der Verzeichnisse (bei einem gebrochenen Verweis gibt er keine Zahl) und die Zahl von GDI+ wie von WIC, jeder für sich gefragt | ein Vorschaubild nur in den Metadaten steht nicht in der Kette: der eigene Lauf zählt es nicht, ein Leser vielleicht — zählt er mehr, gilt seine Zahl; was er zählt, ist nicht gemessen (P2, der Hand-Test) |
 | PNG | aus der Blockfolge der Datei: das Größere aus der Zahl im Bildfolge-Block (`acTL`) und der Zahl der Bildsteuerungsblöcke (`fcTL`) | kommt der erste Bildsteuerungsblock erst nach dem ersten Bilddatenblock (`IDAT`), ist das Vorbild ein eigenes Bild — um eins mehr. Bildsteuerungsblöcke ohne Bildfolge-Block werden gezählt wie mit. Die Zahl 0, eine erklärte Zahl über der Zahl der Bildsteuerungsblöcke und ein Blocklauf an falscher Länge gelten als nicht bestimmbar |
 | WebP | mit Bewegungsblock: die Zahl der Bildblöcke; ohne: eins | gezählt wird ohne Decoder; dekodiert nur, wo dieser Windows einen WebP-Decoder hat — fehlt er, ist das Urteil „nicht lesbar“ mit diesem Grund |
-| JPEG, BMP | eins | ein zweites Bild im Dateikörper einer JPEG wird nicht gezählt — benannte Grenze bis zur Messung (P15) |
+| JPEG, BMP | eins | ein zweites Bild im Dateikörper einer JPEG wird nicht gezählt — benannte Grenze bis zur Messung (P15); der Wächter behandelt eine solche Datei wie ein Bild |
 | jede Art | die Signatur der Datei sagt dem Zähler, was er liest — nicht ihre Endung | |
 
 Warum der eigene Lauf bei GIF und TIFF: GDI+ und WIC sind getrennte Stapel mit eigenen Lesern,

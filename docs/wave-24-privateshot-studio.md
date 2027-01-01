@@ -6,6 +6,9 @@
 > (`docs/ACCEPTANCE_TESTS.md`), die Blaupause (`DESIGN.md`) und den Rahmenplan (`ROADMAP.md`).
 > Der Kern, den sie festlegt — Block P, Dateien mit mehreren Bildern und alles, was nicht geprüft
 > war, im Datei-Wächter — wird in der Umsetzungswelle gebaut (Scheiben A9v bis A9d, Issue #65).
+> **Stand der Umsetzung (2027-01-01):** der Kern der Scheibe A9a ist gebaut und abgenommen —
+> Zählung, Weigerung im Schritt, der schreibt, Tor im Speichern-Dialog
+> (`docs/STAGE4_WAVE24_CROSS_AUDIT.md`); A9v, A9b, A9c, A9d und die Messung P15 bleiben offen.
 > Sein Gegentest steht in `docs/wave-24-review-privateshot-studio.md`.
 
 ## 0. Auftrag und Spannungsfeld
