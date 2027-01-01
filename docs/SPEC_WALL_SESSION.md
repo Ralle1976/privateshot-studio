@@ -8,12 +8,14 @@ ein Block erst, wenn er in `docs/ACCEPTANCE_TESTS.md` nachweisbar grün ist. Die
 Regeln der ersten Wand (RAM only, 0 Netzwerk-DLLs, keine Pfade nach außen, ein Editor eine
 Kette) gelten hier unverändert.
 
-Stand: Wave 23 (Spec-Stufe, 2026-12-29) mit ihrer Umsetzung (Welle 23a). Block G ist gebaut
-(Welle 22) und steht hier zum ersten Mal auf einer Wand. Gebaut sind weiter I (A5a), L (A3) und
-N bis auf N4 (A8); bei M laufen der Katalog und seine Wächter, der Sprachschalter ist nicht
-gebaut (A7c). Die Blöcke J und K sowie N4 sind festgeschrieben und **noch nicht gebaut**; der
-Rahmenplan steht in `docs/wave-23-privateshot-studio.md`, das Protokoll der Umsetzung in
-`docs/wave-23a-privateshot-studio.md`.
+Stand: Wave 24 (2027-01-01). Block G ist gebaut (Welle 22) und steht hier seit der Welle 23.
+Gebaut sind weiter I (A5a), L (A3) und N bis auf N4 (A8); bei M laufen der Katalog und seine
+Wächter, der Sprachschalter ist nicht gebaut (A7c). Die Blöcke J und K sowie N4 sind
+festgeschrieben und **noch nicht gebaut**; der Rahmenplan steht in
+`docs/wave-23-privateshot-studio.md`, das Protokoll der Umsetzung in
+`docs/wave-23a-privateshot-studio.md`, die Nachlese vom 2027-01-01 in
+`docs/wave-24-privateshot-studio.md`. Was der Datei-Wächter urteilt und schreibt, steht auf der
+dritten Wand: `docs/SPEC_WALL_GUARD.md`.
 
 ---
 

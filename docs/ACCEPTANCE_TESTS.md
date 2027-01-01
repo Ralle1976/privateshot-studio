@@ -1,7 +1,8 @@
 # ACCEPTANCE_TESTS — Abnahme der Funktionswand
 
 Die Blöcke A bis E, H und I gehören zu einem Block in `docs/SPEC_WALL.md`; G, J, K, L, M und N
-zu einem Block in `docs/SPEC_WALL_SESSION.md`; Block F ist ein Messgerät ohne Wand-Block.
+zu einem Block in `docs/SPEC_WALL_SESSION.md`; P zu einem Block in `docs/SPEC_WALL_GUARD.md`;
+Block F ist ein Messgerät ohne Wand-Block.
 „Grün“ heißt: der genannte Selbsttest läuft auf einem Windows-Knoten mit Exit-Code 0, der
 pytest-Wrapper ist grün, und der Screenshot-Beweis liegt vor. Was nicht grün ist, steht im
 Wellenprotokoll unter „Grenzen“.
@@ -9,8 +10,9 @@ Wellenprotokoll unter „Grenzen“.
 **Gebaut ist nur, was einen Lauf hat:** A bis G, I (A5a), L (A3) und N bis auf N4 (A8). Bei M
 laufen der Katalog und seine Wächter (M1 bis M4, M6); M5, M7 und M8 warten auf den
 Sprachschalter (A7c). H, J, K und N4 sind festgeschrieben und noch nicht gebaut
-(`docs/wave-23-privateshot-studio.md`, die Umsetzung in `docs/wave-23a-privateshot-studio.md`)
-— sie nennen den Selbsttest, den eine spätere Welle liefert, und sind bis dahin kein Beleg.
+(`docs/wave-23-privateshot-studio.md`, die Umsetzung in `docs/wave-23a-privateshot-studio.md`),
+P ebenso (`docs/wave-24-privateshot-studio.md`, Scheiben A9v bis A9d) — sie nennen den Selbsttest, den
+eine spätere Welle liefert, und sind bis dahin kein Beleg.
 
 Alle Selbsttests laufen gegen die ausgelieferte Binärdatei:
 
@@ -44,7 +46,8 @@ und dazu die Quelltext-Wächter; die Prüfung steht je Zeile, und was nur am ech
 geht, ist als Hand-Test genannt und steht im Wellenprotokoll der Umsetzung
 (`docs/wave-23a-privateshot-studio.md`). L und M sind Quelltext-Wächter. Noch festgeschrieben:
 `--test-last-region` (H, neuer Schalter); J und K erweitern `--test-session-tray` und
-`--test-editor-view`. Jeder neue Renderer kommt als eigener CI-Schritt dazu und
+`--test-editor-view`; P erweitert `--test-file-guard` (`docs/wave-24-privateshot-studio.md`).
+Jeder neue Renderer kommt als eigener CI-Schritt dazu und
 sein Beweisbild in die erwartete Liste der Windows-CI (`.github/workflows/ci.yml`, die Liste
 `wanted` im jeweiligen Schritt) und in die Tabelle des Wellenprotokolls
 (`docs/wave-23-privateshot-studio.md`, §6.1).
@@ -344,12 +347,74 @@ den pytest-Wrapper auf und den Renderer gar nicht. Beides als eigener Schritt is
 | N12 | Ein Lernschritt, den das Lernprofil nicht nehmen konnte, wird dem Benutzer gesagt — auf jedem Weg, der lernt | *(gebaut — zweite Lesart der Abnahme, Stufe 4, 2026-12-30; am selben Tag um die fünf Wege der Schale ergänzt, die das Gesagte verworfen hatten, ehe der Benutzer es las.)* Quelltext-Wächter `tests/test_learn_warning.py` (achtzehn Prüfungen): der Lernschritt sagt, ob das Profil ihn genommen hat (`bool* profile_written`); die fünf Lernwege — „Speichern unter", „Ersetzen", „Schnellspeichern", die Scroll-Aufnahme, die geöffnete Datei — tragen die Warnung; kein Aufruf von `CommitPendingLearning(` und `CommitActiveScreenLearning(` in `src/native/*.h` verwirft das Banner oder überschreibt es, ehe er zurückkehrt: `CommitPendingLearning` gibt das Banner des Schritts zurück, und die fünf Wege, die danach ein anderes Bild zeigen — gegriffener Bereich, Monitor-Aufnahme, Demo, Fund des Wächters, Schließen eines Ablagefachs — nehmen es mit `ShowLearnStepBanner` auf den nächsten Bildschirm (`tests/test_learn_banner_flow.py`: die fünf Wege in der gelesenen Reihenfolge; die Übergabe selbst am gebauten Programm, `tests/native/learn_banner_check_main.cpp`, zehn Fälle); der Katalog trägt die drei Texte in deutscher und englischer Sprache. Vierzehn Wegnahmen am Quelltext machen je mindestens einen Wächter rot. Belegt ist der Weg am Quelltext und an den Wegnahmen, nicht an einem Lauf der Schale: die Selbsttests der Schale haben keinen Schreiberfehler am Profil gestellt. Grenze, offen: Der Tiefenscan mit eigenem Modell (`ApplyDeepScanReport`) kommt asynchron und leert das Banner, wenn er während eines Lernschritts eintrifft — nicht Teil dieser fünf Wege. Dritte Ergänzung (Stufe 4 der Welle-2-Abnahme, 2026-12-30): Der Tiefenscan schreibt das Banner nicht mehr — er leerte es, wenn er während eines Lernschritts eintrifft, und überschrieb mit „verworfen" das Banner des Bilds, das danach kam. Er besitzt seine Anzeige, solange er läuft, und einen Hinweis, wenn ein Scan verworfen wird, den der Benutzer gestartet hat (`tests/test_deepscan_banner.py`, neun Prüfungen: zwei Wächter am Scan, der Katalog, fünf Wegnahmen, die gebaute Endbehandlung aus der Funktion der Schale selbst — `tests/native/deepscan_done_check_main.cpp`, sieben Fälle); gegen den Quelltext von `9e2aca9` sind die zwei Wächter am Scan rot. Offen bleibt, was kein Benutzerweg ist: Der Hintergrundtest und der Selbsttest des Wächters melden einen Lernschritt, der im Arbeitsspeicher blieb, stumm (Grenze 15) |
 ---
 
+## P. Dateien mit mehreren Bildern — `--test-file-guard` *(Erweiterung, noch nicht gebaut — A9)*
+
+Block P der Wächter-Wand (`docs/SPEC_WALL_GUARD.md`, Issue #65). Zwei Zahlen in einer Zeile
+heißen: Bilder insgesamt / davon ungeprüft. Der Selbsttest baut jede Datei selbst — nichts davon
+liegt im Baum. Die Quelltext-Wächter lesen am Knoten ohne Windows; die Beweisbilder entstehen im
+Windows-Job.
+
+| # | Prüfung | Beleg im Selbsttest |
+| --- | --- | --- |
+| P1 | Eine GIF mit drei Bildern ist teilgeprüft; das Urteil ist nie „sauber“ | GIF mit drei selbst gebauten Bildern: 3 / 2, Vollständigkeit nein |
+| P2 | Ein TIFF mit zwei Seiten ebenso; GIF und TIFF mit genau einem Bild bleiben gewöhnliche Dateien | zwei Seiten: 2 / 1; zwei Dateien mit je einem Bild: keine ungeprüften Teile, keine Hinweiszeile. Ein TIFF aus einem echten Foto-Scan mit Vorschaubild in den Metadaten: die gemessene Zahl steht im Protokoll der Umsetzung — was der Decoder zählt, gilt (1: gewöhnlich; 2: teilgeprüft); nie „1 und ungeprüft“ |
+| P3 | PNG mit Bildfolge und WebP mit Bewegung: die Zahl kommt aus der Blockfolge, ohne Decoder | PNG mit Bildfolge-Block (Zahl 3) und drei Bildsteuerungsblöcken, der erste vor dem ersten Bilddaten-Block: 3 / 2; Bildfolge-Block (Zahl 2) vor dem ersten Bilddaten-Block, zwei Bildsteuerungsblöcke dahinter: 3 / 2 — das Vorbild ist ein eigenes Bild; zwei Bildsteuerungsblöcke ohne Bildfolge-Block: gezählt; WebP mit Bewegungs- und drei Bildblöcken: der Zähler sagt 3 auf jedem Knoten; das Urteil 3 / 2 nur, wo ein WebP-Decoder ist (sonst „Nicht lesbar“, Grund Decoder — `[SKIP]` mit Grund für den Urteils-Teil) |
+| P4 | Die Blockfolge wird gelesen, nicht gesucht: ein PNG, dessen Bilddaten die Zeichenfolge eines Blocks zufällig enthalten, ist eine gewöhnliche Datei | PNG ohne Bildfolge, dessen Bilddaten-Block die Zeichenfolge `fcTL` enthält: 1 Bild, kein Hinweis |
+| P5 | Das erste Bild bleibt geprüft | Fund nur im ersten Bild → Boxen und „(1 Bild geprüft, 2 nicht geprüft ⚠)“; Fund nur im zweiten Bild → keine Box, der Eintrag mit „Nicht geprüft“ |
+| P6 | Ist das erste Bild sauber, steht die Datei gleichwohl in der Liste — ohne Boxen, mit „Nicht geprüft“ | aus der Liste gelesen: Eintrag vorhanden, 0 Boxen, Kennzeichnung und Klammer. Beweisbild `privateshot_guard_unverified_entry.png`: Karte ohne Rahmen, mit Klammer und Hinweiszeile — dekodiert, auf Maß und zwei Messpunkte geprüft; den Text liest das Auge |
+| P7 | Die Zusammenfassung des Ordner-Scans trennt „Treffer“, „nicht vollständig geprüft“, „nicht lesbar“ und „ohne Urteil“ — die ersten drei je gewählter Ansicht | Ordner mit drei sauberen gewöhnlichen Dateien, einem Fund, einer Datei mit Fund im ersten Bild und zwei weiteren, zwei teilgeprüften ohne Fund, einer nicht lesbaren, einem Bild unter 2 KB und zwei Dateien mit anderer Endung. Ansicht „Alle“: „Geprüft: 7 Dateien • Treffer: 2 • Nicht vollständig geprüft: 3 • Nicht lesbar: 1 • Ohne Urteil: 3“. Die gemischte Datei ignoriert: sofort „Treffer: 1 • Nicht vollständig geprüft: 2 • Ohne Urteil: 3“, „Geprüft“ noch 7; nach dem nächsten Ordner-Scan „Geprüft: 6“ — wie bei jedem ignorierten Fund |
+| P8 | Dieselbe Regel für Dateien an der Prüfgrenze: eine PDF mit 51 Seiten ohne Fund und eine Mail mit ungeprüftem Anhang ohne Fund stehen in der Liste | beide Einträge mit Klammer „(50 Seiten geprüft, 1 nicht geprüft ⚠)“ beziehungsweise der bestehenden Anhangs-Zeile und der Klammer „(… nicht geprüft ⚠)“; in „Nicht vollständig geprüft“ stehen beide; die Kopie der PDF bleibt erlaubt |
+| P9 | „Original ersetzen“ wird verweigert, auch wenn es eingeschaltet ist — aus der Liste wie aus dem Editor, und auch über einen Wechsel der Datei zwischen Scan und Ersetzen | Ersetzen eingeschaltet, der Weg aus der Liste gerufen: abgelehnt mit der Zahl; Original Bytes vor = nach, Zeitstempel vor = nach; keine neue Datei, auch keine vorläufige. Derselbe Aufruf aus dem Editor („Bearbeiten“, dann „Ersetzen“): dasselbe. Die Datei durch eine mit drei Bildern gleicher Größe ersetzt: erneut abgelehnt, Bytes vor = nach. Ein Fall, in dem die Prüfung gegen die Änderung nichts sieht (gleiche Größe, gleicher Schreibzeitpunkt, kein Abdruck vom Scan): die am Ziel gelesene Zahl verweigert. Eine Datei mit nicht bestimmbarer Zahl: abgelehnt mit dem Satz zur Zahl |
+| P10 | „Sofort schwärzen & Kopie erstellen“ schreibt nichts | Ordnerinhalt vor = nach; der Grund nennt die Zahl. Beweisbild `privateshot_guard_multipicture_button.png`: ausgegrauter Knopf mit Grundzeile |
+| P11 | Mail mit Bild-Anhängen | (a) ein Anhang mit drei Bildern: 2 ungeprüft; „Original löschen“ verweigert; die Kopie hat eine Seite mit dem ersten Bild; Hinweiszeile „Anhang ‚Name‘: 1 von 3 Bildern in der Kopie“. (b) zwei Bildanhänge (einer mit drei Bildern) und ein ZIP: 3 ungeprüft, je Anhang eine Zeile. (c) eine Mail mit eingebettetem Bild (Content-ID): das Bild steht in der Zählung — geprüft oder ungeprüft; in keiner von beiden ist rot. Welche von beiden heute gilt, misst der erste Lauf, und das Protokoll schreibt es fest |
+| P12 | Live-Beobachtung und Ignorieren an einer teilgeprüften Datei, deren erstes Bild sauber ist | (a) neu im Ordner: ein Eintrag, eine Meldung „Nicht vollständig geprüft: ‚Name‘“; (b) dieselben Bytes neu geschrieben: der Eintrag bleibt, keine zweite Meldung; (c) andere Bytes: der Eintrag wird ersetzt, die Meldung kommt erneut; (d) nach einem anderen Schutzprofil kommt die Datei erneut durch den Scanner, wie N9 d; (e) die Datei war ignoriert und wird mit denselben Bytes neu geschrieben: das Ignorieren endet, der Eintrag kehrt zurück |
+| P13 | Die Nullung bleibt — auch für den Zähler | Rücklesung: rohe Bytes, dekodiertes Bild und die vom Zähler gelesenen Bytes sind nach dem Lesen nur `0x00`; die bestehenden Rücklesungen laufen unverändert grün |
+| P14 | Jede neue Zeichenkette kommt aus dem Katalog; jede neue Datei steht auf der überwachten Liste | `tests/test_ui_string_catalog.py`: die Ratchet-Zahlen von `file_guard_engine.cpp` und `file_guard_ui.cpp` steigen nicht; jede Datei, die A9 anlegt oder aus ihnen teilt, steht mit ihrer Zahl auf der Liste — eine fehlende ist ein Fehler |
+| P15 | Messung: was die Leser von Windows für eine JPEG-Datei mit zwei Bildern melden | Zeile mit beiden Zahlen; Ergebnis ins Protokoll der Umsetzung. Meldet ein Leser mehr als eins, tritt JPEG im nächsten Release zählend in die Tabelle der Wand; bis dahin gilt die Grenze als benannt |
+| P16 | Nicht lesbare Dateien stehen in der Liste — mit Grund, in jeder Ansicht, in der Zählung | fünf Fälle: ein beschädigtes PNG, ein geschütztes PDF, ein WebP ohne Decoder (`[SKIP]` mit Grund, wo der Knoten einen hat), ein Bild über 80 MB (heute nimmt die Aufzählung es nicht an — das ändert diese Zeile), eine Datei, deren Prüfung des ersten Bildes abgebrochen wird: je ein Eintrag „Nicht lesbar“ mit seinem Grund, 0 geprüfte Seiten, in allen vier Ansichten; „Nicht lesbar: 5“, keine davon in „Geprüft“; keine Aktion außer „Ignorieren“ schreibt; wird die Datei lesbar neu geschrieben, tritt ihr neues Urteil an die Stelle. Beweisbild `privateshot_guard_unreadable_entry.png` |
+| P17 | Die Lärmregeln gelten weiter — bei mehreren Bildern nicht die über die Maße | drei gewöhnliche Dateien (unter 2 KB; 119 × 49 px; 128 × 128 px): kein Eintrag, wie bisher, jede gezählt in „Ohne Urteil“; ein Streifen von 119 × 800 px: ebenfalls kein Eintrag (die Regel lautet „oder“); ein TIFF mit zwei Seiten, dessen erstes 100 × 70 px misst, und eines, dessen erstes 128 × 128 px misst: je ein Eintrag „Nicht geprüft“, 2 / 1; eine GIF mit drei Bildern unter 2 KB: kein Eintrag, gezählt in „Ohne Urteil“ |
+| P18 | Die vierte Ansicht „Nicht geprüft“ | zeigt genau die Einträge ohne vollständige Prüfung (mit und ohne Fund) und die nicht lesbaren; in „Alle“ stehen dieselben Einträge; in „DSGVO-Kontext“ steht jeder von ihnen ebenfalls, ein Eintrag ohne Fund dort ohne Boxen; „Ignorieren“ in der vierten Ansicht fasst genau sie zusammen — die ganze Datei, auch ihre ungeprüften Teile; in „DSGVO-Kontext“ und „Harte Daten“ fasst „Ignorieren“ keinen Eintrag ohne Fund zusammen; die Diagnose-Pipe meldet die Ansicht mit neuem Namen und neuer Nummer und die Zahlen `files_unverified`, `files_unreadable`, `files_unjudged`; die drei bisherigen Namen behalten ihre Bedeutung |
+| P19 | Der Editor sagt, dass die Datei mehr hat | „Bearbeiten“ an einem Eintrag mit drei Bildern, ebenso Öffnen und Ablegen einer GIF mit drei Bildern: Bannerzeile „Datei mit 3 Bildern — geöffnet ist das erste. …“; der Rat, das Original zu ersetzen, steht dann nicht mehr darüber. Beweisbild `privateshot_editor_multipicture_hint.png` |
+| P20 | Kein Speichern über eine vorhandene Datei mit mehreren Bildern | Speichern-Dialog auf den Pfad der Datei mit drei Bildern: verweigert mit der Zahl; Bytes vor = nach; keine vorläufige Datei. Dasselbe Ziel mit nicht bestimmbarer Zahl. Speichern unter einem neuen Namen: die Datei entsteht, mit einem Bild |
+| P21 | Der Zähler an kaputten Dateien und an Zahlen, die keiner glaubt | abgebrochene GIF, PNG und WebP; Längenfeld über das Dateiende; erklärte Zahl 0, 1 und 4 294 967 295 bei zwei Bildsteuerungsblöcken; leere Datei: das Ergebnis ist eine Zahl oder „unbekannt“ — kein Absturz, kein Hängen, kein Lauf über 2 s je Datei; U ist nie negativ; zwei Leser mit verschiedenen Zahlen (am Selbsttest zwei Stummeln): die größere gilt; ein GIF mit drei Bildern, an das Müll gehängt ist, zählt weiter 3 |
+| P22 | Der Zähler folgt dem Inhalt, nicht der Endung | eine GIF mit drei Bildern unter den Namen `a.gif`, `A.GIF` und `a.png`: Grün ist je 3 / 2 oder, wo der Decoder das erste Bild wegen der falschen Endung nicht öffnet, ein Eintrag „Nicht lesbar“ mit Grund; Rot ist „sauber“ oder kein Eintrag |
+
+Quelltext-Wächter (`tests/test_guard_multipicture.py`, neu) — geschlossen, damit ein dritter Weg
+nicht unbemerkt bleibt:
+
+- Die Zähl-Funktion wohnt neben den Bild-Lesern (`src/native/image_decode_count.*`). Jede
+  Stelle, die ein fremdes Bild für ein Urteil dekodiert, steht als Liste im Test (heute zwei: der
+  Bildzweig, der Bild-Anhang), und an jeder steht der Aufruf des Zählers. Eine Fundstelle
+  außerhalb der Liste ist rot; findet die Liste nichts, ist das ebenfalls rot.
+- Der Schritt, der schreibt, ruft den Zähler beim eigenen Lesen; die Weigerung steht dort, vor
+  jedem Schreiben. Jeder Schreibweg, der eine vorhandene Datei überschreiben kann, steht als
+  Liste im Test (heute zwei: der Speichern-Dialog des Editors, das Ersetzen des Wächters), und
+  an jedem steht die Weigerung am Ziel.
+- Die Liste nimmt jeden Eintrag mit ungeprüften Teilen oder mit Fehlerzustand und löscht nur
+  einen ohne Fund und ohne ungeprüfte Teile; die Ansichten zeigen ihn.
+- Der Zähler folgt der Signatur; im Bildzweig steht das feste `on_page(0, 1` nicht mehr; keine
+  neue literale breite Zeichenkette in Engine und Wächter-Oberfläche.
+
+Jede Wegnahme macht mindestens einen Wächter rot; die Zahl je Klausel steht im Protokoll der
+Umsetzung. Zeilen des Selbsttests: `[PASS] P pictures: …`, `[PASS] P unverified listed: …`,
+`[PASS] P replace refused: …`, `[PASS] P no copy: …`, `[PASS] P mail: …`, `[PASS] P limits listed: …`,
+`[PASS] P unreadable listed: …`, `[PASS] P views: …`, `[PASS] P editor hint: …`,
+`[PASS] P save refused: …`, `[PASS] P counter robust: …`.
+
+Hand-Test *offen — vor einem Release mit Block P Pflicht*: je Format eine Datei aus einem anderen
+Werkzeug als der Selbsttest in den überwachten Ordner legen — ein Scan als mehrseitiges TIFF, ein
+Foto-TIFF mit Vorschaubild, eine aus dem Netz geladene animierte GIF, ein PNG mit Bildfolge aus
+einem Browser, ein animiertes WebP. Je Datei steht die erwartete Zahl vorher fest; nach dem Test
+kommen Zahl, Eintrag und „nichts geschrieben“ als Bild in die Abnahme der Umsetzungswelle.
+
+---
+
 ## Übergreifend
 
 | # | Prüfung | Beleg |
 | --- | --- | --- |
 | X1 | Keine Netzwerk-DLL in der Importtabelle | `--inspect-resources` (bestehendes Gate) |
 | X2 | Keine absoluten lokalen Pfade, keine privaten Adressen, keine KI-Artefakte | `python scripts/check_public_hygiene.py --history` |
-| X3 | Hilfe, Wiki, CHANGELOG, README nennen die Wege, die gebaut sind — je Scheibe: nach A1 die Tasten der Blöcke G; nach A4 den zweiten Hotkey mit Vorgabe `Umschalt+Druck`, seinem „Aus“ und dem Weg, ihn zu ändern; nach A3 den `F1`-Eintrag; nach A5 die Tasten der Blöcke I (mit den Sprungtasten) und K; nach A6 die Grenzen des Vergleichsblick-Schutzes in Hilfe und Release-Text | Lesen gegen die Liste der fertigen Scheiben: `PrivateShot_Hilfe.html` §1 + §6, `docs/wiki/Anleitung-Deutsch.md` §2, `docs/wiki/Architecture-and-Code-Map.md`, `CHANGELOG.md` `[Unreleased]`, `README.md`, `README.de.md` |
+| X3 | Hilfe, Wiki, CHANGELOG, README nennen die Wege, die gebaut sind — je Scheibe: nach A1 die Tasten der Blöcke G; nach A4 den zweiten Hotkey mit Vorgabe `Umschalt+Druck`, seinem „Aus“ und dem Weg, ihn zu ändern; nach A3 den `F1`-Eintrag; nach A5 die Tasten der Blöcke I (mit den Sprungtasten) und K; nach A6 die Grenzen des Vergleichsblick-Schutzes in Hilfe und Release-Text; nach A9 die Mehrbild-Grenze des Wächters (erstes Bild geprüft, die übrigen nicht; nicht vollständig geprüfte und nicht lesbare Dateien stehen in der Liste; die vierte Ansicht „Nicht geprüft“) in Hilfe, Wiki-Sicherheitsseite, beiden READMEs und Release-Text | Lesen gegen die Liste der fertigen Scheiben: `PrivateShot_Hilfe.html` §1 + §6, `docs/wiki/Anleitung-Deutsch.md` §2, `docs/wiki/Architecture-and-Code-Map.md`, `docs/wiki/Security-and-GDPR-Verification.md`, `CHANGELOG.md` `[Unreleased]`, `README.md`, `README.de.md` |
 | X4 | Build der Binärdatei auf einem Windows-Knoten | `python build_native.py` endet mit Exit-Code 0 |
 | X5 | Release-Manifeste tragen die freigegebene Version und ihre Herkunft | `release_readiness.py`/`release_checks.py`: die winget- und Scoop-Manifeste im Baum nennen die freigegebene Version, die URL zeigt auf das Release, der SHA-256 entspricht `SHA256SUMS.txt`, `DocumentUrl` ist gesetzt und permanent; der Release-Text trägt die Warnung zu `v3.0.0`/`v3.1.0` (das Schließen des offenen winget-PR #500041 bleibt §8 Schritt 6, Eigentümer) |

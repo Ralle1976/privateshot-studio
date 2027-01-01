@@ -10,12 +10,13 @@ Referenzprodukte für den Vergleich sind ShareX und Greenshot (Datenschutz-Editi
 PrivatShot-eigener Anspruch: alles bleibt im RAM, nichts wird geschrieben). Beschrieben wird
 ausschließlich öffentlich sichtbares Verhalten.
 
-Stand: Wave 23 (2026-12-29). Die Blöcke A bis E sind umgesetzt und abgenommen; I ist gebaut
+Stand: Wave 24 (2027-01-01). Die Blöcke A bis E sind umgesetzt und abgenommen; I ist gebaut
 (A5a) und durch `--test-snip-overlay [Verzeichnis]` belegt. H ist festgeschrieben und **noch
 nicht gebaut** — sein Bau wartet auf den Schreibtisch-Spike S, der die Vorgabe seines zweiten
 Hotkeys misst (`docs/wave-23-privateshot-studio.md`). Was in der Editor-Sitzung geschieht
 (Ablage, Prüfdurchlauf, Vergleichsblick, Tastatur im Editor, Handbuch, Sprache), steht auf der
-zweiten Wand: `docs/SPEC_WALL_SESSION.md`. Ältere Module (Monitor-Wähler, Timer, Export)
+zweiten Wand: `docs/SPEC_WALL_SESSION.md`; was der Datei-Wächter urteilt und schreibt, auf der
+dritten: `docs/SPEC_WALL_GUARD.md`. Ältere Module (Monitor-Wähler, Timer, Export)
 beschreibt diese Wand nicht nachträglich; sie werden ergänzt, sobald sie das nächste Mal
 angefasst werden.
 

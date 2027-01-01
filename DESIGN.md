@@ -1,17 +1,20 @@
-# DESIGN.md — PrivateShot Studio: Architektur-Blaupause (Stand Wave 23)
+# DESIGN.md — PrivateShot Studio: Architektur-Blaupause (Stand Wave 24)
 
 > Diese Datei ist die verbindliche Architektur-Blaupause. Angelegt in der Spec-Stufe Wave 17,
 > in Wave 23 auf den Ist-Stand gebracht und um die Architektur der nächsten Kernfunktionen
-> ergänzt. Sie schreibt fest, **wie** die Wand-Blöcke gebaut werden, und hält die
-> Sicherheits- und Datenklassen-Regeln als Rahmen für jede künftige Funktion.
+> ergänzt, in Wave 24 (2027-01-01) um Rollenmatrix und sechs Bedrohungsreihen erweitert. Sie
+> schreibt fest, **wie** die Wand-Blöcke gebaut werden, und hält die Sicherheits- und
+> Datenklassen-Regeln als Rahmen für jede künftige Funktion.
 > Die Tiefen-Doku bleibt `ARCHITECTURE_NOTE.md`; das Nutzer-verbindliche Verhalten steht auf
-> `docs/SPEC_WALL.md` (Aufnahme und Öffnen) und `docs/SPEC_WALL_SESSION.md` (Editor-Sitzung),
-> seine Abnahme in `docs/ACCEPTANCE_TESTS.md`; der Rahmenplan ist `ROADMAP.md`.
-> Kein dritter Ablageort: `studio_docs/` wird bewusst nicht angelegt — Architektur lebt hier und
-> in `ARCHITECTURE_NOTE.md`, Nutzer-Doku in `docs/wiki/` und der Hilfe.
+> `docs/SPEC_WALL.md` (Aufnahme und Öffnen), `docs/SPEC_WALL_SESSION.md` (Editor-Sitzung) und
+> `docs/SPEC_WALL_GUARD.md` (Datei-Wächter), seine Abnahme in `docs/ACCEPTANCE_TESTS.md`; der
+> Rahmenplan ist `ROADMAP.md`.
+> Kein paralleler Ablageort: `studio_docs/` wird bewusst nicht angelegt — Architektur lebt hier
+> und in `ARCHITECTURE_NOTE.md`, Nutzer-Doku in `docs/wiki/` und der Hilfe.
 
-Stand: Wave 23 (2026-12-29). §1 und §2 sind umgesetzt (Welle 17) und bleiben als Muster stehen,
-wie eine Kernfunktion hier festgeschrieben wird. §3 bis §5 gelten für jede künftige Umsetzung.
+Stand: Wave 24 (2027-01-01). §1 und §2 sind umgesetzt (Welle 17) und bleiben als Muster stehen,
+wie eine Kernfunktion hier festgeschrieben wird. §3 bis §5 gelten für jede künftige Umsetzung;
+die Architektur von Block P (Dateien mit mehreren Bildern) steht im Protokoll der Welle 24, §6.
 
 ---
 
@@ -125,12 +128,33 @@ Das Enterprise-Vokabular wird deshalb ehrlich abgebildet, nicht behauptet:
 |---|---|---|
 | Rollen / RBAC | ein lokaler Nutzer; keine Konten, keine Netz-Fläche | Keine Rollen erfinden. Der einzige Akteur ist der Nutzer am Desktop; alle Grenzen laufen gegen den Datenabfluss, nicht gegen Privilegien. |
 | Mandanten-/Sitzungs-Isolation | Aufnahme-Sitzung, Wächter-Sitzung, Editordokument, Ablage-Platz (Welle 22) | Jede Sitzung nullt ihre Puffer (`SecureZeroAndVerify`), auch bei Abbruch; sitzungsübergreifender Zustand sind nur die lokalen Lernkorrekturen und das Rechteck der letzten Region (vier Ganzzahlen, nur für die Laufzeit des Programms). |
-| Export-Scopes | 4 Exportwege: Speichern-Dialog, Wächter-Ersetzen, Zwischenablage (`F10`), Schnellspeichern (`F11`) | Alle 4 stehen hinter der einen Pforte (`ResolveExportDoubts`). Ein neuer Exportweg wird erst erlaubt, wenn er dieselbe Pforte nimmt — das ist die Erweiterungsnaht, keine Ausnahme. Die Ablage exportiert je Platz, nie gesammelt (B-10). |
+| Export-Scopes | 4 Exportwege: Speichern-Dialog, Wächter-Ersetzen, Zwischenablage (`F10`), Schnellspeichern (`F11`); zwei können eine vorhandene Datei überschreiben: Speichern-Dialog und Wächter-Ersetzen | Alle 4 stehen hinter der einen Pforte (`ResolveExportDoubts`). Ein neuer Exportweg wird erst erlaubt, wenn er dieselbe Pforte nimmt — das ist die Erweiterungsnaht, keine Ausnahme. An jedem Weg, der überschreiben kann, steht die Weigerung am Ziel für eine Datei mit mehreren Bildern (Block P). Die Ablage exportiert je Platz, nie gesammelt (B-10). |
 | Tier 1/2/3 | Datenklassen der Erkennung | **Tier 1** Geheimnisse (Schlüssel, Passwörter hinter Labeln, Karten, IBAN): harte Schwärzung, kein Prüfkasten. **Tier 2** Personendaten (Namen, Adressen, opt-in IP): Schwärzung, Unsicherheiten als gelbe Prüfkästen. **Tier 3** Oberflächen-Chrome (UI-Wortlisten, Stoppwörter): wird nie geschwärzt. Jeder neue Detektor benennt beim Einbau seine Klasse. |
 | Prozessrechte / Elevation | kein erhöhter Modus: Start „als Administrator" endet mit Meldung (Wand Block N) | Die Rechteprüfung liegt im Startpfad vor der Fenstererzeugung; alle Schreibpfade sind Benutzerpfade (Nutzer-Installer, portables ZIP, `%APPDATA%`). |
 | Sitzungs- und Anzeige-Wechsel | Sperre, Abmeldung, RDP-Trennung, Standby, Monitor-Hotplug, DPI-Wechsel | Jede laufende Aufnahme bricht ab und nullt — dieselben Wege wie `Esc`; der Editor klemmt die Ansicht; die letzte Region folgt der H4-Regel; nichts wird fortgesetzt (Wand Block N). |
 | Lokale IPC | Diagnose-Pipe (opt-in) | DACL auf die Benutzer-SID, `PIPE_REJECT_REMOTE_CLIENTS`, maschinengebundener Schlüssel; Antworten tragen Koordinaten und Vertrauenswerte, keinen OCR-Text, keine Bilder, keine Pfade (Wand Block N). |
 | Absturzberichte | Windows darf Minidumps mit Prozessspeicher schreiben | Benannte Grenze neben T6 (T16); Betriebsempfehlung: Fehlerberichte für PrivateShot unterdrücken — steht in Hilfe und Release-Text (Wand Block N). |
+
+### Rollenmatrix — wer darf was (gelesen am 2027-01-01)
+
+Das Programm kennt kein Konto. Die Rollen sind die, die ein Windows-Arbeitsplatz kennt; für jede
+Ressource sagt die Matrix, wer sie liest, wer sie schreibt und was die anderen draußen hält.
+
+| Rolle ↓ / Ressource → | Bildschirm, Aufnahme | Bild im Editor, Ablage | Einstellungsdatei, Lernprofil | Diagnose-Pipe | Originale im Ordner | Export |
+|---|---|---|---|---|---|---|
+| Nutzer am Desktop (eigener Prozess) | liest, was er aufnimmt | liest und ändert; genullt beim Verlassen | schreibt im eigenen Profil | aus, bis er sie einschaltet | liest; ersetzt nur mit ausdrücklichem Schalter — nie eine Datei mit mehreren Bildern, mit ungeprüften Teilen oder nicht lesbar (Block P) | speichert nie über eine vorhandene Datei mit mehreren Bildern; sonst nur durch das Tor |
+| Anderer Prozess desselben Kontos | sieht den Bildschirm mit (T7) | lesbar mit den Rechten des Kontos — die Nullung verkürzt die Zeit, nicht das Recht | kann die Dateien ändern und löschen | erreichbar, wenn eingeschaltet; Antworten ohne Inhalt | kann Dateien ändern — der Wächter verweigert am Fingerabdruck | kein Weg |
+| Administrator der Maschine | jeder Zugriff, den Windows erlaubt | ebenso | ebenso | ebenso | ebenso | ebenso |
+| Anderes Konto ohne Administratorrechte | kein Zugang zur Sitzung | kein Zugang | eigenes Profil | DACL auf die Benutzer-SID | Dateirechte von Windows | Dateirechte von Windows |
+| Ferne Rechner | kein Zugang | kein Zugang | kein Zugang | `PIPE_REJECT_REMOTE_CLIENTS` | kein Zugang | kein Zugang |
+| Empfänger einer exportierten oder weitergegebenen Datei | — | — | — | — | — | liest nur, was das Tor geschrieben hat — oder was der Nutzer weitergibt; ein Urteil des Wächters steht dafür, deshalb Block P |
+| Eine Datei aus fremder Hand (Anhang, Download, Ordner) | — | — | — | — | nur lesend; ersetzt nur mit Schalter, nie mit ungeprüften Teilen | der Zähler liest sie als unbelesene Bytes (T23) |
+| Eigentümer (Release-Maschine) | — | — | — | — | — | baut, signiert, taggt — außerhalb des Programms |
+
+Die Grenze, die das Programm zieht, ist das **Konto** — nicht der Prozess, nicht das Programm:
+Ein Prozess desselben Kontos sieht den Bildschirm und kann den Arbeitsspeicher lesen. Rollen,
+Richtliniendatei und Mandanten gibt es nicht (bewusst, §5); ein Administrator eines verwalteten
+Arbeitsplatzes stellt das Verhalten nur über die Einstellungsdatei eines Nutzers ein. Schnittstellen und ihre Versionsregeln: Protokoll der Welle 24, §5.
 
 ### Bedrohungstabelle (bestehende Abwehr, offener Rest)
 
@@ -143,7 +167,7 @@ Das Enterprise-Vokabular wird deshalb ehrlich abgebildet, nicht behauptet:
 | T5 Undetektierte Personendaten (OCR-Blinde Stelle) | Zweite Lesung, Pass II, unabhängiger Leser | Der Fallback-Zweig der zweiten Lesung — geschlossen durch Block E (Welle 21). |
 | T6 Ausgelagerte RAM-Seiten: Windows darf Prozess-Seiten in die Auslagerungsdatei bzw. den Ruhezustand schreiben | Keine Maßnahme — bewusste, benannte Grenze. Das Programm hält die Regel „nichts aktiv schreiben, Puffer genullt vor dem Freigeben"; ohne Kernel-Rechte ist Auslagerung nicht verhinderbar | Dokumentiertes Restrisiko; gilt stärker für die Ablage (bis 256 MiB gehaltene Bildpuffer). „RAM only" heißt damit präzise: kein Schreiben durch das Programm — nicht „kein Byte je auf der Platte" |
 
-### Bedrohungsreihen der Welle 22 (gebaut) und der Welle 23 (festgeschrieben)
+### Bedrohungsreihen der Welle 22 (gebaut), der Welle 23 und der Welle 24 (festgeschrieben und benannt)
 
 | # | Bedrohung | Gegenmaßnahme | Stand / Beleg |
 |---|---|---|---|
@@ -157,6 +181,14 @@ Das Enterprise-Vokabular wird deshalb ehrlich abgebildet, nicht behauptet:
 | T14 | Erhöhter Prozess erreicht Bilddaten und Schreibpfade über den nötigen Bedarf hinaus | Start mit erhöhten Rechten wird abgelehnt (Meldung, Ende); kein erhöhter Modus | Block N; Abnahme N1 |
 | T15 | Sperre, Standby, Abmeldung oder RDP-Trennung lässt Aufnahme- und Sitzungszustand weiterlaufen | `WM_WTSSESSION_CHANGE` und `WM_POWERBROADCAST` rufen denselben Abbruch- und Nullungspfad wie `Esc`; nach dem Fortsetzen wird nichts fortgesetzt | Block N; Abnahme N2 |
 | T16 | Absturzberichte (WER/Minidumps) schreiben ungeschwärzten Prozessspeicher auf die Platte — Erweiterung von T6 | benannte Grenze; Betriebsempfehlung (WER-Dumps für PrivateShot unterdrücken) in Hilfe und Release-Text | Block N; bekannte Grenzen |
+| T17 | „Sauber“ über eine Datei mit mehreren Bildern: Nur das erste war gelesen; wer das Original weitergibt, gibt die übrigen mit — und eine Kopie oder ein Speichern des Editors darüber hätte sie stille verloren | Zahl der Bilder im Urteil; nie „sauber“; kein Ersetzen, keine Kopie der Bilddatei, kein Speichern über eine solche Datei; ein Mail-Anhang zählt, die PDF-Kopie sagt je Anhang „1 von N Bildern in der Kopie“ | Block P; Scheibe A9a; Issue #65 |
+| T18 | Ungeprüfte Teile ohne Fund (Seiten über dem Prüflimit, Anhänge, die weder Bild noch PDF sind, weitere Bilder) und Dateien, die sich nicht öffnen ließen: Die Datei steht in keiner Liste und gilt als sauber | nicht vollständig geprüfte und nicht lesbare Dateien stehen in der Liste, in jeder Ansicht und in der Zusammenfassung; „Ignorieren“ ist ein ausdrücklicher Entscheid, nie Stille | Block P; Scheiben A9b und A9c |
+| T19 | Fensternachrichten mit Null-Zeiger | `WM_GETMINMAXINFO` prüft den Zeiger seit `1e1973f`; das Handle von `WM_DROPFILES` wird nicht geprüft | teilweise gebaut; Quelltext-Wächter fehlt (A1-Rest) |
+| T20 | Schnellspeichern fällt auf einen Ordner unter dem Temporären zurück, wenn der gewählte Ordner nicht schreibt | das Tor läuft auch dort; der Ort ist nicht der gewählte | benannte Grenze (Welle 23a), akzeptiert bis zur Entscheidung des Eigentümers (`docs/wave-24-privateshot-studio.md`, §6.4 f) |
+| T21 | Ein Prozess derselben Sitzung belegt den benannten Mutex: Das Programm startet nicht | keine Daten fließen; Meldung der zweiten Instanz (N5) | benannte Grenze |
+| T22 | Lernpaket ohne Prüfsumme und Ursprung: Eine Änderung innerhalb der Grenzen wird übernommen | Validator; die Grenze ist gemessen (N8, N10) | benannte Grenze; Eigentümer |
+| T23 | Der Zähler liest unbelesene Bytes: eine abgebrochene Blockfolge, eine Länge über das Dateiende, ein Zählfeld von vier Milliarden | begrenzter Lauf über die Blockfolge, jede Länge gegen die Dateigröße; das Ergebnis ist eine Zahl oder „unbekannt“ — kein Absturz, kein Hängen; ein unversehrtes Bild wird nie zu niedrig gezählt | Block P; Scheibe A9a; Abnahme P21 |
+| T24 | Verdeckte Inhalte: Daten hinter dem Bildende, Metadaten und Vorschaubilder; in einer PDF Kommentare, Formulare, ausgeblendete Ebenen, eingebettete Dateien | nicht gelesen, nicht gezählt, als Grenze benannt; die Kopien des Wächters entstehen aus Pixeln oder als neue PDF und tragen nichts davon | benannte Grenze; Mess-Schritt B-17 |
 
 ---
 
@@ -172,9 +204,14 @@ Das Enterprise-Vokabular wird deshalb ehrlich abgebildet, nicht behauptet:
   Pass II und der unabhängige Leser, die leere PE-IAT ohne Netzwerk-DLL, die RAM-Nullung und der
   „Redaktion zuerst"-Fluss sind Punkte, die ShareX/Greenshot so nicht bieten. Sie gehören in
   das Show-HN-/Reddit-Erzähl (Owner-Aktion), nicht in den Code einer Welle.
-- **15-Minuten-OSS-Substitutionscheck (erneut 2026-12-29):** Kein etabliertes Open-Source-
-  Bildschirmwerkzeug der Benchmark-Klasse erkennt Personendaten automatisch. Die Differenzierung
-  besteht; der Benchmark bleibt ShareX/Greenshot — für Aufnahme- und Editor-Qualität.
+- **15-Minuten-OSS-Substitutionscheck (erneut am 2026-12-29 und am 2027-01-01):** Kein
+  etabliertes Open-Source-Bildschirmwerkzeug der Benchmark-Klasse erkennt Personendaten
+  automatisch. Die Differenzierung besteht; der Benchmark bleibt ShareX/Greenshot — für
+  Aufnahme- und Editor-Qualität.
+- **Dateien mit mehreren Bildern (Welle 24):** Kein Benchmark urteilt über eine Datei. ShareX
+  hat Werkzeuge für die Einzelbilder einer animierten GIF, keine Schwärzung über alle Bilder.
+  Die Lücke ist das eigene Versprechen (GIF und TIFF sind versprochene Formate), kein
+  Paritätsmaß — Block P, `docs/SPEC_WALL_GUARD.md`.
 - **Gemessene Lücken (Welle 23, aus dem Quelltext):** keine erneute Aufnahme der letzten Region
   (Block H), keine Pfeiltasten im Overlay oder Editor (I, K), `F1` öffnet den Info-Dialog statt
   des Handbuchs (L), Oberfläche nur deutsch (M). Der vollständige Vergleich steht im
@@ -228,6 +265,12 @@ Das Enterprise-Vokabular wird deshalb ehrlich abgebildet, nicht behauptet:
     (RAM-only, dieselbe Kette), nie um sie herum.
 13. **Lupe im Overlay (B-13):** Zeichnung des Overlays (`snip_overlay_paint.cpp`).
 14. **Touch-Verschieben (B-14):** Befehl View-Verschieben (B-1).
+15. **Bildzählung (B-15):** Der Leser, der eine Datei öffnet, sagt, wie viele Bilder sie hat
+    (`src/native/image_decode_count.*`). Block P zählt. Ein Loop über die Bilder ruft je Bild dieselbe
+    Kette — Lesen, Boxen, Schwärzen — und dockt an denselben Leser an; der Mehrbild-Export (Encoder für GIF und TIFF, Speicherbudget je Bild) kommt nach einem Spike dazu.
+16. **Hinweis im Editor (B-16): mit A9a gebaut** — dieselbe Zähl-Funktion im einen Einweg `LoadImageFileIntoEditor`, eine Zeile „Datei mit N Bildern — geöffnet ist das erste.“, und der Speichern-Dialog verweigert eine vorhandene Datei mit mehreren Bildern als Ziel.
+17. **Verdeckte Inhalte messen (B-17):** ein Mess-Schritt ohne Verhalten — Daten hinter dem Bildende, ein TIFF mit Vorschaubild, eine PDF mit Kommentar, Formular, ausgeblendeter Ebene oder eingebetteter Datei: was der Zähler sieht, was die Kopie trägt, was der Renderer anzeigt. Erst das Ergebnis entscheidet über einen Hinweis (T24).
+18. **Tastatur für die Aktionen der Wächter-Liste (B-18):** die Liste geht per Tastatur, die Aktionen an einem Eintrag nur mit der Maus; ein Tastenbefehl je Aktion ruft denselben Befehl wie die Maus — in der Rangfolge der Blöcke I und K.
 
 Nicht vorbereitet werden (bewusst, YAGNI): Richtlinienschalter als neue Datei (die
 Einstellungsdatei nimmt weitere `schlüssel=wert`-Zeilen auf, wie `diag_pipe=` und
@@ -251,3 +294,5 @@ oder der letzten Region über das Programmende hinaus (RAM-only-Grundsatz).
 - Kein Fenstertitel, kein Pfad und keine Bilddaten in einem gespeicherten Zustand (Block H).
 - Keine Sprachdatei von der Platte, kein übersetztes Erkennungs-Vokabular (Block M).
 - Kein Exportweg, der nicht durch `ResolveExportDoubts` geht — auch nicht für die Ablage.
+- Kein „sauber“ über einen Teil, der nie gelesen wurde — und keine Stille über eine Datei, die
+  sich nicht öffnen ließ: Ungelesenes heißt ungeprüft, in der Liste, in jeder Ansicht, in der Zusammenfassung und vor jedem Schreiben; kein Schreibweg des Programms überschreibt eine vorhandene Datei mit mehreren Bildern (Block P, `docs/SPEC_WALL_GUARD.md`).
